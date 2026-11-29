@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { collide } from './combat';
 import { createGame, makeEnemy } from './logic';
 import { shipUnlocked } from './ships';
 import { EMPTY_ENTITLEMENTS } from './premium';
-import { INTRO_LINES, SOCKET_LINE, WAVE_CLEAR } from './story';
+import { BREAKOUT_DEPART, INTRO_LINES, SHATTER_LINES, SOCKET_LINE, WAVE_CLEAR } from './story';
 import {
   CAMPAIGN_SECTORS,
   CAMPAIGN_UNLOCK_SCORE,
@@ -11,6 +12,7 @@ import {
   beginBreakout,
   beginCampaign,
   beginFinale,
+  beginShatter,
   campaignCountLabel,
   campaignField,
   campaignProgress,
@@ -50,21 +52,31 @@ describe('campaign mode', () => {
     assert.equal(SOCKET_LINE, 'Five sockets filled. Prisms! Five prisms.');
     assert.equal(devSectorFromLocation('?sector=3'), 2);
     assert.equal(devSectorFromLocation('?sector=finale'), 'finale');
+    assert.equal(devSectorFromLocation('?sector=asteroids'), 'asteroids');
     assert.equal(devSectorFromLocation('?sector=breakout'), 'breakout');
     assert.equal(devSectorFromLocation(''), null);
   });
 
-  it('lets Vera shoot from the wing without counting as the player gun', () => {
+  it('lets Vera fly and shoot on her own during breakout without spending ammo', () => {
     const state = createGame(390, 700);
-    beginCampaign(state, 0);
+    beginBreakout(state);
     advanceComms(state);
     state.hold = false;
     state.commsText = '';
+    state.commsQueue = [];
     state.introTimer = 0;
     state.shotsFired = 0;
-    tickCampaign(state, 0.4);
+    state.ammo = 200;
+    state.veraX = 40;
+    state.veraY = 400;
+    state.enemies = [makeEnemy({ x: 180, y: 120 })];
+    tickCampaign(state, 0.6);
+    assert.equal(state.vera, true);
     assert.ok(state.bullets.length > 0);
     assert.equal(state.shotsFired, 0);
+    assert.equal(state.ammo, 200);
+    assert.ok(Math.hypot(state.veraX - state.shipX, state.veraY - state.shipY) > 36);
+    assert.notEqual(Math.round(state.veraX), 40);
   });
 
   it('holds Vera until the field is clear, then shows her between waves', () => {
@@ -77,6 +89,8 @@ describe('campaign mode', () => {
     state.waveSpawned = 5;
     state.enemies = [makeEnemy({ x: 40, y: 80 })];
     tickCampaign(state, 0.2);
+    assert.equal(state.vera, false);
+    assert.equal(state.bullets.length, 0);
     assert.equal(state.commsText, '');
     assert.equal(state.hold, false);
     state.enemies = [];
@@ -118,6 +132,63 @@ describe('campaign mode', () => {
     assert.equal(state.commsText, '');
   });
 
+  it('routes Tidehollow into the Shatter Belt, then on to Hollow Drift', () => {
+    const state = createGame(390, 700);
+    state.campaignSector = 2;
+    state.campaignStage = 'boss';
+    state.vera = true;
+    state.commsText = '';
+    state.commsQueue = [];
+    assert.equal(onCampaignBossDown(state), false);
+    assert.equal(state.campaignStage, 'shatter');
+    assert.equal(state.campaignSector, 2);
+    assert.equal(state.commsQueue.some((line) => line.text === SHATTER_LINES.open), true);
+    state.campaignStage = 'shatter';
+    state.shatterPhase = 'giant';
+    state.commsText = '';
+    state.commsQueue = [];
+    assert.equal(onCampaignBossDown(state), false);
+    assert.equal(state.beltCleared, true);
+    assert.equal(state.campaignSector, 3);
+    assert.equal(state.commsText, SHATTER_LINES.done);
+    assert.equal(state.campaignStage, 'waves');
+  });
+
+  it('splits a large Shatter Belt asteroid into two chunks', () => {
+    const state = createGame(390, 700);
+    beginShatter(state, 2);
+    state.hold = false;
+    state.commsText = '';
+    state.commsQueue = [];
+    state.campaignStage = 'shatter';
+    state.nextId = 10;
+    const rock = makeEnemy({ id: 9, x: 120, y: 200, shape: 'rock', r: 28, hp: 1, maxHp: 1, kind: 'asteroid' });
+    state.enemies = [rock];
+    state.bullets = [{ id: 50, x: 120, y: 200, vx: 0, vy: 0, r: 6 }];
+    collide(state, 0.016);
+    const chunks = state.enemies.filter((enemy) => enemy.shape === 'rock');
+    assert.equal(chunks.length, 2);
+    assert.ok(chunks.every((chunk) => chunk.r < 20));
+  });
+
+  it('warns, then fills the belt with angled rocks', () => {
+    const state = createGame(390, 700);
+    beginShatter(state, 2);
+    advanceComms(state);
+    state.hold = false;
+    state.commsText = '';
+    state.commsQueue = [];
+    state.introTimer = 0;
+    state.shatterPhase = 'warn';
+    state.shatterWarn = 0.05;
+    state.enemies = [];
+    tickCampaign(state, 0.1);
+    assert.equal(state.shatterPhase, 'shower');
+    tickCampaign(state, 0.05);
+    assert.ok(state.enemies.some((enemy) => enemy.shape === 'rock' && (enemy.vx !== 0 || enemy.vy > 100)));
+    assert.equal(state.commsText, '');
+  });
+
   it('pushes the ship sideways in Tidehollow', () => {
     const state = createGame(390, 700);
     beginCampaign(state, 2);
@@ -132,11 +203,24 @@ describe('campaign mode', () => {
     const state = createGame(390, 700);
     beginBreakout(state);
     assert.equal(state.campaignStage, 'breakout');
-    assert.equal(state.vera, false);
-    state.campaignStage = 'boss';
-    assert.equal(onCampaignBossDown(state), false);
     assert.equal(state.vera, true);
+    state.breakoutBoss = true;
+    state.campaignStage = 'boss';
+    state.commsText = '';
+    state.commsQueue = [];
+    assert.equal(onCampaignBossDown(state), false);
+    assert.equal(state.commsText, BREAKOUT_DEPART);
+    assert.equal(state.veraLeaving, true);
+    advanceComms(state);
+    state.hold = false;
+    state.veraY = 8;
+    tickCampaign(state, 0.2);
+    assert.equal(state.vera, false);
+    assert.equal(state.campaignStage, 'waves');
     assert.equal(state.campaignSector, 0);
+    state.commsText = '';
+    state.commsQueue = [];
+    state.hold = false;
     state.campaignStage = 'boss';
     state.commsText = '';
     assert.equal(onCampaignBossDown(state), false);
@@ -163,7 +247,7 @@ describe('campaign mode', () => {
     beginFinale(state);
     assert.equal(state.campaignStage, 'finale');
     assert.match(state.commsText, /Prism Engine/);
-    assert.deepEqual(parseCampaign('{"sector":4,"cleared":true}'), { sector: 4, cleared: true, breakout: true, finale: true });
+    assert.deepEqual(parseCampaign('{"sector":4,"cleared":true}'), { sector: 4, cleared: true, breakout: true, finale: true, belt: true });
     assert.equal(parseCampaign('nope').sector, 0);
   });
 });

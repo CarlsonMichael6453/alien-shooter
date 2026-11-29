@@ -3,7 +3,7 @@ import { explode } from './particles';
 import { warpPace } from './pace';
 import { onCampaignBossDown } from './campaign';
 import { bossBulletSpeed, bossHealth, nextBossScore } from './sectors';
-import type { Enemy, GameState, PowerKind } from './types';
+import type { Boss, Enemy, GameState, PowerKind } from './types';
 import { WAVE_BREAK, bossSectorForWave } from './waves';
 
 export function rollPower(roll: number): PowerKind {
@@ -163,6 +163,10 @@ export function tickBoss(state: GameState, dt: number): void {
   const boss = state.boss;
   if (!boss || state.mode !== 'playing') return;
   if (state.commsText) return;
+  if (state.runKind === 'campaign' && state.campaignStage === 'shatter') {
+    tickGiant(state, boss, dt);
+    return;
+  }
   const pace = warpPace(state);
   const stepDt = dt * pace;
   boss.age += stepDt;
@@ -233,5 +237,45 @@ export function damageBoss(state: GameState, amount: number): void {
     vy: 70,
     r: 22,
     spin: 0,
+  });
+}
+
+/** The Shatter Belt giant drifts in and spits chips. It does not use the gunship patterns. */
+function tickGiant(state: GameState, boss: Boss, dt: number): void {
+  if (boss.y < 168) boss.y += 34 * dt;
+  else {
+    boss.x += boss.dir * 32 * dt;
+    if (boss.x < 100) {
+      boss.x = 100;
+      boss.dir = 1;
+    } else if (boss.x > state.width - 100) {
+      boss.x = state.width - 100;
+      boss.dir = -1;
+    }
+  }
+  boss.patternTime += dt;
+  if (boss.patternTime < 0.85 || state.enemies.length > 12) return;
+  boss.patternTime = 0;
+  const r = 8 + state.rng.next() * 4;
+  state.enemies.push({
+    id: state.nextId++,
+    kind: 'asteroid',
+    shape: 'rock',
+    x: boss.x + (state.rng.next() - 0.5) * 36,
+    y: boss.y + 50,
+    baseX: boss.x,
+    vx: (state.rng.next() - 0.5) * 140,
+    vy: 150 + state.rng.next() * 80,
+    r,
+    rot: state.rng.next() * 6,
+    rotSpeed: (state.rng.next() - 0.5) * 2,
+    phase: 0,
+    wobbleAmp: 0,
+    wobbleFreq: 1,
+    tint: 0.7,
+    score: 10,
+    hp: 1,
+    maxHp: 1,
+    gun: 999,
   });
 }

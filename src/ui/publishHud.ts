@@ -1,5 +1,5 @@
 import { CAMPAIGN_SECTORS } from '../game/campaign';
-import { STORY } from '../game/story';
+import { SHATTER, STORY } from '../game/story';
 import { sectorTheme } from '../game/sectors';
 import type { GameState } from '../game/types';
 import type { ControlScheme } from './controlsMode';
@@ -30,8 +30,10 @@ export function publishHud(
     state.blast != null;
   const sectorName =
     state.runKind === 'campaign'
-      ? state.campaignStage === 'breakout' || (!state.vera && state.campaignStage === 'boss')
+      ? state.campaignStage === 'breakout' || state.breakoutBoss
         ? 'Breakout'
+        : state.campaignStage === 'shatter'
+          ? SHATTER.name
         : state.campaignStage === 'finale'
           ? STORY.vera
           : (CAMPAIGN_SECTORS[state.campaignSector]?.name ?? 'Campaign')

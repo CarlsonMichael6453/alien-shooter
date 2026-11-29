@@ -1,5 +1,5 @@
 import { hexPoints } from './abilityArt';
-import { STORY_SECTORS } from './story';
+import { SHATTER, STORY_SECTORS } from './story';
 import { menuShipBob, prefersReducedMotion } from './motion';
 import { LASER_PINCH, candyGlowQuad, candyQuads, laserLength } from './candyCane';
 import { shipStyle } from './ships';
@@ -15,8 +15,8 @@ export function paintGame(painter: Painter, state: GameState): void {
   painter.fillVerticalGradient(0, 0, w, h, theme.sky);
   drawSpace(painter, state);
   if (state.runKind === 'campaign' && state.mode !== 'ready') {
-    const hangar = state.campaignStage === 'breakout' || (!state.vera && state.campaignStage === 'boss');
-    const tint = STORY_SECTORS[state.campaignSector]?.tint;
+    const hangar = state.campaignStage === 'breakout' || state.breakoutBoss;
+    const tint = state.campaignStage === 'shatter' ? SHATTER.tint : STORY_SECTORS[state.campaignSector]?.tint;
     if (tint && !hangar && state.campaignStage !== 'finale') painter.fillRect(0, 0, w, h, tint);
     if (!hangar) painter.fillRect(0, 0, w, h, `rgba(0,0,0,${Math.min(0.45, state.campaignSector * 0.06)})`);
   }
@@ -35,9 +35,9 @@ export function paintGame(painter: Painter, state: GameState): void {
     );
   }
   if (state.runKind === 'campaign' && state.mode !== 'ready') {
-    const hangar = state.campaignStage === 'breakout' || (!state.vera && state.campaignStage === 'boss');
+    const hangar = state.campaignStage === 'breakout' || state.breakoutBoss;
     if (hangar) drawHangar(painter, state);
-    else if (state.campaignSector === 2 && state.campaignStage !== 'finale') drawTide(painter, state);
+    else if (state.campaignSector === 2 && state.campaignStage !== 'finale' && state.campaignStage !== 'shatter') drawTide(painter, state);
   }
 
   painter.save();
@@ -57,7 +57,8 @@ export function paintGame(painter: Painter, state: GameState): void {
     drawHealth(painter, enemy);
   }
   if (state.boss) {
-    drawBoss(painter, state.boss, theme.enemy, state.time);
+    if (state.runKind === 'campaign' && state.campaignStage === 'shatter') drawGiantAsteroid(painter, state.boss, state.time);
+    else drawBoss(painter, state.boss, theme.enemy, state.time);
     if (state.runKind === 'campaign' && state.campaignSector === 2 && state.campaignStage === 'boss') {
       painter.fillCircle(state.boss.x, state.boss.y - 46, 7, '#E8FFF4');
       painter.strokeCircle(state.boss.x, state.boss.y - 46, 12, 'rgba(180, 255, 220, 0.7)', 2);
@@ -85,6 +86,9 @@ export function paintGame(painter: Painter, state: GameState): void {
   if (state.warpTimer > 0) {
     const veil = pack.look === 'pink' ? 'rgba(255,80,160,0.16)' : pack.look === 'festive' ? 'rgba(80,160,255,0.14)' : pack.look === 'dark' ? 'rgba(40,0,0,0.22)' : 'rgba(70, 120, 255, 0.16)';
     painter.fillRect(0, 0, w, h, veil);
+  }
+  if (state.shatterWarn > 0) {
+    painter.fillRect(0, 0, w, h, `rgba(255, 176, 64, ${0.22 * Math.min(1, state.shatterWarn / 0.7)})`);
   }
   if (state.hitFlash > 0) {
     painter.fillRect(0, 0, w, h, rgba('#FF3355', Math.min(0.38, state.hitFlash)));
@@ -152,34 +156,73 @@ function drawTide(painter: Painter, state: GameState): void {
 }
 
 function drawVera(painter: Painter, state: GameState): void {
-  const x = state.shipX + 36;
-  const y = state.shipY + Math.sin(state.time * 2.2) * 5;
+  const flick = 0.7 + Math.sin(state.time * 34) * 0.3;
+  painter.save();
+  painter.translate(state.veraX, state.veraY);
+  painter.rotate(Math.max(-0.35, Math.min(0.35, state.veraVx * 0.004)));
   painter.fillPolygon(
     [
-      [x, y - 16],
-      [x + 10, y + 12],
-      [x, y + 6],
-      [x - 10, y + 12],
+      [-28, 6],
+      [-16, -2],
+      [-10, 14],
+      [-22, 20],
     ],
-    '#9DEBFF',
+    '#1C6E86',
   );
   painter.fillPolygon(
     [
-      [x, y - 8],
-      [x + 4, y + 8],
-      [x - 4, y + 8],
+      [28, 6],
+      [16, -2],
+      [10, 14],
+      [22, 20],
     ],
-    '#EFFFFF',
+    '#1C6E86',
   );
-  const flick = 0.7 + Math.sin(state.time * 30) * 0.3;
   painter.fillPolygon(
     [
-      [x - 3, y + 10],
-      [x, y + 10 + 8 * flick],
-      [x + 3, y + 10],
+      [0, -26],
+      [12, 16],
+      [0, 8],
+      [-12, 16],
+    ],
+    '#D7F7FF',
+  );
+  painter.fillPolygon(
+    [
+      [0, -14],
+      [5, 10],
+      [0, 4],
+      [-5, 10],
     ],
     '#7EF0FF',
   );
+  painter.fillCircle(0, -4, 4.2, '#073044');
+  painter.fillCircle(-1.2, -5.2, 1.4, '#E9FBFF');
+  painter.fillPolygon(
+    [
+      [-4, 12],
+      [0, 12 + 12 * flick],
+      [4, 12],
+    ],
+    '#7EF0FF',
+  );
+  painter.fillPolygon(
+    [
+      [-14, 14],
+      [-8, 14],
+      [-10, 14 + 8 * flick],
+    ],
+    '#3EC8E0',
+  );
+  painter.fillPolygon(
+    [
+      [14, 14],
+      [8, 14],
+      [10, 14 + 8 * flick],
+    ],
+    '#3EC8E0',
+  );
+  painter.restore();
 }
 
 function drawSpace(painter: Painter, state: GameState): void {
@@ -1025,6 +1068,38 @@ function drawDart(painter: Painter, enemy: Enemy): void {
     '#F4FBFF',
   );
   painter.fillCircle(0, r * 0.15, r * 0.14, '#1B2436');
+  painter.restore();
+}
+
+function drawGiantAsteroid(painter: Painter, boss: Boss, time: number): void {
+  const ratio = boss.maxHp > 0 ? boss.hp / boss.maxHp : 1;
+  const cracks = Math.ceil((1 - ratio) * 6);
+  painter.save();
+  painter.translate(boss.x, boss.y);
+  painter.rotate(time * 0.12);
+  painter.fillPolygon(rockPoints(11, 64), '#9A8D7A');
+  painter.fillCircle(-18, -10, 16, '#645C50');
+  painter.fillCircle(20, 14, 10, '#645C50');
+  const marks: Array<[number, number, number, number]> = [
+    [-20, -28, 18, 8],
+    [8, -6, 30, 22],
+    [-8, 10, -28, 30],
+    [16, -20, -6, 4],
+    [-24, 4, 4, -16],
+    [0, 18, 22, -8],
+  ];
+  for (let i = 0; i < cracks; i += 1) {
+    const mark = marks[i];
+    painter.fillPolygon(
+      [
+        [mark[0], mark[1]],
+        [mark[2], mark[3]],
+        [mark[2] + 2.2, mark[3] + 1.4],
+        [mark[0] + 2.2, mark[1] + 1.4],
+      ],
+      '#2A241C',
+    );
+  }
   painter.restore();
 }
 

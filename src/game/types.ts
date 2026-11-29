@@ -135,9 +135,21 @@ export interface GameState {
   campaignCleared: boolean;
   introText: string;
   introTimer: number;
-  campaignStage: 'breakout' | 'waves' | 'miniboss' | 'boss' | 'finale';
+  campaignStage: 'breakout' | 'waves' | 'miniboss' | 'boss' | 'finale' | 'shatter';
+  shatterPhase: 'off' | 'transit' | 'warn' | 'shower' | 'giant';
+  shatterWarn: number;
+  /** Tidehollow is beaten, so The Shatter Belt can be selected. */
+  beltCleared: boolean;
+  /** Bay Warden is the boss of Breakout, while Vera is still in the hangar. */
+  breakoutBoss: boolean;
+  breakoutCleared: boolean;
   campaignWave: number;
   vera: boolean;
+  veraLeaving: boolean;
+  veraX: number;
+  veraY: number;
+  veraVx: number;
+  veraVy: number;
   veraCooldown: number;
   modFire: boolean;
   modShield: boolean;

@@ -164,9 +164,39 @@ function hurt(state: GameState, enemy: Enemy, amount: number, dead: Set<number>,
     if (chip) burst(state, enemy.x, enemy.y, '#FFFFFF', 2);
     return;
   }
+  if (enemy.shape === 'rock' && enemy.r >= 20 && state.runKind === 'campaign' && state.campaignStage === 'shatter') {
+    splitRock(state, enemy);
+  }
   dead.add(enemy.id);
   state.score += enemy.score;
   explode(state, enemy.x, enemy.y, enemy.shape === 'cruiser' ? '#FFD36A' : '#FF8CC8');
+}
+
+function splitRock(state: GameState, enemy: Enemy): void {
+  for (let i = 0; i < 2; i += 1) {
+    const r = Math.max(8, enemy.r * 0.46);
+    state.enemies.push({
+      id: state.nextId++,
+      kind: 'asteroid',
+      shape: 'rock',
+      x: enemy.x + (i === 0 ? -6 : 6),
+      y: enemy.y,
+      baseX: enemy.x,
+      vx: (i === 0 ? -1 : 1) * (55 + state.rng.next() * 75),
+      vy: Math.max(80, enemy.vy * 0.65),
+      r,
+      rot: enemy.rot,
+      rotSpeed: (state.rng.next() - 0.5) * 2.2,
+      phase: 0,
+      wobbleAmp: 0,
+      wobbleFreq: 1,
+      tint: enemy.tint,
+      score: 10,
+      hp: 1,
+      maxHp: 1,
+      gun: 999,
+    });
+  }
 }
 
 function collect(state: GameState, pickup: Pickup): boolean {
