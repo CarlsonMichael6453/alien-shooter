@@ -39,6 +39,15 @@ export function devUnlockAllFromLocation(search: string): boolean {
   return new URLSearchParams(search).get('unlockAll') === '1';
 }
 
+/** Dev hook. `?startScore=20000` begins an endless run at that score. */
+export function startScoreFromLocation(search: string): number {
+  const raw = new URLSearchParams(search).get('startScore');
+  if (raw == null || raw.trim() === '') return 0;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  return Math.min(999999, Math.floor(value));
+}
+
 const TEST_MODE_KEY = 'alien-shooter:test-mode';
 
 /** Remember unlockAll for this browser tab so menus and restarts keep it. A new tab does not. */

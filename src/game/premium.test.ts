@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { SHIPS, shipUnlocked } from './ships';
-import { BUNDLE_PRICE_LABEL, EMPTY_ENTITLEMENTS, PREMIUM_PRODUCTS, SHIP_PRICE_LABEL, devUnlockAllFromLocation, hasEntitlement, purchaseProduct, testModeActive } from './premium';
+import { BUNDLE_PRICE_LABEL, EMPTY_ENTITLEMENTS, PREMIUM_PRODUCTS, SHIP_PRICE_LABEL, devUnlockAllFromLocation, hasEntitlement, purchaseProduct, startScoreFromLocation, testModeActive } from './premium';
 
 describe('premium ships', () => {
   it('keeps score ships free and locks the three themes until an entitlement exists', () => {
@@ -25,5 +25,9 @@ describe('premium ships', () => {
     assert.equal(devUnlockAllFromLocation('?debug=1'), false);
     assert.equal(testModeActive('?unlockAll=1'), true);
     assert.equal(testModeActive(''), false);
+    assert.equal(startScoreFromLocation('?startScore=20000&unlockAll=1'), 20000);
+    assert.equal(startScoreFromLocation('?startScore=19990.8'), 19990);
+    assert.equal(startScoreFromLocation('?startScore=-4'), 0);
+    assert.equal(startScoreFromLocation(''), 0);
   });
 });

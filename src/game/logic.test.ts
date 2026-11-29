@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { AMMO_INTERVAL_SLOW, KEYBOARD_SPEED, LASER_DPS, RAPID_CONE, SHIP_MARGIN, START_AMMO, STICK_SPEED } from './constants';
+import { AMMO_INTERVAL_SLOW, BULLET_SPEED, KEYBOARD_SPEED, LASER_DPS, RAPID_CONE, SHIP_MARGIN, SIDE_OFFSET, START_AMMO, STICK_SPEED } from './constants';
 import { LASER_AIM_RADIUS, laserAngleFromStick } from './laserAim';
 import { beamNose, chooseMissileTarget, createGame, difficulty, ensureTutorialDrop, halfScreenRadius, idleIntent, makeEnemy, rollAmmoAmount, step } from './logic';
 import { createRng } from './rng';
@@ -630,6 +630,65 @@ describe('simulation', () => {
     step(campaign, idleIntent({ firing: true }), 0.05);
     assert.equal(campaign.weaponsUpgrade, false);
     assert.equal(campaign.shotsFired, 1);
+  });
+
+  it('at 20000 adds alternating side streams and keeps the doubled center rate', () => {
+    const state = playing();
+    state.score = 20000;
+    state.ammo = 40;
+    step(state, idleIntent({ firing: true }), 0.016);
+    assert.equal(state.weaponsUpgrade, true);
+    assert.equal(state.sideStreams, true);
+    assert.ok(state.upgradeFlash > 1.4);
+    assert.equal(state.shotsFired, 0);
+    for (let i = 0; i < 40; i += 1) step(state, idleIntent({ firing: true }), 0.05);
+    assert.equal(state.upgradeFlash, 0);
+    state.bullets = [];
+    state.fireCooldown = 0;
+    state.sideCooldown = 0;
+    state.sideLeft = true;
+    const ammo = state.ammo;
+    step(state, idleIntent({ firing: true }), 0.016);
+    const sides = state.bullets.filter((bullet) => Math.abs(bullet.x - state.shipX) > 8);
+    const mains = state.bullets.filter((bullet) => Math.abs(bullet.x - state.shipX) <= 8);
+    assert.equal(mains.length, 1);
+    assert.equal(sides.length, 1);
+    assert.ok(sides[0].x < state.shipX - SIDE_OFFSET + 1);
+    assert.ok(Math.abs(sides[0].vx) < 1);
+    assert.ok(Math.abs(sides[0].vy + BULLET_SPEED) < 1);
+    assert.equal(state.ammo, ammo - state.bullets.length);
+    step(state, idleIntent({ firing: true }), 0.05);
+    step(state, idleIntent({ firing: true }), 0.05);
+    const right = state.bullets.filter((bullet) => bullet.x > state.shipX + 8);
+    assert.equal(right.length, 1);
+    state.bullets = [];
+    state.sideCooldown = 0;
+    state.sideLeft = true;
+    state.fireCooldown = 1;
+    state.rapidTimer = 5;
+    const rapidAmmo = state.ammo;
+    for (let i = 0; i < 4; i += 1) step(state, idleIntent({ firing: true }), 0.05);
+    const rapidSides = state.bullets.filter((bullet) => Math.abs(bullet.x - state.shipX) > 8);
+    assert.ok(rapidSides.length >= 8 && rapidSides.length <= 12, `rapid side shots ${rapidSides.length}`);
+    for (let i = 0; i < rapidSides.length; i += 1) {
+      const left = i % 2 === 0;
+      assert.equal(rapidSides[i].x < state.shipX, left);
+    }
+    assert.equal(state.ammo, rapidAmmo);
+    state.mode = 'over';
+    state.overTimer = 1;
+    state.devStartScore = 20000;
+    assert.equal(state.upgradeFlash, 0);
+    step(state, idleIntent({ restart: true }), 0.05);
+    assert.equal(state.score, 20000);
+    assert.equal(state.sideStreams, true);
+    assert.ok(state.upgradeFlash > 1.4);
+    const skipped = playing();
+    skipped.runKind = 'campaign';
+    skipped.score = 20000;
+    step(skipped, idleIntent({ firing: true }), 0.05);
+    assert.equal(skipped.sideStreams, false);
+    assert.equal(skipped.weaponsUpgrade, false);
   });
 });
 
