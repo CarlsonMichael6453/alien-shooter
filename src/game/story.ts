@@ -12,6 +12,13 @@ export const STORY = {
   playerCall: 'Scout',
 } as const;
 
+export type VeraMood = 'neutral' | 'smiling' | 'worried';
+
+export interface VeraLine {
+  text: string;
+  mood: VeraMood;
+}
+
 export interface StorySector {
   name: string;
   world: string;
@@ -94,19 +101,24 @@ export const INTRO_LINES = [
   'Their ship memory core is the prize the Thalvek wanted.',
 ];
 
-export const PROLOGUE_LINES: { name: string; text: string }[] = [
+export const PROLOGUE_LINES: { name: string; text: string; mood?: VeraMood }[] = [
   { name: 'Log', text: 'You were the scout on the Veil Routes. Hidden jump paths. They lived in your ship core.' },
   { name: 'Log', text: 'The Thalvek took you for that core. You wake in a cell inside their prison ship.' },
-  { name: 'Vera', text: 'Phew! I thought I lost ya.' },
-  { name: 'Vera', text: 'I am Vera, command. I have been trying to raise you since the grab.' },
-  { name: 'Vera', text: 'Your ship is still in their hangar bay. I can walk you to it. Move fast.' },
-  { name: 'Vera', text: 'Cell is open. Bay is ahead. Shoot the locks and do not stop.' },
+  { name: 'Vera', text: 'Phew! I thought I lost ya.', mood: 'smiling' },
+  { name: 'Vera', text: 'I am Vera, command. I have been trying to raise you since the grab.', mood: 'neutral' },
+  { name: 'Vera', text: 'Your ship is still in their hangar bay. I can walk you to it. Move fast.', mood: 'worried' },
+  { name: 'Vera', text: 'Cell is open. Bay is ahead. Shoot the locks and do not stop.', mood: 'worried' },
 ];
 
-export const BREAKOUT_DEPART = 'I have to get back to base and prep the prism retrieval. You have the lane. I will stay on comms.';
+export const BREAKOUT_BAY: VeraLine = { text: 'Bay doors are ahead. I will count you through.', mood: 'worried' };
+
+export const BREAKOUT_DEPART: VeraLine = {
+  text: 'I have to get back to base and prep the prism retrieval. You have the lane. I will stay on comms.',
+  mood: 'smiling',
+};
 
 /** Spoken once, in the quiet after the first wave of a sector. */
-export const WAVE_CLEAR = 'That wave is down. Stay with me.';
+export const WAVE_CLEAR: VeraLine = { text: 'That wave is down. Stay with me.', mood: 'smiling' };
 
 /** Transit between Tidehollow and Hollow Drift. The name is a placeholder. */
 export const SHATTER = {
@@ -115,22 +127,29 @@ export const SHATTER = {
 } as const;
 
 export const SHATTER_LINES = {
-  open: 'Clear lane. I will keep the channel open.',
-  before: 'Quiet out here. I like this stretch.',
-  after: 'You alright? That came out of nowhere.',
-  giant: 'Hold on. That one is not drifting past.',
-  done: 'We are through. Hollow Drift is the next jump.',
-} as const;
+  open: { text: 'Clear lane. I will keep the channel open.', mood: 'neutral' },
+  before: { text: 'Quiet out here. I like this stretch.', mood: 'smiling' },
+  after: { text: 'You alright? That came out of nowhere.', mood: 'worried' },
+  giant: { text: 'Hold on. That one is not drifting past.', mood: 'worried' },
+  done: { text: 'We are through. Hollow Drift is the next jump.', mood: 'smiling' },
+} as const satisfies Record<string, VeraLine>;
 
-export const PRISM_WARNING = 'These worlds fold light into Dawnglass Prisms. Tiny. Dangerous. We take them.';
+export const PRISM_WARNING: VeraLine = {
+  text: 'These worlds fold light into Dawnglass Prisms. Tiny. Dangerous. We take them.',
+  mood: 'worried',
+};
 
-export const SOCKET_LINE = 'Five sockets filled. Prisms! Five prisms.';
+export function prismSocketLine(upgrade: string): VeraLine {
+  return { text: `${upgrade}. ${STORY.prism} is socketed.`, mood: 'smiling' };
+}
 
-export const BETRAYAL_LINES: { name: string; text: string }[] = [
-  { name: 'Vera', text: 'Ship lock engaged. All six prisms are in my Prism Engine.' },
-  { name: 'Vera', text: 'Who do you think built their prison ship? I knew every lock. I designed half of them.' },
-  { name: 'Vera', text: 'I was the Thalvek prism engineer. My first test burned out a colony moon. I left with the plans.' },
-  { name: 'Vera', text: 'They were trying to stop me. You carried the light straight to the weapon.' },
+export const SOCKET_LINE: VeraLine = { text: 'Five sockets filled. Prisms! Five prisms.', mood: 'neutral' };
+
+export const BETRAYAL_LINES: { name: string; text: string; mood: VeraMood }[] = [
+  { name: 'Vera', text: 'Ship lock engaged. All six prisms are in my Prism Engine.', mood: 'neutral' },
+  { name: 'Vera', text: 'Who do you think built their prison ship? I knew every lock. I designed half of them.', mood: 'neutral' },
+  { name: 'Vera', text: 'I was the Thalvek prism engineer. My first test burned out a colony moon. I left with the plans.', mood: 'neutral' },
+  { name: 'Vera', text: 'They were trying to stop me. You carried the light straight to the weapon.', mood: 'neutral' },
 ];
 
 export const ENDING_LINES = [

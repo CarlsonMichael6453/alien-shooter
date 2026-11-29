@@ -1,6 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Animated, PanResponder, Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { Animated, Image, PanResponder, Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import type { VeraMood } from '../game/story';
 import type { Mode, PowerKind } from '../game/types';
+import { veraPortrait } from './veraPortrait';
 import {
   elementBounds,
   elementLabel,
@@ -42,6 +44,7 @@ export interface HudModel {
   sectorBanner: number;
   commsName: string;
   commsText: string;
+  commsMood: '' | 'neutral' | 'smiling' | 'worried';
   upgradeFlash: number;
   bossHp: number;
   bossMax: number;
@@ -307,11 +310,24 @@ export function Overlay({
       ) : null}
       {model.commsText ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Continue" onPress={onAdvanceComms} style={styles.comms}>
-          <Text style={styles.commsName}>{model.commsName}</Text>
-          <Text style={styles.commsText}>{model.commsText}</Text>
-          <Text style={styles.commsTap}>Tap</Text>
+          <View style={styles.commsRow}>
+            {model.commsName === 'Vera' && model.commsMood ? <VeraPortrait mood={model.commsMood} /> : null}
+            <View style={styles.commsCopy}>
+              <Text style={styles.commsName}>{model.commsName}</Text>
+              <Text style={styles.commsText}>{model.commsText}</Text>
+              <Text style={styles.commsTap}>Tap</Text>
+            </View>
+          </View>
         </Pressable>
       ) : null}
+    </View>
+  );
+}
+
+function VeraPortrait({ mood }: { mood: VeraMood }) {
+  return (
+    <View style={styles.commsPortrait}>
+      <Image source={veraPortrait(mood)} style={styles.commsPortraitImage} accessibilityIgnoresInvertColors />
     </View>
   );
 }

@@ -93,6 +93,7 @@ const INITIAL_HUD: HudModel = {
   story: '',
   commsName: '',
   commsText: '',
+  commsMood: '',
   sectorBanner: 0,
   upgradeFlash: 0,
   bossHp: 0,

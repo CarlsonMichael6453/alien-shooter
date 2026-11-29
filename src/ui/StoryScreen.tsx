@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SHATTER, STORY, STORY_SECTORS, INTRO_LINES, PROLOGUE_LINES } from '../game/story';
+import { veraPortrait } from './veraPortrait';
 
 export function IntroScreen({ onDone }: { onDone: () => void }) {
   const [line, setLine] = useState(0);
@@ -48,7 +49,13 @@ export function PrologueScreen({ onDone }: { onDone: () => void }) {
       style={styles.intro}
     >
       <View style={styles.panel}>
-        <View style={styles.portrait}><Text style={styles.portraitText}>{beat.name.slice(0, 1)}</Text></View>
+        {beat.mood ? (
+          <View style={styles.portrait}>
+            <Image source={veraPortrait(beat.mood)} style={styles.portraitImage} accessibilityIgnoresInvertColors />
+          </View>
+        ) : (
+          <View style={styles.portrait}><Text style={styles.portraitText}>{beat.name.slice(0, 1)}</Text></View>
+        )}
         <Text style={styles.name}>{beat.name}</Text>
         <Text style={styles.body}>{beat.text}</Text>
         <Text style={styles.hint}>{index < PROLOGUE_LINES.length - 1 ? 'Tap' : 'To the ship'}</Text>
@@ -138,13 +145,20 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   portrait: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#14343A',
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    borderWidth: 2,
+    borderColor: '#8FE7EA',
+    backgroundColor: '#071018',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 8,
+    overflow: 'hidden',
+  },
+  portraitImage: {
+    width: 48,
+    height: 48,
   },
   portraitText: {
     color: '#8FE7EA',

@@ -166,7 +166,8 @@ export interface GameState {
   waveNoted: boolean;
   commsName: string;
   commsText: string;
-  commsQueue: { name: string; text: string; hold: boolean }[];
+  commsMood: '' | 'neutral' | 'smiling' | 'worried';
+  commsQueue: { name: string; text: string; hold: boolean; mood: '' | 'neutral' | 'smiling' | 'worried' }[];
   width: number;
   height: number;
   time: number;

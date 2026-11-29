@@ -154,6 +154,7 @@ export function createGame(
     waveNoted: false,
     commsName: '',
     commsText: '',
+    commsMood: '',
     commsQueue: [],
     width,
     height,

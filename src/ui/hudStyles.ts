@@ -716,6 +716,27 @@ export const styles = StyleSheet.create({
     padding: 12,
     zIndex: 30,
   },
+  commsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  commsCopy: {
+    flex: 1,
+  },
+  commsPortrait: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    borderWidth: 2,
+    borderColor: '#7EF0FF',
+    overflow: 'hidden',
+    backgroundColor: '#071018',
+  },
+  commsPortraitImage: {
+    width: 48,
+    height: 48,
+  },
   commsName: {
     color: '#7EF0FF',
     fontSize: 12,
