@@ -6,6 +6,12 @@ export const BULLET_RADIUS = 6;
 export const BULLET_DAMAGE = 1;
 export const BULLET_SPEED = 780;
 export const FIRE_INTERVAL = 0.08;
+/** Endless only. The center stream doubles at this score. */
+export const WEAPONS_UPGRADE_SCORE = 10000;
+/** Endless only. Side streams join at this score. The center stream stays doubled. */
+export const SIDE_STREAM_SCORE = 20000;
+/** Side streams sit this far left and right of the nose and fire straight up. */
+export const SIDE_OFFSET = 18;
 export const KEYBOARD_SPEED = 340;
 /** Full-deflection joystick speed. */
 export const STICK_SPEED = 530;

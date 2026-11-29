@@ -151,6 +151,14 @@ export interface GameState {
   fireCooldown: number;
   /** Endless only. Set the first time this run reaches 10,000 points. */
   weaponsUpgrade: boolean;
+  /** Endless only. Set the first time this run reaches 20,000 points. */
+  sideStreams: boolean;
+  /** Cooldown for the alternating side streams. */
+  sideCooldown: number;
+  /** Next side shot comes from the left when true. */
+  sideLeft: boolean;
+  /** Dev hook from `?startScore=`. Applied when an endless run begins. Not cleared by restart. */
+  devStartScore: number;
   /** Seconds left in the weapons-upgrade pause. */
   upgradeFlash: number;
   spawnCooldown: number;

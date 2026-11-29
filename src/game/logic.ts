@@ -15,6 +15,9 @@ import {
   BULLET_SPEED,
   CARRIER_HP,
   FIRE_INTERVAL,
+  SIDE_OFFSET,
+  SIDE_STREAM_SCORE,
+  WEAPONS_UPGRADE_SCORE,
   INVULN_TIME,
   KEYBOARD_SPEED,
   STICK_SPEED,
@@ -139,6 +142,10 @@ export function createGame(
     muzzle: 0,
     fireCooldown: 0,
     weaponsUpgrade: false,
+    sideStreams: false,
+    sideCooldown: 0,
+    sideLeft: true,
+    devStartScore: 0,
     upgradeFlash: 0,
     spawnCooldown: 0.55,
     shotsFired: 0,
@@ -281,12 +288,22 @@ export function step(state: GameState, intent: Intent, dt: number): void {
     state.spawnCooldown = 0.55;
     state.ammoCooldown = AMMO_FIRST_DELAY;
     state.powerCooldown = 8;
+    applyDevStartScore(state);
   }
 
   state.time += frame;
-  if (state.mode === 'playing' && state.runKind !== 'campaign' && state.score >= 10000 && !state.weaponsUpgrade) {
-    state.weaponsUpgrade = true;
-    state.upgradeFlash = 1.5;
+  if (state.mode === 'playing' && state.runKind !== 'campaign') {
+    if (state.score >= WEAPONS_UPGRADE_SCORE && !state.weaponsUpgrade) {
+      state.weaponsUpgrade = true;
+      state.upgradeFlash = 1.5;
+    }
+    if (state.score >= SIDE_STREAM_SCORE && !state.sideStreams) {
+      state.weaponsUpgrade = true;
+      state.sideStreams = true;
+      state.sideCooldown = 0;
+      state.sideLeft = true;
+      state.upgradeFlash = 1.5;
+    }
   }
   if (state.upgradeFlash > 0) {
     state.upgradeFlash = Math.max(0, state.upgradeFlash - frame);
@@ -358,7 +375,11 @@ function restart(state: GameState): void {
   state.muzzle = 0;
   state.fireCooldown = 0;
   state.weaponsUpgrade = false;
+  state.sideStreams = false;
+  state.sideCooldown = 0;
+  state.sideLeft = true;
   state.upgradeFlash = 0;
+  applyDevStartScore(state);
   state.spawnCooldown = 0.55;
   state.ammoCooldown = AMMO_FIRST_DELAY;
   state.powerCooldown = 8;
@@ -549,8 +570,10 @@ function fire(state: GameState, intent: Intent, dt: number): void {
   }
 
   state.fireCooldown -= dt;
+  if (state.sideStreams) state.sideCooldown -= dt;
   if (!intent.firing || (!rapid && state.ammo <= 0)) {
     if (state.fireCooldown < 0) state.fireCooldown = 0;
+    if (state.sideCooldown < 0) state.sideCooldown = 0;
     return;
   }
 
@@ -559,20 +582,40 @@ function fire(state: GameState, intent: Intent, dt: number): void {
   while (state.fireCooldown <= 0 && state.bullets.length < MAX_BULLETS && (rapid || state.ammo > 0) && guard < 6) {
     const spread = rapid ? (state.rng.next() - 0.5) * RAPID_CONE : 0;
     const angle = -Math.PI / 2 + spread;
-    state.bullets.push({
-      id: state.nextId++,
-      x: state.shipX + Math.cos(angle) * 8,
-      y: state.shipY - 24 + Math.sin(angle) * 8,
-      vx: Math.cos(angle) * BULLET_SPEED,
-      vy: Math.sin(angle) * BULLET_SPEED,
-      r: BULLET_RADIUS,
-    });
+    spawnBullet(state, state.shipX + Math.cos(angle) * 8, state.shipY - 24 + Math.sin(angle) * 8, angle);
     if (!rapid) state.ammo -= 1;
-    state.shotsFired += 1;
-    state.muzzle = 0.07;
     state.fireCooldown += interval;
     guard += 1;
   }
+
+  if (!state.sideStreams) return;
+  const sideInterval = FIRE_INTERVAL / (rapid ? RAPID_RATE : 1);
+  guard = 0;
+  while (state.sideCooldown < 0 && state.bullets.length < MAX_BULLETS && (rapid || state.ammo > 0) && guard < 6) {
+    const side = state.sideLeft ? -1 : 1;
+    state.sideLeft = !state.sideLeft;
+    spawnBullet(state, state.shipX + side * SIDE_OFFSET, state.shipY - 24, -Math.PI / 2);
+    if (!rapid) state.ammo -= 1;
+    state.sideCooldown += sideInterval;
+    guard += 1;
+  }
+}
+
+function spawnBullet(state: GameState, x: number, y: number, angle: number): void {
+  state.bullets.push({
+    id: state.nextId++,
+    x,
+    y,
+    vx: Math.cos(angle) * BULLET_SPEED,
+    vy: Math.sin(angle) * BULLET_SPEED,
+    r: BULLET_RADIUS,
+  });
+  state.shotsFired += 1;
+  state.muzzle = 0.07;
+}
+
+function applyDevStartScore(state: GameState): void {
+  if (state.runKind === 'endless' && state.devStartScore > 0) state.score = state.devStartScore;
 }
 
 export function quitToMenu(state: GameState): void {

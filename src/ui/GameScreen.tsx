@@ -22,7 +22,7 @@ import { installWebGestureLock } from '../web/gestureLock';
 import { pulseHaptic } from './haptics';
 import { ArenaPickups, type ArenaPickupHandle } from './AbilityGlyph';
 import { beginCampaign, campaignUnlocked as campaignIsOpen, devCampaignFromLocation, loadCampaign, saveCampaign, type CampaignProgress } from '../game/campaign';
-import { EMPTY_ENTITLEMENTS, rememberTestMode, testModeActive, type Entitlements } from '../game/premium';
+import { EMPTY_ENTITLEMENTS, rememberTestMode, startScoreFromLocation, testModeActive, type Entitlements } from '../game/premium';
 import { FRESH_PROFILE, loadProfile, playableShipId, recordRun, saveProfile, selectShip, type Profile } from './profile';
 import { Overlay, type HudModel, type UiMode } from './Hud';
 import { publishDebug } from './gameDebug';
@@ -295,6 +295,9 @@ export function GameScreen() {
       const { width, height } = playfieldRef.current;
       if (!stateRef.current && width > 0 && height > 0) {
         stateRef.current = createGame(width, height);
+        if (Platform.OS === 'web') {
+          stateRef.current.devStartScore = startScoreFromLocation(globalThis.location?.search ?? '');
+        }
         stateRef.current.shipId = profileRef.current.shipId;
         stateRef.current.best = Math.max(stateRef.current.best, profileRef.current.bestScore);
       }
