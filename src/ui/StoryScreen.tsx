@@ -1,0 +1,167 @@
+import { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { STORY, STORY_SECTORS, INTRO_LINES, PROLOGUE_LINES } from '../game/story';
+
+export function IntroScreen({ onDone }: { onDone: () => void }) {
+  const [line, setLine] = useState(0);
+  const [count, setCount] = useState(0);
+  const full = INTRO_LINES[line] ?? '';
+  useEffect(() => {
+    if (count >= full.length) return;
+    const id = setTimeout(() => setCount((value) => value + 1), 26);
+    return () => clearTimeout(id);
+  }, [count, full]);
+  const skip = () => {
+    if (count < full.length) {
+      setCount(full.length);
+      return;
+    }
+    if (line < INTRO_LINES.length - 1) {
+      setLine(line + 1);
+      setCount(0);
+      return;
+    }
+    onDone();
+  };
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="Skip intro" onPress={skip} style={styles.intro}>
+      {INTRO_LINES.slice(0, line).map((text) => (
+        <Text key={text} style={styles.introLine}>{text}</Text>
+      ))}
+      <Text style={styles.introLine}>{full.slice(0, count)}</Text>
+      <Text style={styles.hint}>Tap to skip</Text>
+    </Pressable>
+  );
+}
+
+export function PrologueScreen({ onDone }: { onDone: () => void }) {
+  const [index, setIndex] = useState(0);
+  const beat = PROLOGUE_LINES[index];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Continue"
+      onPress={() => {
+        if (index < PROLOGUE_LINES.length - 1) setIndex(index + 1);
+        else onDone();
+      }}
+      style={styles.intro}
+    >
+      <View style={styles.panel}>
+        <View style={styles.portrait}><Text style={styles.portraitText}>{beat.name.slice(0, 1)}</Text></View>
+        <Text style={styles.name}>{beat.name}</Text>
+        <Text style={styles.body}>{beat.text}</Text>
+        <Text style={styles.hint}>{index < PROLOGUE_LINES.length - 1 ? 'Tap' : 'To the ship'}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+export function SectorSelect({
+  unlockedThrough,
+  breakout,
+  finale,
+  all,
+  onBreakout,
+  onSector,
+  onFinale,
+  onClose,
+}: {
+  unlockedThrough: number;
+  breakout: boolean;
+  finale: boolean;
+  all: boolean;
+  onBreakout: () => void;
+  onSector: (index: number) => void;
+  onFinale: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <View style={styles.intro}>
+      <Text style={styles.title}>{STORY.routes}</Text>
+      <Pressable accessibilityRole="button" onPress={onBreakout} style={styles.row}><Text style={styles.rowText}>Breakout</Text></Pressable>
+      {STORY_SECTORS.map((sector, index) => {
+        const open = all || (breakout && index <= unlockedThrough);
+        return (
+          <Pressable key={sector.name} accessibilityRole="button" disabled={!open} onPress={() => onSector(index)} style={styles.row}>
+            <Text style={[styles.rowText, open ? null : styles.locked]}>{open ? sector.name : `${sector.name} locked`}</Text>
+          </Pressable>
+        );
+      })}
+      <Pressable accessibilityRole="button" disabled={!all && !finale} onPress={onFinale} style={styles.row}>
+        <Text style={[styles.rowText, all || finale ? null : styles.locked]}>{STORY.vera}</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" onPress={onClose} style={styles.row}><Text style={styles.hint}>Back</Text></Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  intro: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: '#05070C',
+    padding: 28,
+    justifyContent: 'center',
+    zIndex: 40,
+  },
+  introLine: {
+    color: '#8FE7EA',
+    fontFamily: 'monospace',
+    fontSize: 16,
+    lineHeight: 24,
+    marginBottom: 12,
+  },
+  hint: {
+    color: '#6F8A96',
+    fontFamily: 'monospace',
+    fontSize: 12,
+    marginTop: 18,
+  },
+  panel: {
+    borderWidth: 1,
+    borderColor: 'rgba(143, 231, 234, 0.4)',
+    padding: 16,
+    borderRadius: 12,
+  },
+  portrait: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#14343A',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  portraitText: {
+    color: '#8FE7EA',
+    fontWeight: '800',
+  },
+  name: {
+    color: '#8FE7EA',
+    fontFamily: 'monospace',
+    fontSize: 12,
+    letterSpacing: 1,
+  },
+  body: {
+    color: '#E7F7F8',
+    fontSize: 16,
+    lineHeight: 22,
+    marginTop: 8,
+  },
+  title: {
+    color: '#8FE7EA',
+    fontFamily: 'monospace',
+    fontSize: 18,
+    marginBottom: 12,
+  },
+  row: {
+    paddingVertical: 8,
+  },
+  rowText: {
+    color: '#E7F7F8',
+    fontSize: 16,
+  },
+  locked: {
+    color: '#5C7080',
+  },
+});

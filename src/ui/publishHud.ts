@@ -1,4 +1,5 @@
 import { CAMPAIGN_SECTORS } from '../game/campaign';
+import { STORY } from '../game/story';
 import { sectorTheme } from '../game/sectors';
 import type { GameState } from '../game/types';
 import type { ControlScheme } from './controlsMode';
@@ -29,7 +30,11 @@ export function publishHud(
     state.blast != null;
   const sectorName =
     state.runKind === 'campaign'
-      ? (CAMPAIGN_SECTORS[state.campaignSector]?.name ?? 'Campaign')
+      ? state.campaignStage === 'breakout' || (!state.vera && state.campaignStage === 'boss')
+        ? 'Breakout'
+        : state.campaignStage === 'finale'
+          ? STORY.vera
+          : (CAMPAIGN_SECTORS[state.campaignSector]?.name ?? 'Campaign')
       : sectorTheme(state.sector).name;
   const story = state.introTimer > 0 || state.campaignCleared ? state.introText : '';
   const hint =
@@ -64,6 +69,8 @@ export function publishHud(
     Math.abs(prev.upgradeFlash - state.upgradeFlash) < 0.05 &&
     prev.sectorName === sectorName &&
     prev.story === story &&
+    prev.commsName === state.commsName &&
+    prev.commsText === state.commsText &&
     prev.bossHp === (state.boss?.hp ?? 0) &&
     Math.abs(prev.stickX - stickX) < 0.02 &&
     Math.abs(prev.stickY - stickY) < 0.02 &&
@@ -91,6 +98,8 @@ export function publishHud(
     hint,
     sectorName,
     story,
+    commsName: state.commsName,
+    commsText: state.commsText,
     sectorBanner: state.sectorBanner,
     upgradeFlash: state.upgradeFlash,
     bossHp: state.boss?.hp ?? 0,

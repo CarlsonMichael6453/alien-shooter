@@ -704,4 +704,33 @@ export const styles = StyleSheet.create({
   editorActions: {
     gap: 0,
   },
+  comms: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    bottom: 28,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(126, 240, 255, 0.45)',
+    backgroundColor: 'rgba(6, 12, 22, 0.94)',
+    padding: 12,
+    zIndex: 30,
+  },
+  commsName: {
+    color: '#7EF0FF',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
+  commsText: {
+    color: '#F4FBFF',
+    fontSize: 15,
+    lineHeight: 21,
+    marginTop: 4,
+  },
+  commsTap: {
+    color: '#9BB0C9',
+    fontSize: 11,
+    marginTop: 6,
+  },
 });
