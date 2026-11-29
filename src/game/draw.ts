@@ -1,4 +1,5 @@
 import { hexPoints } from './abilityArt';
+import { STORY_SECTORS } from './story';
 import { menuShipBob, prefersReducedMotion } from './motion';
 import { LASER_PINCH, candyGlowQuad, candyQuads, laserLength } from './candyCane';
 import { shipStyle } from './ships';
@@ -13,6 +14,12 @@ export function paintGame(painter: Painter, state: GameState): void {
   const theme = sectorTheme(state.sector);
   painter.fillVerticalGradient(0, 0, w, h, theme.sky);
   drawSpace(painter, state);
+  if (state.runKind === 'campaign' && state.mode !== 'ready') {
+    const hangar = state.campaignStage === 'breakout' || (!state.vera && state.campaignStage === 'boss');
+    const tint = STORY_SECTORS[state.campaignSector]?.tint;
+    if (tint && !hangar && state.campaignStage !== 'finale') painter.fillRect(0, 0, w, h, tint);
+    if (!hangar) painter.fillRect(0, 0, w, h, `rgba(0,0,0,${Math.min(0.45, state.campaignSector * 0.06)})`);
+  }
 
   for (const star of state.stars) {
     if (star.speed > 0.045) continue;
@@ -26,6 +33,11 @@ export function paintGame(painter: Painter, state: GameState): void {
       star.size,
       rgba(star.warm ? '#FFE0B8' : '#F4FBFF', star.alpha),
     );
+  }
+  if (state.runKind === 'campaign' && state.mode !== 'ready') {
+    const hangar = state.campaignStage === 'breakout' || (!state.vera && state.campaignStage === 'boss');
+    if (hangar) drawHangar(painter, state);
+    else if (state.campaignSector === 2 && state.campaignStage !== 'finale') drawTide(painter, state);
   }
 
   painter.save();
@@ -44,7 +56,13 @@ export function paintGame(painter: Painter, state: GameState): void {
     drawEnemy(painter, enemy);
     drawHealth(painter, enemy);
   }
-  if (state.boss) drawBoss(painter, state.boss, theme.enemy, state.time);
+  if (state.boss) {
+    drawBoss(painter, state.boss, theme.enemy, state.time);
+    if (state.runKind === 'campaign' && state.campaignSector === 2 && state.campaignStage === 'boss') {
+      painter.fillCircle(state.boss.x, state.boss.y - 46, 7, '#E8FFF4');
+      painter.strokeCircle(state.boss.x, state.boss.y - 46, 12, 'rgba(180, 255, 220, 0.7)', 2);
+    }
+  }
 
   const pack = shipTheme(state.shipId);
   if (state.bomb) drawBomb(painter, state.bomb, pack);
@@ -59,6 +77,7 @@ export function paintGame(painter: Painter, state: GameState): void {
   for (const bullet of state.bullets) drawBullet(painter, bullet, pack);
 
   if (state.wingmanTimer > 0) drawWingmen(painter, state, pack);
+  if (state.vera && state.campaignStage !== 'finale') drawVera(painter, state);
   drawShip(painter, state);
   if (state.shieldHits > 0) drawShield(painter, state, pack);
   painter.restore();
@@ -78,6 +97,89 @@ export function paintGame(painter: Painter, state: GameState): void {
     'rgba(5,8,16,0.72)',
     'rgba(5,8,16,0)',
   ]);
+  if (state.finaleDark) {
+    painter.fillRect(0, 0, w, h, 'rgba(0,0,0,0.86)');
+    if (state.laserTimer > 0) drawLaser(painter, state);
+    if (state.boss) painter.fillCircle(state.boss.x, state.boss.y, 22, 'rgba(180, 40, 255, 0.9)');
+  }
+}
+
+function drawHangar(painter: Painter, state: GameState): void {
+  const { width: w, height: h } = state;
+  painter.fillRect(0, 0, w, h, '#070B12');
+  painter.fillRect(0, 0, 34, h, '#243044');
+  painter.fillRect(w - 34, 0, 34, h, '#243044');
+  painter.fillRect(0, 0, w, 64, '#121820');
+  painter.fillRect(w * 0.22, 58, w * 0.56, 18, '#8FE7EA');
+  for (let i = 0; i < 4; i += 1) {
+    painter.fillRect(42, 90 + i * (h / 5), w - 84, 3, 'rgba(126, 160, 184, 0.4)');
+  }
+}
+
+function drawTide(painter: Painter, state: GameState): void {
+  const { width: w, height: h } = state;
+  painter.fillRect(0, h * 0.55, w, h * 0.45, 'rgba(8, 70, 90, 0.35)');
+  painter.fillRect(0, h * 0.72, w, h * 0.28, 'rgba(6, 40, 60, 0.4)');
+  for (let i = 0; i < 3; i += 1) {
+    const x = w * (0.18 + i * 0.28);
+    painter.fillPolygon(
+      [
+        [x, 0],
+        [x + 28, 0],
+        [x - 36, h],
+        [x - 64, h],
+      ],
+      'rgba(190, 240, 255, 0.08)',
+    );
+  }
+  for (let i = 0; i < 5; i += 1) {
+    const x = ((i * 73 + state.time * 18) % (w + 40)) - 20;
+    const y = h * 0.78 + Math.sin(state.time + i) * 8;
+    painter.fillPolygon(
+      [
+        [x, h],
+        [x + 8, y],
+        [x + 16, h],
+      ],
+      'rgba(20, 90, 70, 0.85)',
+    );
+  }
+  for (let i = 0; i < 8; i += 1) {
+    const y = ((i * 90 - state.time * 36) % (h + 30)) - 10;
+    const x = (i * 47) % w;
+    painter.strokeCircle(x, y, 4 + (i % 3), 'rgba(180, 240, 255, 0.35)', 1.2);
+  }
+}
+
+function drawVera(painter: Painter, state: GameState): void {
+  const x = state.shipX + 36;
+  const y = state.shipY + Math.sin(state.time * 2.2) * 5;
+  painter.fillPolygon(
+    [
+      [x, y - 16],
+      [x + 10, y + 12],
+      [x, y + 6],
+      [x - 10, y + 12],
+    ],
+    '#9DEBFF',
+  );
+  painter.fillPolygon(
+    [
+      [x, y - 8],
+      [x + 4, y + 8],
+      [x - 4, y + 8],
+    ],
+    '#EFFFFF',
+  );
+  const flick = 0.7 + Math.sin(state.time * 30) * 0.3;
+  painter.fillPolygon(
+    [
+      [x - 3, y + 10],
+      [x, y + 10 + 8 * flick],
+      [x + 3, y + 10],
+    ],
+    '#7EF0FF',
+  );
 }
 
 function drawSpace(painter: Painter, state: GameState): void {

@@ -44,7 +44,7 @@ import {
 } from './constants';
 import { createRng } from './rng';
 import { bossBulletSpeed, bossHealth, nextBossScore, sectorTheme } from './sectors';
-import { CAMPAIGN_SECTORS, tickCampaign } from './campaign';
+import { CAMPAIGN_SECTORS, campaignField, clearCampaignRun, resumeCampaign, tickCampaign } from './campaign';
 import { clamp, easeOut, halfScreenRadius, hits, lerp, pointSegmentDistance } from './fieldMath';
 import { beamNose } from './beam';
 import { collide } from './combat';
@@ -127,6 +127,22 @@ export function createGame(
     campaignCleared: false,
     introText: '',
     introTimer: 0,
+    campaignStage: 'waves',
+    campaignWave: 1,
+    vera: false,
+    veraCooldown: 0,
+    modFire: false,
+    modShield: false,
+    modTorpedo: false,
+    modSides: false,
+    modLaser: false,
+    torpedoCooldown: 0,
+    finaleDark: false,
+    finaleGifts: 0,
+    rigSplit: false,
+    commsName: '',
+    commsText: '',
+    commsQueue: [],
     width,
     height,
     time: 0,
@@ -313,6 +329,7 @@ export function step(state: GameState, intent: Intent, dt: number): void {
   }
   decayJuice(state, frame);
   moveShip(state, intent, frame);
+  campaignField(state, frame);
   updateAim(state, intent);
   tickPowers(state, frame);
   activatePower(state, intent);
@@ -393,6 +410,8 @@ function restart(state: GameState): void {
   state.bomb = null;
   state.blast = null;
   state.particles = [];
+  if (campaign) resumeCampaign(state);
+  else clearCampaignRun(state);
   clampShip(state);
 }
 
@@ -404,12 +423,13 @@ function decayJuice(state: GameState, dt: number): void {
 }
 
 function moveShip(state: GameState, intent: Intent, dt: number): void {
+  const pace = state.runKind === 'campaign' && state.campaignSector === 4 && state.campaignStage !== 'breakout' && state.campaignStage !== 'finale' ? 0.62 : 1;
   if (intent.moveActive) {
-    state.shipX = intent.targetX;
-    state.shipY = intent.targetY;
+    state.shipX += (intent.targetX - state.shipX) * pace;
+    state.shipY += (intent.targetY - state.shipY) * pace;
   } else {
-    state.shipX += (intent.keyX * KEYBOARD_SPEED + intent.stickX * STICK_SPEED) * dt;
-    state.shipY += (intent.keyY * KEYBOARD_SPEED + intent.stickY * STICK_SPEED) * dt;
+    state.shipX += (intent.keyX * KEYBOARD_SPEED + intent.stickX * STICK_SPEED) * dt * pace;
+    state.shipY += (intent.keyY * KEYBOARD_SPEED + intent.stickY * STICK_SPEED) * dt * pace;
   }
   clampShip(state);
 }
@@ -577,7 +597,8 @@ function fire(state: GameState, intent: Intent, dt: number): void {
     return;
   }
 
-  const interval = (state.weaponsUpgrade ? FIRE_INTERVAL / 2 : FIRE_INTERVAL) / (rapid ? RAPID_RATE : 1);
+  const doubled = state.weaponsUpgrade || (state.runKind === 'campaign' && state.modFire);
+  const interval = (doubled ? FIRE_INTERVAL / 2 : FIRE_INTERVAL) / (rapid ? RAPID_RATE : 1);
   let guard = 0;
   while (state.fireCooldown <= 0 && state.bullets.length < MAX_BULLETS && (rapid || state.ammo > 0) && guard < 6) {
     const spread = rapid ? (state.rng.next() - 0.5) * RAPID_CONE : 0;

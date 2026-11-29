@@ -1,5 +1,16 @@
 import type { GameState } from './types';
 import type { Kv } from '../ui/kv';
+import type { EnemyShape } from './types';
+import {
+  ALLY_RETURNS,
+  BETRAYAL_LINES,
+  BREAKOUT_JOIN,
+  ENDING_LINES,
+  PRISM_WARNING,
+  SOCKET_LINE,
+  STORY,
+  STORY_SECTORS,
+} from './story';
 
 export const CAMPAIGN_UNLOCK_SCORE = 5000;
 export const CAMPAIGN_KEY = 'alien-shooter:campaign';
@@ -9,23 +20,31 @@ export interface CampaignSector {
   intro: string;
 }
 
-/** Pluto inward. Each sector ends on a mothership. The last fight is over the Moon. */
-export const CAMPAIGN_SECTORS: readonly CampaignSector[] = [
-  { name: 'Pluto', intro: 'The Swarm crosses the dark. You are the last fighter leaving Pluto.' },
-  { name: 'Neptune', intro: 'They pour past Neptune. Hold the gate.' },
-  { name: 'Uranus', intro: 'Uranus is already burning. Cut through to the mothership.' },
-  { name: 'Mars', intro: 'Mars is the last world before home. Their mothership is in orbit.' },
-  { name: 'The Moon', intro: 'The final Swarm mothership hangs over the Moon.' },
-];
+/** Six story sectors. Breakout and the finale sit beside this list. */
+export const CAMPAIGN_SECTORS: readonly CampaignSector[] = STORY_SECTORS.map((sector) => ({
+  name: sector.name,
+  intro: `${sector.name}. ${sector.boss} guards a ${STORY.prism}.`,
+}));
 
-export const CAMPAIGN_CLEAR_TEXT = 'The Swarm falls back. The Moon is quiet.';
+export const CAMPAIGN_CLEAR_TEXT = ENDING_LINES[0];
+
+export type CampaignStage = 'breakout' | 'waves' | 'miniboss' | 'boss' | 'finale';
 
 export interface CampaignProgress {
+  /** Highest story sector index the player may start. 0..5 */
   sector: number;
   cleared: boolean;
+  breakout: boolean;
+  finale: boolean;
 }
 
-export const FRESH_CAMPAIGN: CampaignProgress = { sector: 0, cleared: false };
+export const FRESH_CAMPAIGN: CampaignProgress = { sector: 0, cleared: false, breakout: false, finale: false };
+
+export interface CommsLine {
+  name: string;
+  text: string;
+  hold: boolean;
+}
 
 export function campaignUnlocked(bestScore: number, dev = false): boolean {
   return dev || bestScore >= CAMPAIGN_UNLOCK_SCORE;
@@ -53,6 +72,20 @@ export function devCampaignFromLocation(search: string): boolean {
   return query.get('unlockCampaign') === '1' || query.get('unlockAll') === '1';
 }
 
+/** `?sector=1`..`6`, `breakout`, or `finale`. */
+export function devSectorFromLocation(search: string): number | 'breakout' | 'finale' | null {
+  const raw = new URLSearchParams(search).get('sector');
+  if (raw == null) return null;
+  const text = raw.trim().toLowerCase();
+  if (text === 'finale') return 'finale';
+  if (text === 'breakout') return 'breakout';
+  const value = Number(text);
+  if (!Number.isFinite(value)) return null;
+  const index = Math.floor(value) - 1;
+  if (index < 0 || index >= STORY_SECTORS.length) return null;
+  return index;
+}
+
 export function parseCampaign(raw: string | null): CampaignProgress {
   if (!raw) return { ...FRESH_CAMPAIGN };
   try {
@@ -60,80 +93,450 @@ export function parseCampaign(raw: string | null): CampaignProgress {
     if (!value || typeof value !== 'object') return { ...FRESH_CAMPAIGN };
     const sector = typeof value.sector === 'number' && Number.isFinite(value.sector) ? Math.floor(value.sector) : 0;
     return {
-      sector: Math.min(CAMPAIGN_SECTORS.length - 1, Math.max(0, sector)),
+      sector: Math.min(STORY_SECTORS.length - 1, Math.max(0, sector)),
       cleared: value.cleared === true,
+      breakout: value.breakout === true || value.cleared === true || sector > 0,
+      finale: value.finale === true || value.cleared === true,
     };
   } catch {
     return { ...FRESH_CAMPAIGN };
   }
 }
 
-export function beginCampaign(state: GameState, sector: number): void {
-  const index = Math.min(CAMPAIGN_SECTORS.length - 1, Math.max(0, Math.floor(sector)));
-  const place = CAMPAIGN_SECTORS[index];
-  state.runKind = 'campaign';
-  state.campaignSector = index;
-  state.campaignCleared = false;
-  state.mode = 'playing';
-  state.time = 0;
-  state.score = 0;
-  state.lives = state.lives > 0 ? state.lives : 3;
-  state.sector = index;
+function clearComms(state: GameState): void {
+  state.commsName = '';
+  state.commsText = '';
+  state.commsQueue = [];
+  state.hold = false;
+}
+
+function say(state: GameState, name: string, text: string, hold: boolean): void {
+  const line = { name, text, hold };
+  if (!state.commsText) {
+    state.commsName = name;
+    state.commsText = text;
+    state.hold = hold;
+    return;
+  }
+  state.commsQueue.push(line);
+}
+
+export function advanceComms(state: GameState): void {
+  const next = state.commsQueue.shift();
+  if (!next) {
+    state.commsName = '';
+    state.commsText = '';
+    state.hold = false;
+    return;
+  }
+  state.commsName = next.name;
+  state.commsText = next.text;
+  state.hold = next.hold;
+}
+
+function resetEncounter(state: GameState): void {
   state.boss = null;
   state.enemies = [];
   state.enemyBullets = [];
-  state.wave = 1;
   state.waveSpawned = 0;
-  state.waveBreak = 0;
-  state.introText = place.intro;
-  state.introTimer = 2.6;
-  state.sectorBanner = 2.6;
-  state.spawnCooldown = 0.4;
+  state.campaignWave = 1;
+  state.rigSplit = false;
+  state.finaleDark = false;
+  state.finaleGifts = 0;
 }
 
-export function tickCampaign(state: GameState, dt: number): void {
-  if (state.mode !== 'playing' || state.runKind !== 'campaign') return;
-  if (state.introTimer > 0) {
-    state.introTimer = Math.max(0, state.introTimer - dt);
-    if (state.introTimer > 0) return;
-  }
-  if (state.boss) return;
-  const hp = state.campaignSector === CAMPAIGN_SECTORS.length - 1 ? 50 + 6 * 20 : 50 + state.campaignSector * 20;
+function applyMods(state: GameState): void {
+  state.sideStreams = state.modSides;
+  if (state.modShield && state.shieldHits <= 0) state.shieldHits = 1;
+  if (state.modLaser && !state.inventory.includes('laser') && state.inventory.length < 3) state.inventory.push('laser');
+}
+
+function grantPrior(state: GameState, sector: number): void {
+  state.modFire = sector > 0;
+  state.modShield = sector > 1;
+  state.modTorpedo = sector > 2;
+  state.modSides = sector > 3;
+  state.modLaser = sector > 4;
+  applyMods(state);
+}
+
+function stripMods(state: GameState): void {
+  state.modFire = false;
+  state.modShield = false;
+  state.modTorpedo = false;
+  state.modSides = false;
+  state.modLaser = false;
+  state.sideStreams = false;
+  state.shieldHits = 0;
+  state.laserTimer = 0;
+  state.inventory = state.inventory.filter((kind) => kind !== 'laser');
+}
+
+export function beginBreakout(state: GameState): void {
+  resetEncounter(state);
+  clearComms(state);
+  stripMods(state);
+  state.runKind = 'campaign';
+  state.mode = 'playing';
+  state.campaignStage = 'breakout';
+  state.campaignSector = 0;
+  state.sector = 0;
+  state.campaignCleared = false;
+  state.vera = false;
+  state.time = 0;
+  state.score = 0;
+  state.lives = state.lives > 0 ? state.lives : 3;
+  state.introText = 'Thalvek hangar bay. Blast out in your ship.';
+  state.introTimer = 1.1;
+  state.sectorBanner = 1.1;
+  state.spawnCooldown = 0.15;
+  say(state, STORY.vera, 'Bay doors are ahead. I will count you through.', false);
+}
+
+export function beginCampaign(state: GameState, sector: number): void {
+  const index = Math.min(STORY_SECTORS.length - 1, Math.max(0, Math.floor(sector)));
+  resetEncounter(state);
+  clearComms(state);
+  state.runKind = 'campaign';
+  state.mode = 'playing';
+  state.campaignStage = 'waves';
+  state.campaignSector = index;
+  state.sector = index;
+  state.campaignCleared = false;
+  state.vera = true;
+  state.time = 0;
+  state.score = 0;
+  state.lives = state.lives > 0 ? state.lives : 3;
+  grantPrior(state, index);
+  const place = STORY_SECTORS[index];
+  state.introText = CAMPAIGN_SECTORS[index].intro;
+  state.introTimer = 1.8;
+  state.sectorBanner = 1.8;
+  state.spawnCooldown = 0.5;
+  if (index === 0) say(state, STORY.vera, PRISM_WARNING, true);
+  else say(state, place.faction, place.taunt, false);
+}
+
+export function beginFinale(state: GameState): void {
+  resetEncounter(state);
+  clearComms(state);
+  stripMods(state);
+  state.runKind = 'campaign';
+  state.mode = 'playing';
+  state.campaignStage = 'finale';
+  state.campaignSector = STORY_SECTORS.length - 1;
   state.sector = state.campaignSector;
+  state.campaignCleared = false;
+  state.vera = false;
+  state.time = 0;
+  state.score = 0;
+  state.lives = state.lives > 0 ? state.lives : 3;
+  state.introText = `${STORY.vera} and the ${STORY.engine}.`;
+  state.introTimer = 0.4;
+  state.sectorBanner = 0.4;
+  state.spawnCooldown = 0.4;
+  for (const line of BETRAYAL_LINES) say(state, line.name, line.text, true);
+}
+
+function spawnGrunt(state: GameState, shape: EnemyShape): void {
+  const radius = shape === 'cruiser' || shape === 'carrier' ? 30 : shape === 'rock' ? 18 : 15;
+  const pad = radius + 16;
+  const x = pad + state.rng.next() * Math.max(8, state.width - pad * 2);
+  state.enemies.push({
+    id: state.nextId++,
+    kind: shape === 'rock' ? 'asteroid' : 'alien',
+    shape,
+    x,
+    y: -radius - 6,
+    baseX: x,
+    vx: 0,
+    vy: 70 + state.rng.next() * 50,
+    r: radius,
+    rot: 0,
+    rotSpeed: shape === 'rock' ? 0.8 : 0,
+    phase: state.rng.next() * 6,
+    wobbleAmp: shape === 'dart' ? 18 : 0,
+    wobbleFreq: 1.2,
+    tint: 0.3 + state.campaignSector * 0.08,
+    score: 40 + state.campaignSector * 10,
+    hp: shape === 'cruiser' ? 8 : 3,
+    maxHp: shape === 'cruiser' ? 8 : 3,
+    gun: 999,
+  });
+  state.waveSpawned += 1;
+}
+
+function spawnBoss(state: GameState, name: string, hp: number): void {
   state.enemies = [];
   state.boss = {
     hp,
     maxHp: hp,
     x: state.width / 2,
-    y: 132,
+    y: 128,
     dir: 1,
     age: 0,
     pattern: 0,
     patternTime: 0,
-    cooldown: 0.35,
+    cooldown: 0.4,
     beam: 0,
     beamDir: 1,
     burned: false,
   };
+  state.introText = name;
+  state.introTimer = Math.max(state.introTimer, 1.2);
+  state.sectorBanner = Math.max(state.sectorBanner, 1.2);
 }
 
-/** After the mothership falls. Returns true when the campaign is finished. */
+function waveGoal(state: GameState): number {
+  if (state.campaignStage === 'breakout') return 6;
+  return 4 + state.campaignWave;
+}
+
+function shapesFor(sector: number, index: number): EnemyShape {
+  if (sector === 2) return index % 3 === 0 ? 'rock' : index % 3 === 1 ? 'dart' : 'saucer';
+  if (sector === 3) return index % 2 === 0 ? 'rock' : 'cruiser';
+  if (sector === 5) return index % 2 === 0 ? 'cruiser' : 'carrier';
+  return index % 2 === 0 ? 'dart' : 'saucer';
+}
+
+export function tickCampaign(state: GameState, dt: number): void {
+  if (state.mode !== 'playing' || state.runKind !== 'campaign') return;
+  if (state.vera && state.campaignStage !== 'finale') {
+    state.veraCooldown -= dt;
+    if (state.veraCooldown <= 0 && state.bullets.length < 70) {
+      state.veraCooldown = 0.34;
+      state.bullets.push({
+        id: state.nextId++,
+        x: state.shipX + 34,
+        y: state.shipY - 8,
+        vx: 0,
+        vy: -640,
+        r: 4,
+      });
+    }
+  }
+  if (state.modTorpedo && state.campaignStage !== 'finale') {
+    state.torpedoCooldown -= dt;
+    if (state.torpedoCooldown <= 0) {
+      state.torpedoCooldown = 1.35;
+      state.missiles.push({
+        x: state.shipX,
+        y: state.shipY - 20,
+        angle: -Math.PI / 2,
+        targetId: null,
+        boss: false,
+        smoke: 0.05,
+        age: 0,
+      });
+    }
+  }
+  if (state.introTimer > 0) {
+    state.introTimer = Math.max(0, state.introTimer - dt);
+    if (state.introTimer > 0) return;
+  }
+  if (state.boss) {
+    if (state.campaignStage === 'finale') tuneFinale(state);
+    else if (state.campaignSector === 3 && !state.rigSplit && state.boss.hp < state.boss.maxHp * 0.5) {
+      state.rigSplit = true;
+      spawnGrunt(state, 'cruiser');
+      spawnGrunt(state, 'cruiser');
+    }
+    return;
+  }
+  if (state.campaignStage === 'miniboss') {
+    const place = STORY_SECTORS[state.campaignSector];
+    spawnBoss(state, place.mini, 42 + state.campaignSector * 6);
+    say(state, place.faction, place.taunt, false);
+    return;
+  }
+  if (state.campaignStage === 'boss') {
+    if (!state.vera) {
+      spawnBoss(state, 'Bay Warden', 40);
+      return;
+    }
+    const place = STORY_SECTORS[state.campaignSector];
+    const hp = state.campaignSector === 2 ? 90 : 64 + state.campaignSector * 12;
+    spawnBoss(state, place.boss, hp);
+    say(state, place.faction, place.taunt, false);
+    return;
+  }
+  if (state.campaignStage === 'finale') {
+    spawnBoss(state, STORY.vera, 180);
+    return;
+  }
+  const goal = waveGoal(state);
+  if (state.waveSpawned < goal) {
+    state.spawnCooldown -= dt;
+    if (state.spawnCooldown > 0) return;
+    state.spawnCooldown = state.campaignStage === 'breakout' ? 0.45 : 0.62;
+    spawnGrunt(state, shapesFor(state.campaignSector, state.waveSpawned));
+    return;
+  }
+  if (state.enemies.length > 0) return;
+  if (state.campaignStage === 'breakout') {
+    state.campaignStage = 'boss';
+    spawnBoss(state, 'Bay Warden', 40);
+    return;
+  }
+  if (state.campaignWave < 3) {
+    state.campaignWave += 1;
+    state.waveSpawned = 0;
+    state.spawnCooldown = 0.7;
+    state.introText = `${STORY_SECTORS[state.campaignSector].name} · wave ${state.campaignWave}`;
+    state.introTimer = 0.8;
+    return;
+  }
+  state.campaignStage = 'miniboss';
+  state.waveSpawned = 0;
+}
+
+function tuneFinale(state: GameState): void {
+  const boss = state.boss;
+  if (!boss) return;
+  const ratio = boss.hp / boss.maxHp;
+  state.finaleDark = ratio <= 0.33;
+  if (state.finaleDark && state.laserTimer <= 0) state.laserTimer = 8;
+  boss.pattern = ratio > 0.66 ? 0 : ratio > 0.33 ? 2 : 1;
+  const marks = [0.85, 0.72, 0.58, 0.45, 0.32, 0.2, 0.1];
+  let gifts = 0;
+  for (const mark of marks) if (ratio <= mark) gifts += 1;
+  while (state.finaleGifts < gifts && state.finaleGifts < ALLY_RETURNS.length) {
+    const ally = ALLY_RETURNS[state.finaleGifts];
+    state.finaleGifts += 1;
+    if (state.finaleGifts === 1) state.modFire = true;
+    if (state.finaleGifts === 2) {
+      state.modShield = true;
+      state.shieldHits = 1;
+    }
+    if (state.finaleGifts === 3) state.modTorpedo = true;
+    if (state.finaleGifts === 4) {
+      state.modSides = true;
+      state.sideStreams = true;
+    }
+    if (state.finaleGifts === 5) {
+      state.modLaser = true;
+      if (!state.inventory.includes('laser') && state.inventory.length < 3) state.inventory.push('laser');
+    }
+    say(state, ally.faction, ally.line, false);
+  }
+}
+
+function grantPrism(state: GameState): void {
+  const index = state.campaignSector;
+  const place = STORY_SECTORS[index];
+  if (index === 0) state.modFire = true;
+  if (index === 1) {
+    state.modShield = true;
+    state.shieldHits = 1;
+  }
+  if (index === 2) state.modTorpedo = true;
+  if (index === 3) {
+    state.modSides = true;
+    state.sideStreams = true;
+  }
+  if (index === 4) state.modLaser = true;
+  applyMods(state);
+  if (index === 4) say(state, STORY.vera, SOCKET_LINE, true);
+  else if (index < 5) say(state, STORY.vera, `${place.upgrade}. ${STORY.prism} is socketed.`, true);
+}
+
+/** After the sector boss falls. Returns true when the whole story is over. */
 export function onCampaignBossDown(state: GameState): boolean {
-  const next = state.campaignSector + 1;
-  if (next >= CAMPAIGN_SECTORS.length) {
+  if (!state.vera && state.campaignStage === 'boss') {
+    state.vera = true;
+    state.campaignStage = 'waves';
+    state.campaignSector = 0;
+    state.sector = 0;
+    state.campaignWave = 1;
+    state.waveSpawned = 0;
+    state.introText = CAMPAIGN_SECTORS[0].intro;
+    state.introTimer = 1.6;
+    state.sectorBanner = 1.6;
+    say(state, STORY.vera, BREAKOUT_JOIN, true);
+    say(state, STORY.vera, PRISM_WARNING, true);
+    return false;
+  }
+  if (state.campaignStage === 'miniboss') {
+    state.campaignStage = 'boss';
+    state.waveSpawned = 0;
+    state.introTimer = 0.3;
+    return false;
+  }
+  if (state.campaignStage === 'boss') {
+    grantPrism(state);
+    if (state.campaignSector < STORY_SECTORS.length - 1) {
+      state.campaignSector += 1;
+      state.sector = state.campaignSector;
+      state.campaignStage = 'waves';
+      state.campaignWave = 1;
+      state.waveSpawned = 0;
+      state.introText = CAMPAIGN_SECTORS[state.campaignSector].intro;
+      state.introTimer = 1.6;
+      state.sectorBanner = 1.6;
+      return false;
+    }
+    stripMods(state);
+    state.vera = false;
+    state.campaignStage = 'finale';
+    state.introText = `${STORY.vera} takes the prisms.`;
+    state.introTimer = 0.3;
+    for (const line of BETRAYAL_LINES) say(state, line.name, line.text, true);
+    return false;
+  }
+  if (state.campaignStage === 'finale') {
     state.campaignCleared = true;
+    state.finaleDark = false;
     state.mode = 'over';
-    state.introText = CAMPAIGN_CLEAR_TEXT;
+    state.introText = ENDING_LINES.join(' ');
     state.introTimer = 0;
+    clearComms(state);
     return true;
   }
-  const place = CAMPAIGN_SECTORS[next];
-  state.campaignSector = next;
-  state.sector = next;
-  state.introText = place.intro;
-  state.introTimer = 2.6;
-  state.sectorBanner = 2.6;
   return false;
+}
+
+export function campaignField(state: GameState, dt: number): void {
+  if (state.runKind !== 'campaign' || state.mode !== 'playing') return;
+  if (state.campaignStage === 'breakout' || state.campaignStage === 'finale') return;
+  if (state.campaignSector === 2) {
+    state.shipX += Math.sin(state.time * 0.8) * 36 * dt;
+  }
+}
+
+/** Death restart keeps the sector and puts the earned prisms back on the ship. */
+export function resumeCampaign(state: GameState): void {
+  state.commsName = '';
+  state.commsText = '';
+  state.commsQueue = [];
+  state.hold = false;
+  state.finaleDark = false;
+  state.rigSplit = false;
+  state.waveSpawned = 0;
+  if (state.campaignStage === 'finale') {
+    state.finaleGifts = 0;
+    state.vera = false;
+    stripMods(state);
+    return;
+  }
+  if (!state.vera) {
+    stripMods(state);
+    return;
+  }
+  applyMods(state);
+}
+
+export function clearCampaignRun(state: GameState): void {
+  state.vera = false;
+  state.campaignStage = 'waves';
+  state.campaignWave = 1;
+  state.finaleDark = false;
+  state.finaleGifts = 0;
+  state.rigSplit = false;
+  state.commsName = '';
+  state.commsText = '';
+  state.commsQueue = [];
+  state.hold = false;
+  stripMods(state);
 }
 
 export async function loadCampaign(store: Kv): Promise<CampaignProgress> {
@@ -142,4 +545,13 @@ export async function loadCampaign(store: Kv): Promise<CampaignProgress> {
 
 export async function saveCampaign(store: Kv, progress: CampaignProgress): Promise<void> {
   await store.setItem(CAMPAIGN_KEY, JSON.stringify(progress));
+}
+
+export function progressFromState(state: GameState): CampaignProgress {
+  return {
+    sector: state.campaignSector,
+    cleared: state.campaignCleared,
+    breakout: state.vera || state.campaignStage !== 'breakout',
+    finale: state.campaignStage === 'finale' || state.campaignCleared,
+  };
 }

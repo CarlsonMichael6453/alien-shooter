@@ -21,7 +21,8 @@ import { bindControls } from '../web/bindControls';
 import { installWebGestureLock } from '../web/gestureLock';
 import { pulseHaptic } from './haptics';
 import { ArenaPickups, type ArenaPickupHandle } from './AbilityGlyph';
-import { beginCampaign, campaignUnlocked as campaignIsOpen, devCampaignFromLocation, loadCampaign, saveCampaign, type CampaignProgress } from '../game/campaign';
+import { advanceComms, beginBreakout, beginCampaign, beginFinale, campaignUnlocked as campaignIsOpen, devCampaignFromLocation, devSectorFromLocation, loadCampaign, saveCampaign, type CampaignProgress } from '../game/campaign';
+import { IntroScreen, PrologueScreen, SectorSelect } from './StoryScreen';
 import { EMPTY_ENTITLEMENTS, rememberTestMode, startScoreFromLocation, testModeActive, type Entitlements } from '../game/premium';
 import { FRESH_PROFILE, loadProfile, playableShipId, recordRun, saveProfile, selectShip, type Profile } from './profile';
 import { Overlay, type HudModel, type UiMode } from './Hud';
@@ -90,6 +91,8 @@ const INITIAL_HUD: HudModel = {
   hint: null,
   sectorName: 'Deep Space',
   story: '',
+  commsName: '',
+  commsText: '',
   sectorBanner: 0,
   upgradeFlash: 0,
   bossHp: 0,
@@ -144,8 +147,9 @@ export function GameScreen() {
   const profileRef = useRef<Profile>(FRESH_PROFILE);
   const [entitlements, setEntitlements] = useState<Entitlements>(EMPTY_ENTITLEMENTS);
   const [campaignDev, setCampaignDev] = useState(false);
+  const [campaignScreen, setCampaignScreen] = useState<null | 'intro' | 'prologue' | 'select'>(null);
   const [testMode, setTestMode] = useState(false);
-  const campaignRef = useRef<CampaignProgress>({ sector: 0, cleared: false });
+  const campaignRef = useRef<CampaignProgress>({ sector: 0, cleared: false, breakout: false, finale: false });
   const entitlementsRef = useRef<Entitlements>(EMPTY_ENTITLEMENTS);
   entitlementsRef.current = entitlements;
   const returnRef = useRef<UiMode>('none');
@@ -373,8 +377,18 @@ export function GameScreen() {
           restartRef.current = false;
           if (restarting) controlsRef.current.reanchor(state.shipX, state.shipY);
           if (state.runKind === 'campaign') {
-            const progress = { sector: state.campaignSector, cleared: state.campaignCleared };
-            if (progress.sector !== campaignRef.current.sector || progress.cleared !== campaignRef.current.cleared) {
+            const progress: CampaignProgress = {
+              sector: state.campaignSector,
+              cleared: state.campaignCleared,
+              breakout: state.vera || state.campaignStage !== 'breakout',
+              finale: state.campaignStage === 'finale' || state.campaignCleared,
+            };
+            if (
+              progress.sector !== campaignRef.current.sector ||
+              progress.cleared !== campaignRef.current.cleared ||
+              progress.breakout !== campaignRef.current.breakout ||
+              progress.finale !== campaignRef.current.finale
+            ) {
               campaignRef.current = progress;
               void saveCampaign(storeRef.current, progress);
             }
@@ -641,7 +655,13 @@ export function GameScreen() {
             onCampaign={() => {
               const current = stateRef.current;
               if (!current) return;
-              beginCampaign(current, campaignRef.current.cleared ? 0 : campaignRef.current.sector);
+              const search = Platform.OS === 'web' ? (globalThis.location?.search ?? '') : '';
+              const jump = devSectorFromLocation(search);
+              if (jump === 'finale') beginFinale(current);
+              else if (jump === 'breakout') beginBreakout(current);
+              else if (typeof jump === 'number') beginCampaign(current, jump);
+              else if (campaignRef.current.breakout || campaignDev || entitlementsRef.current.unlockAll) setCampaignScreen('select');
+              else setCampaignScreen('intro');
               if (Platform.OS === 'web') {
                 try {
                   audio.unlock();
@@ -649,6 +669,10 @@ export function GameScreen() {
                   // Starting the audio context must not block Campaign.
                 }
               }
+            }}
+            onAdvanceComms={() => {
+              const current = stateRef.current;
+              if (current) advanceComms(current);
             }}
             campaignUnlocked={campaignIsOpen(profile.bestScore, campaignDev || entitlements.unlockAll)}
             testMode={testMode}
@@ -671,6 +695,40 @@ export function GameScreen() {
               if (stateRef.current) stateRef.current.shipId = next.shipId;
               void saveProfile(storeRef.current, next);
             }}
+          />
+        ) : null}
+        {campaignScreen === 'intro' ? <IntroScreen onDone={() => setCampaignScreen('prologue')} /> : null}
+        {campaignScreen === 'prologue' ? (
+          <PrologueScreen
+            onDone={() => {
+              const current = stateRef.current;
+              if (current) beginBreakout(current);
+              setCampaignScreen(null);
+            }}
+          />
+        ) : null}
+        {campaignScreen === 'select' ? (
+          <SectorSelect
+            unlockedThrough={campaignRef.current.sector}
+            breakout={campaignRef.current.breakout}
+            finale={campaignRef.current.finale || entitlements.unlockAll}
+            all={entitlements.unlockAll}
+            onBreakout={() => {
+              const current = stateRef.current;
+              if (current) beginBreakout(current);
+              setCampaignScreen(null);
+            }}
+            onSector={(index) => {
+              const current = stateRef.current;
+              if (current) beginCampaign(current, index);
+              setCampaignScreen(null);
+            }}
+            onFinale={() => {
+              const current = stateRef.current;
+              if (current) beginFinale(current);
+              setCampaignScreen(null);
+            }}
+            onClose={() => setCampaignScreen(null)}
           />
         ) : null}
       </View>

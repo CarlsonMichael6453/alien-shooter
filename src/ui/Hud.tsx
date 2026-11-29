@@ -40,6 +40,8 @@ export interface HudModel {
   sectorName: string;
   story: string;
   sectorBanner: number;
+  commsName: string;
+  commsText: string;
   upgradeFlash: number;
   bossHp: number;
   bossMax: number;
@@ -104,6 +106,7 @@ interface Props {
   onOpenPrivacy: () => void;
   onSelectShip: (id: string) => void;
   closeLabel: string;
+  onAdvanceComms: () => void;
 }
 
 const GHOSTS: PowerKind[] = ['rapid', 'bomb', 'laser'];
@@ -161,6 +164,7 @@ export function Overlay({
   onOpenPrivacy,
   onSelectShip,
   closeLabel,
+  onAdvanceComms,
 }: Props) {
   const playing = model.mode === 'playing';
   const editingHud = ui === 'editor';
@@ -300,6 +304,13 @@ export function Overlay({
           onReset={onResetLayout}
           onDone={onDoneEditing}
         />
+      ) : null}
+      {model.commsText ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Continue" onPress={onAdvanceComms} style={styles.comms}>
+          <Text style={styles.commsName}>{model.commsName}</Text>
+          <Text style={styles.commsText}>{model.commsText}</Text>
+          <Text style={styles.commsTap}>Tap</Text>
+        </Pressable>
       ) : null}
     </View>
   );
@@ -621,13 +632,14 @@ function StartCard({ finePointer, scheme }: { finePointer: boolean; scheme: Cont
 }
 
 function GameOver({ model }: { model: HudModel }) {
+  const ending = model.story.length > 0;
   return (
     <View pointerEvents="none" style={[styles.cardWrap, styles.scrim]}>
       <View style={styles.card}>
-        <Text style={styles.kicker}>END OF RUN</Text>
-        <Text style={styles.title}>GAME{'\n'}OVER</Text>
-        <Text style={styles.finalScore}>{formatScore(model.score)}</Text>
-        <Text style={styles.best}>BEST {formatScore(model.best)} · WAVE {model.wave}</Text>
+        <Text style={styles.kicker}>{ending ? 'THE ROUTES' : 'END OF RUN'}</Text>
+        <Text style={styles.title}>{ending ? 'LIGHT\nRETURNS' : 'GAME\nOVER'}</Text>
+        {ending ? <Text style={styles.best}>{model.story}</Text> : <Text style={styles.finalScore}>{formatScore(model.score)}</Text>}
+        {ending ? null : <Text style={styles.best}>BEST {formatScore(model.best)} · WAVE {model.wave}</Text>}
         <Text style={styles.cta}>TAP TO RESTART</Text>
       </View>
     </View>
