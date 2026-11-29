@@ -128,8 +128,18 @@ export function createGame(
     introText: '',
     introTimer: 0,
     campaignStage: 'waves',
+    shatterPhase: 'off',
+    shatterWarn: 0,
+    beltCleared: false,
+    breakoutBoss: false,
+    breakoutCleared: false,
     campaignWave: 1,
     vera: false,
+    veraLeaving: false,
+    veraX: width / 2 + 70,
+    veraY: height - 150,
+    veraVx: 0,
+    veraVy: 0,
     veraCooldown: 0,
     modFire: false,
     modShield: false,
@@ -140,6 +150,8 @@ export function createGame(
     finaleDark: false,
     finaleGifts: 0,
     rigSplit: false,
+    campaignBriefed: false,
+    waveNoted: false,
     commsName: '',
     commsText: '',
     commsQueue: [],
@@ -423,7 +435,7 @@ function decayJuice(state: GameState, dt: number): void {
 }
 
 function moveShip(state: GameState, intent: Intent, dt: number): void {
-  const pace = state.runKind === 'campaign' && state.campaignSector === 4 && state.campaignStage !== 'breakout' && state.campaignStage !== 'finale' ? 0.62 : 1;
+  const pace = state.runKind === 'campaign' && state.campaignSector === 4 && state.campaignStage !== 'breakout' && state.campaignStage !== 'finale' && state.campaignStage !== 'shatter' ? 0.62 : 1;
   if (intent.moveActive) {
     state.shipX += (intent.targetX - state.shipX) * pace;
     state.shipY += (intent.targetY - state.shipY) * pace;

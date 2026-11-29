@@ -21,7 +21,7 @@ import { bindControls } from '../web/bindControls';
 import { installWebGestureLock } from '../web/gestureLock';
 import { pulseHaptic } from './haptics';
 import { ArenaPickups, type ArenaPickupHandle } from './AbilityGlyph';
-import { advanceComms, beginBreakout, beginCampaign, beginFinale, campaignUnlocked as campaignIsOpen, devCampaignFromLocation, devSectorFromLocation, loadCampaign, saveCampaign, type CampaignProgress } from '../game/campaign';
+import { advanceComms, beginBreakout, beginCampaign, beginFinale, beginShatter, campaignUnlocked as campaignIsOpen, devCampaignFromLocation, devSectorFromLocation, loadCampaign, saveCampaign, type CampaignProgress } from '../game/campaign';
 import { IntroScreen, PrologueScreen, SectorSelect } from './StoryScreen';
 import { EMPTY_ENTITLEMENTS, rememberTestMode, startScoreFromLocation, testModeActive, type Entitlements } from '../game/premium';
 import { FRESH_PROFILE, loadProfile, playableShipId, recordRun, saveProfile, selectShip, type Profile } from './profile';
@@ -149,7 +149,7 @@ export function GameScreen() {
   const [campaignDev, setCampaignDev] = useState(false);
   const [campaignScreen, setCampaignScreen] = useState<null | 'intro' | 'prologue' | 'select'>(null);
   const [testMode, setTestMode] = useState(false);
-  const campaignRef = useRef<CampaignProgress>({ sector: 0, cleared: false, breakout: false, finale: false });
+  const campaignRef = useRef<CampaignProgress>({ sector: 0, cleared: false, breakout: false, finale: false, belt: false });
   const entitlementsRef = useRef<Entitlements>(EMPTY_ENTITLEMENTS);
   entitlementsRef.current = entitlements;
   const returnRef = useRef<UiMode>('none');
@@ -318,6 +318,7 @@ export function GameScreen() {
           controlsRef.current.reanchor(state.shipX, state.shipY);
         }
         if (hudLayoutRef.current) {
+          // Campaign uses this same layout and control scheme. It does not keep a second HUD.
           const count = Math.max(1, uiRef.current === 'editor' ? 3 : state.inventory.length);
           const clamped = clampLayout(hudLayoutRef.current, field, count);
           if (clamped.changed) {
@@ -380,14 +381,16 @@ export function GameScreen() {
             const progress: CampaignProgress = {
               sector: state.campaignSector,
               cleared: state.campaignCleared,
-              breakout: state.vera || state.campaignStage !== 'breakout',
+              breakout: state.breakoutCleared || (state.campaignStage !== 'breakout' && !state.breakoutBoss),
               finale: state.campaignStage === 'finale' || state.campaignCleared,
+              belt: state.beltCleared || state.campaignStage === 'shatter' || state.campaignSector > 2,
             };
             if (
               progress.sector !== campaignRef.current.sector ||
               progress.cleared !== campaignRef.current.cleared ||
               progress.breakout !== campaignRef.current.breakout ||
-              progress.finale !== campaignRef.current.finale
+              progress.finale !== campaignRef.current.finale ||
+              progress.belt !== campaignRef.current.belt
             ) {
               campaignRef.current = progress;
               void saveCampaign(storeRef.current, progress);
@@ -659,6 +662,7 @@ export function GameScreen() {
               const jump = devSectorFromLocation(search);
               if (jump === 'finale') beginFinale(current);
               else if (jump === 'breakout') beginBreakout(current);
+              else if (jump === 'asteroids') beginShatter(current, campaignRef.current.sector);
               else if (typeof jump === 'number') beginCampaign(current, jump);
               else if (campaignRef.current.breakout || campaignDev || entitlementsRef.current.unlockAll) setCampaignScreen('select');
               else setCampaignScreen('intro');
@@ -711,8 +715,14 @@ export function GameScreen() {
           <SectorSelect
             unlockedThrough={campaignRef.current.sector}
             breakout={campaignRef.current.breakout}
+            belt={campaignRef.current.belt}
             finale={campaignRef.current.finale || entitlements.unlockAll}
             all={entitlements.unlockAll}
+            onBelt={() => {
+              const current = stateRef.current;
+              if (current) beginShatter(current, campaignRef.current.sector);
+              setCampaignScreen(null);
+            }}
             onBreakout={() => {
               const current = stateRef.current;
               if (current) beginBreakout(current);

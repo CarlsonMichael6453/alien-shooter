@@ -4,10 +4,13 @@ import type { EnemyShape } from './types';
 import {
   ALLY_RETURNS,
   BETRAYAL_LINES,
-  BREAKOUT_JOIN,
+  BREAKOUT_DEPART,
   ENDING_LINES,
   PRISM_WARNING,
+  SHATTER,
+  SHATTER_LINES,
   SOCKET_LINE,
+  WAVE_CLEAR,
   STORY,
   STORY_SECTORS,
 } from './story';
@@ -28,7 +31,7 @@ export const CAMPAIGN_SECTORS: readonly CampaignSector[] = STORY_SECTORS.map((se
 
 export const CAMPAIGN_CLEAR_TEXT = ENDING_LINES[0];
 
-export type CampaignStage = 'breakout' | 'waves' | 'miniboss' | 'boss' | 'finale';
+export type CampaignStage = 'breakout' | 'waves' | 'miniboss' | 'boss' | 'finale' | 'shatter';
 
 export interface CampaignProgress {
   /** Highest story sector index the player may start. 0..5 */
@@ -36,9 +39,11 @@ export interface CampaignProgress {
   cleared: boolean;
   breakout: boolean;
   finale: boolean;
+  /** The Shatter Belt is open. It sits after Tidehollow. */
+  belt: boolean;
 }
 
-export const FRESH_CAMPAIGN: CampaignProgress = { sector: 0, cleared: false, breakout: false, finale: false };
+export const FRESH_CAMPAIGN: CampaignProgress = { sector: 0, cleared: false, breakout: false, finale: false, belt: false };
 
 export interface CommsLine {
   name: string;
@@ -72,13 +77,14 @@ export function devCampaignFromLocation(search: string): boolean {
   return query.get('unlockCampaign') === '1' || query.get('unlockAll') === '1';
 }
 
-/** `?sector=1`..`6`, `breakout`, or `finale`. */
-export function devSectorFromLocation(search: string): number | 'breakout' | 'finale' | null {
+/** `?sector=1`..`6`, `breakout`, `finale`, or `asteroids`. */
+export function devSectorFromLocation(search: string): number | 'breakout' | 'finale' | 'asteroids' | null {
   const raw = new URLSearchParams(search).get('sector');
   if (raw == null) return null;
   const text = raw.trim().toLowerCase();
   if (text === 'finale') return 'finale';
   if (text === 'breakout') return 'breakout';
+  if (text === 'asteroids') return 'asteroids';
   const value = Number(text);
   if (!Number.isFinite(value)) return null;
   const index = Math.floor(value) - 1;
@@ -97,6 +103,7 @@ export function parseCampaign(raw: string | null): CampaignProgress {
       cleared: value.cleared === true,
       breakout: value.breakout === true || value.cleared === true || sector > 0,
       finale: value.finale === true || value.cleared === true,
+      belt: value.belt === true || value.cleared === true || sector > 2,
     };
   } catch {
     return { ...FRESH_CAMPAIGN };
@@ -110,15 +117,29 @@ function clearComms(state: GameState): void {
   state.hold = false;
 }
 
-function say(state: GameState, name: string, text: string, hold: boolean): void {
-  const line = { name, text, hold };
+/** Queue a line. It stays hidden until a break calls presentComms. */
+function say(state: GameState, name: string, text: string): void {
+  state.commsQueue.push({ name, text, hold: true });
+}
+
+/**
+ * Show the next queued line and freeze the sim so nothing is firing.
+ * Returns true when a line is on screen.
+ */
+function presentComms(state: GameState): boolean {
   if (!state.commsText) {
-    state.commsName = name;
-    state.commsText = text;
-    state.hold = hold;
-    return;
+    const next = state.commsQueue.shift();
+    if (!next) return false;
+    state.commsName = next.name;
+    state.commsText = next.text;
   }
-  state.commsQueue.push(line);
+  state.hold = true;
+  state.enemyBullets = [];
+  if (state.boss) {
+    state.boss.cooldown = 0.8;
+    state.boss.beam = 0;
+  }
+  return true;
 }
 
 export function advanceComms(state: GameState): void {
@@ -131,7 +152,8 @@ export function advanceComms(state: GameState): void {
   }
   state.commsName = next.name;
   state.commsText = next.text;
-  state.hold = next.hold;
+  state.hold = true;
+  state.enemyBullets = [];
 }
 
 function resetEncounter(state: GameState): void {
@@ -143,6 +165,10 @@ function resetEncounter(state: GameState): void {
   state.rigSplit = false;
   state.finaleDark = false;
   state.finaleGifts = 0;
+  state.campaignBriefed = false;
+  state.waveNoted = false;
+  state.shatterPhase = 'off';
+  state.shatterWarn = 0;
 }
 
 function applyMods(state: GameState): void {
@@ -182,7 +208,15 @@ export function beginBreakout(state: GameState): void {
   state.campaignSector = 0;
   state.sector = 0;
   state.campaignCleared = false;
-  state.vera = false;
+  state.breakoutBoss = false;
+  state.breakoutCleared = false;
+  state.vera = true;
+  state.veraLeaving = false;
+  state.veraX = state.width / 2 + 64;
+  state.veraY = state.height - 160;
+  state.veraVx = 0;
+  state.veraVy = 0;
+  state.veraCooldown = 0.4;
   state.time = 0;
   state.score = 0;
   state.lives = state.lives > 0 ? state.lives : 3;
@@ -190,7 +224,8 @@ export function beginBreakout(state: GameState): void {
   state.introTimer = 1.1;
   state.sectorBanner = 1.1;
   state.spawnCooldown = 0.15;
-  say(state, STORY.vera, 'Bay doors are ahead. I will count you through.', false);
+  say(state, STORY.vera, 'Bay doors are ahead. I will count you through.');
+  presentComms(state);
 }
 
 export function beginCampaign(state: GameState, sector: number): void {
@@ -203,7 +238,9 @@ export function beginCampaign(state: GameState, sector: number): void {
   state.campaignSector = index;
   state.sector = index;
   state.campaignCleared = false;
-  state.vera = true;
+  state.vera = false;
+  state.veraLeaving = false;
+  state.breakoutBoss = false;
   state.time = 0;
   state.score = 0;
   state.lives = state.lives > 0 ? state.lives : 3;
@@ -213,8 +250,9 @@ export function beginCampaign(state: GameState, sector: number): void {
   state.introTimer = 1.8;
   state.sectorBanner = 1.8;
   state.spawnCooldown = 0.5;
-  if (index === 0) say(state, STORY.vera, PRISM_WARNING, true);
-  else say(state, place.faction, place.taunt, false);
+  if (index === 0) say(state, STORY.vera, PRISM_WARNING);
+  else say(state, place.faction, place.taunt);
+  presentComms(state);
 }
 
 export function beginFinale(state: GameState): void {
@@ -235,7 +273,49 @@ export function beginFinale(state: GameState): void {
   state.introTimer = 0.4;
   state.sectorBanner = 0.4;
   state.spawnCooldown = 0.4;
-  for (const line of BETRAYAL_LINES) say(state, line.name, line.text, true);
+  for (const line of BETRAYAL_LINES) say(state, line.name, line.text);
+  presentComms(state);
+}
+
+/** Jump into the belt from the sector list or `?sector=asteroids`. */
+export function beginShatter(state: GameState, unlockedSector = 2): void {
+  const keep = Math.min(STORY_SECTORS.length - 1, Math.max(2, Math.floor(unlockedSector)));
+  resetEncounter(state);
+  clearComms(state);
+  state.runKind = 'campaign';
+  state.mode = 'playing';
+  state.campaignSector = keep;
+  state.sector = keep;
+  state.campaignCleared = false;
+  state.vera = false;
+  state.veraLeaving = false;
+  state.breakoutBoss = false;
+  state.time = 0;
+  state.score = 0;
+  state.lives = state.lives > 0 ? state.lives : 3;
+  grantPrior(state, Math.max(3, keep));
+  enterShatter(state);
+}
+
+function enterShatter(state: GameState): void {
+  state.campaignStage = 'shatter';
+  state.shatterPhase = 'transit';
+  state.shatterWarn = 0;
+  state.campaignWave = 1;
+  state.waveSpawned = 0;
+  state.waveNoted = false;
+  state.campaignBriefed = false;
+  state.boss = null;
+  state.enemies = [];
+  state.enemyBullets = [];
+  state.vera = false;
+  state.veraLeaving = false;
+  state.introText = `${SHATTER.name}. A quiet transit.`;
+  state.introTimer = 1.1;
+  state.sectorBanner = 1.1;
+  state.spawnCooldown = 0.4;
+  say(state, STORY.vera, SHATTER_LINES.open);
+  presentComms(state);
 }
 
 function spawnGrunt(state: GameState, shape: EnemyShape): void {
@@ -287,6 +367,119 @@ function spawnBoss(state: GameState, name: string, hp: number): void {
   state.sectorBanner = Math.max(state.sectorBanner, 1.2);
 }
 
+const SHOWER_COUNT = 18;
+
+function spawnMeteor(state: GameState, chip = false): void {
+  const roll = state.rng.next();
+  const big = !chip && roll < 0.3;
+  const small = chip || roll > 0.62;
+  const r = big ? 24 + state.rng.next() * 12 : small ? 8 + state.rng.next() * 4 : 14 + state.rng.next() * 6;
+  const fromSide = !chip && state.rng.next() < 0.34;
+  let x = r + state.rng.next() * Math.max(8, state.width - r * 2);
+  let y = -r - 10;
+  let vx = (state.rng.next() - 0.5) * 170;
+  let vy = 140 + state.rng.next() * 170;
+  if (fromSide) {
+    const left = state.rng.next() < 0.5;
+    x = left ? -r - 4 : state.width + r + 4;
+    y = 20 + state.rng.next() * state.height * 0.4;
+    vx = (left ? 1 : -1) * (80 + state.rng.next() * 100);
+    vy = 80 + state.rng.next() * 130;
+  }
+  state.enemies.push({
+    id: state.nextId++,
+    kind: 'asteroid',
+    shape: 'rock',
+    x,
+    y,
+    baseX: x,
+    vx,
+    vy,
+    r,
+    rot: state.rng.next() * 6,
+    rotSpeed: (state.rng.next() - 0.5) * 2.6,
+    phase: 0,
+    wobbleAmp: 0,
+    wobbleFreq: 1,
+    tint: state.rng.next(),
+    score: big ? 40 : 15,
+    hp: big ? 4 : small ? 1 : 2,
+    maxHp: big ? 4 : small ? 1 : 2,
+    gun: 999,
+  });
+  if (!chip) state.waveSpawned += 1;
+}
+
+function spawnGiant(state: GameState): void {
+  state.enemies = [];
+  state.boss = {
+    hp: 150,
+    maxHp: 150,
+    x: state.width / 2,
+    y: 78,
+    dir: 1,
+    age: 0,
+    pattern: 0,
+    patternTime: 0,
+    cooldown: 1,
+    beam: 0,
+    beamDir: 1,
+    burned: false,
+  };
+}
+
+function tickShatter(state: GameState, dt: number): void {
+  if (state.shatterPhase === 'transit') {
+    if (state.waveSpawned < 5) {
+      state.spawnCooldown -= dt;
+      if (state.spawnCooldown > 0) return;
+      state.spawnCooldown = 0.55;
+      spawnGrunt(state, state.waveSpawned % 2 === 0 ? 'dart' : 'saucer');
+      return;
+    }
+    if (state.enemies.length > 0) return;
+    if (!state.waveNoted) {
+      state.waveNoted = true;
+      say(state, STORY.vera, SHATTER_LINES.before);
+    }
+    if (presentComms(state)) return;
+    state.shatterPhase = 'warn';
+    state.shatterWarn = 0.7;
+    state.shake = 1;
+    return;
+  }
+  if (state.shatterPhase === 'warn') {
+    state.shatterWarn = Math.max(0, state.shatterWarn - dt);
+    state.shake = Math.max(state.shake, 0.55);
+    if (state.shatterWarn > 0) return;
+    state.shatterPhase = 'shower';
+    state.waveSpawned = 0;
+    state.spawnCooldown = 0.02;
+    return;
+  }
+  if (state.shatterPhase === 'shower') {
+    if (state.waveSpawned < SHOWER_COUNT) {
+      state.spawnCooldown -= dt;
+      if (state.spawnCooldown > 0) return;
+      state.spawnCooldown = 0.18;
+      spawnMeteor(state);
+      if (state.rng.next() < 0.35) spawnMeteor(state);
+      return;
+    }
+    if (state.enemies.length > 0) return;
+    if (!state.campaignBriefed) {
+      state.campaignBriefed = true;
+      say(state, STORY.vera, SHATTER_LINES.after);
+    }
+    if (presentComms(state)) return;
+    spawnGiant(state);
+    say(state, STORY.vera, SHATTER_LINES.giant);
+    presentComms(state);
+    state.shatterPhase = 'giant';
+    return;
+  }
+}
+
 function waveGoal(state: GameState): number {
   if (state.campaignStage === 'breakout') return 6;
   return 4 + state.campaignWave;
@@ -299,22 +492,119 @@ function shapesFor(sector: number, index: number): EnemyShape {
   return index % 2 === 0 ? 'dart' : 'saucer';
 }
 
-export function tickCampaign(state: GameState, dt: number): void {
-  if (state.mode !== 'playing' || state.runKind !== 'campaign') return;
-  if (state.vera && state.campaignStage !== 'finale') {
-    state.veraCooldown -= dt;
-    if (state.veraCooldown <= 0 && state.bullets.length < 70) {
-      state.veraCooldown = 0.34;
-      state.bullets.push({
-        id: state.nextId++,
-        x: state.shipX + 34,
-        y: state.shipY - 8,
-        vx: 0,
-        vy: -640,
-        r: 4,
-      });
+function clampVera(state: GameState, x: number, y: number): { x: number; y: number } {
+  const margin = 28;
+  return {
+    x: Math.max(margin, Math.min(state.width - margin, x)),
+    y: Math.max(margin + 36, Math.min(state.height - 72, y)),
+  };
+}
+
+/** Vera steers herself around the player and fires at her own targets. */
+function tickVera(state: GameState, dt: number): void {
+  const orbit = state.time * 0.65;
+  let goalX = state.shipX + Math.cos(orbit) * 84;
+  let goalY = state.shipY - 48 + Math.sin(orbit * 0.8) * 36;
+  const awayX = state.veraX - state.shipX;
+  const awayY = state.veraY - state.shipY;
+  const gap = Math.hypot(awayX, awayY);
+  if (gap < 54 && gap > 0.01) {
+    goalX = state.veraX + (awayX / gap) * 80;
+    goalY = state.veraY + (awayY / gap) * 48;
+  }
+  let threatX = 0;
+  let threatY = 0;
+  let threat = 0;
+  for (const enemy of state.enemies) {
+    const dx = state.veraX - enemy.x;
+    const dy = state.veraY - enemy.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 78 && dist > 0.01) {
+      threat += 1;
+      threatX += (dx / dist) * (78 - dist);
+      threatY += (dy / dist) * (78 - dist);
     }
   }
+  if (threat > 0) {
+    goalX += threatX;
+    goalY += threatY;
+  }
+  const spot = clampVera(state, goalX, goalY);
+  const steer = Math.min(1, dt * 3.1);
+  state.veraVx += ((spot.x - state.veraX) * 2.6 - state.veraVx) * steer;
+  state.veraVy += ((spot.y - state.veraY) * 2.6 - state.veraVy) * steer;
+  const next = clampVera(state, state.veraX + state.veraVx * dt, state.veraY + state.veraVy * dt);
+  state.veraX = next.x;
+  state.veraY = next.y;
+  state.veraCooldown -= dt;
+  if (state.veraCooldown > 0 || state.bullets.length > 70) return;
+  let targetX = 0;
+  let targetY = 0;
+  let best = 1e12;
+  let found = false;
+  for (const enemy of state.enemies) {
+    const d = (enemy.x - state.veraX) ** 2 + (enemy.y - state.veraY) ** 2;
+    if (d < best) {
+      best = d;
+      targetX = enemy.x;
+      targetY = enemy.y;
+      found = true;
+    }
+  }
+  if (state.boss) {
+    const d = (state.boss.x - state.veraX) ** 2 + (state.boss.y - state.veraY) ** 2;
+    if (d < best) {
+      targetX = state.boss.x;
+      targetY = state.boss.y;
+      found = true;
+    }
+  }
+  if (!found) return;
+  const angle = Math.atan2(targetY - state.veraY, targetX - state.veraX);
+  state.veraCooldown = 0.52;
+  state.bullets.push({
+    id: state.nextId++,
+    x: state.veraX + Math.cos(angle) * 18,
+    y: state.veraY + Math.sin(angle) * 18,
+    vx: Math.cos(angle) * 620,
+    vy: Math.sin(angle) * 620,
+    r: 5,
+  });
+}
+
+function flyVeraOut(state: GameState, dt: number): void {
+  state.veraVy = -340;
+  state.veraVx *= 0.9;
+  state.veraX += state.veraVx * dt;
+  state.veraY += state.veraVy * dt;
+  if (state.veraY > -36) return;
+  state.vera = false;
+  state.veraLeaving = false;
+  state.campaignStage = 'waves';
+  state.campaignSector = 0;
+  state.sector = 0;
+  state.campaignWave = 1;
+  state.waveSpawned = 0;
+  state.waveNoted = false;
+  state.introText = CAMPAIGN_SECTORS[0].intro;
+  state.introTimer = 1.6;
+  state.sectorBanner = 1.6;
+  say(state, STORY.vera, PRISM_WARNING);
+  presentComms(state);
+}
+
+export function tickCampaign(state: GameState, dt: number): void {
+  if (state.mode !== 'playing' || state.runKind !== 'campaign') return;
+  if (state.commsText) {
+    state.hold = true;
+    state.enemyBullets = [];
+    return;
+  }
+  if (state.veraLeaving) {
+    flyVeraOut(state, dt);
+    return;
+  }
+  if (state.vera) tickVera(state, dt);
   if (state.modTorpedo && state.campaignStage !== 'finale') {
     state.torpedoCooldown -= dt;
     if (state.torpedoCooldown <= 0) {
@@ -334,6 +624,10 @@ export function tickCampaign(state: GameState, dt: number): void {
     state.introTimer = Math.max(0, state.introTimer - dt);
     if (state.introTimer > 0) return;
   }
+  if (state.campaignStage === 'shatter') {
+    tickShatter(state, dt);
+    return;
+  }
   if (state.boss) {
     if (state.campaignStage === 'finale') tuneFinale(state);
     else if (state.campaignSector === 3 && !state.rigSplit && state.boss.hp < state.boss.maxHp * 0.5) {
@@ -343,24 +637,22 @@ export function tickCampaign(state: GameState, dt: number): void {
     }
     return;
   }
-  if (state.campaignStage === 'miniboss') {
+  if (state.campaignStage === 'miniboss' || state.campaignStage === 'boss') {
     const place = STORY_SECTORS[state.campaignSector];
-    spawnBoss(state, place.mini, 42 + state.campaignSector * 6);
-    say(state, place.faction, place.taunt, false);
-    return;
-  }
-  if (state.campaignStage === 'boss') {
-    if (!state.vera) {
-      spawnBoss(state, 'Bay Warden', 40);
-      return;
+    const hangar = state.breakoutBoss;
+    if (!hangar && !state.campaignBriefed) {
+      state.campaignBriefed = true;
+      say(state, place.faction, place.taunt);
     }
-    const place = STORY_SECTORS[state.campaignSector];
-    const hp = state.campaignSector === 2 ? 90 : 64 + state.campaignSector * 12;
-    spawnBoss(state, place.boss, hp);
-    say(state, place.faction, place.taunt, false);
+    if (presentComms(state)) return;
+    if (state.campaignStage === 'miniboss') spawnBoss(state, place.mini, 42 + state.campaignSector * 6);
+    else if (hangar) spawnBoss(state, 'Bay Warden', 40);
+    else spawnBoss(state, place.boss, state.campaignSector === 2 ? 90 : 64 + state.campaignSector * 12);
+    state.campaignBriefed = false;
     return;
   }
   if (state.campaignStage === 'finale') {
+    if (presentComms(state)) return;
     spawnBoss(state, STORY.vera, 180);
     return;
   }
@@ -373,9 +665,15 @@ export function tickCampaign(state: GameState, dt: number): void {
     return;
   }
   if (state.enemies.length > 0) return;
+  if (state.campaignStage === 'waves' && state.campaignWave === 1 && !state.waveNoted) {
+    state.waveNoted = true;
+    say(state, STORY.vera, WAVE_CLEAR);
+  }
+  if (presentComms(state)) return;
   if (state.campaignStage === 'breakout') {
     state.campaignStage = 'boss';
-    spawnBoss(state, 'Bay Warden', 40);
+    state.breakoutBoss = true;
+    state.campaignBriefed = false;
     return;
   }
   if (state.campaignWave < 3) {
@@ -387,6 +685,7 @@ export function tickCampaign(state: GameState, dt: number): void {
     return;
   }
   state.campaignStage = 'miniboss';
+  state.campaignBriefed = false;
   state.waveSpawned = 0;
 }
 
@@ -417,7 +716,8 @@ function tuneFinale(state: GameState): void {
       state.modLaser = true;
       if (!state.inventory.includes('laser') && state.inventory.length < 3) state.inventory.push('laser');
     }
-    say(state, ally.faction, ally.line, false);
+    say(state, ally.faction, ally.line);
+    presentComms(state);
   }
 }
 
@@ -436,34 +736,73 @@ function grantPrism(state: GameState): void {
   }
   if (index === 4) state.modLaser = true;
   applyMods(state);
-  if (index === 4) say(state, STORY.vera, SOCKET_LINE, true);
-  else if (index < 5) say(state, STORY.vera, `${place.upgrade}. ${STORY.prism} is socketed.`, true);
+  if (index === 4) say(state, STORY.vera, SOCKET_LINE);
+  else if (index < 5) say(state, STORY.vera, `${place.upgrade}. ${STORY.prism} is socketed.`);
+  presentComms(state);
 }
 
 /** After the sector boss falls. Returns true when the whole story is over. */
 export function onCampaignBossDown(state: GameState): boolean {
-  if (!state.vera && state.campaignStage === 'boss') {
-    state.vera = true;
+  if (state.breakoutBoss) {
+    state.breakoutBoss = false;
+    state.breakoutCleared = true;
+    state.veraLeaving = true;
+    state.campaignStage = 'breakout';
+    state.enemies = [];
+    state.enemyBullets = [];
+    state.boss = null;
+    say(state, STORY.vera, BREAKOUT_DEPART);
+    presentComms(state);
+    return false;
+  }
+  if (state.campaignStage === 'shatter') {
+    state.enemies = [];
+    state.enemyBullets = [];
+    state.beltCleared = true;
+    state.shatterPhase = 'off';
+    say(state, STORY.vera, SHATTER_LINES.done);
+    presentComms(state);
+    if (state.campaignSector < 3) {
+      state.campaignSector = 3;
+      state.sector = 3;
+    }
     state.campaignStage = 'waves';
-    state.campaignSector = 0;
-    state.sector = 0;
     state.campaignWave = 1;
     state.waveSpawned = 0;
-    state.introText = CAMPAIGN_SECTORS[0].intro;
+    state.waveNoted = false;
+    state.introText = CAMPAIGN_SECTORS[state.campaignSector].intro;
     state.introTimer = 1.6;
     state.sectorBanner = 1.6;
-    say(state, STORY.vera, BREAKOUT_JOIN, true);
-    say(state, STORY.vera, PRISM_WARNING, true);
     return false;
   }
   if (state.campaignStage === 'miniboss') {
     state.campaignStage = 'boss';
+    state.campaignBriefed = false;
     state.waveSpawned = 0;
     state.introTimer = 0.3;
+    state.enemies = [];
+    state.enemyBullets = [];
     return false;
   }
   if (state.campaignStage === 'boss') {
+    state.enemies = [];
+    state.enemyBullets = [];
     grantPrism(state);
+    if (state.campaignSector === 2 && !state.beltCleared) {
+      state.campaignStage = 'shatter';
+      state.shatterPhase = 'transit';
+      state.shatterWarn = 0;
+      state.campaignWave = 1;
+      state.waveSpawned = 0;
+      state.waveNoted = false;
+      state.campaignBriefed = false;
+      state.introText = `${SHATTER.name}. A quiet transit.`;
+      state.introTimer = 1.2;
+      state.sectorBanner = 1.2;
+      state.spawnCooldown = 0.45;
+      say(state, STORY.vera, SHATTER_LINES.open);
+      return false;
+    }
     if (state.campaignSector < STORY_SECTORS.length - 1) {
       state.campaignSector += 1;
       state.sector = state.campaignSector;
@@ -480,7 +819,8 @@ export function onCampaignBossDown(state: GameState): boolean {
     state.campaignStage = 'finale';
     state.introText = `${STORY.vera} takes the prisms.`;
     state.introTimer = 0.3;
-    for (const line of BETRAYAL_LINES) say(state, line.name, line.text, true);
+    for (const line of BETRAYAL_LINES) say(state, line.name, line.text);
+    presentComms(state);
     return false;
   }
   if (state.campaignStage === 'finale') {
@@ -497,7 +837,7 @@ export function onCampaignBossDown(state: GameState): boolean {
 
 export function campaignField(state: GameState, dt: number): void {
   if (state.runKind !== 'campaign' || state.mode !== 'playing') return;
-  if (state.campaignStage === 'breakout' || state.campaignStage === 'finale') return;
+  if (state.campaignStage === 'breakout' || state.campaignStage === 'finale' || state.campaignStage === 'shatter') return;
   if (state.campaignSector === 2) {
     state.shipX += Math.sin(state.time * 0.8) * 36 * dt;
   }
@@ -512,6 +852,13 @@ export function resumeCampaign(state: GameState): void {
   state.finaleDark = false;
   state.rigSplit = false;
   state.waveSpawned = 0;
+  state.shatterWarn = 0;
+  if (state.campaignStage === 'shatter') {
+    state.shatterPhase = 'transit';
+    state.waveNoted = false;
+    state.campaignBriefed = false;
+    state.boss = null;
+  }
   if (state.campaignStage === 'finale') {
     state.finaleGifts = 0;
     state.vera = false;
@@ -527,11 +874,16 @@ export function resumeCampaign(state: GameState): void {
 
 export function clearCampaignRun(state: GameState): void {
   state.vera = false;
+  state.veraLeaving = false;
+  state.breakoutBoss = false;
   state.campaignStage = 'waves';
   state.campaignWave = 1;
   state.finaleDark = false;
   state.finaleGifts = 0;
   state.rigSplit = false;
+  state.shatterPhase = 'off';
+  state.shatterWarn = 0;
+  state.beltCleared = false;
   state.commsName = '';
   state.commsText = '';
   state.commsQueue = [];
@@ -551,7 +903,8 @@ export function progressFromState(state: GameState): CampaignProgress {
   return {
     sector: state.campaignSector,
     cleared: state.campaignCleared,
-    breakout: state.vera || state.campaignStage !== 'breakout',
+    breakout: state.breakoutCleared || (state.campaignStage !== 'breakout' && !state.breakoutBoss),
     finale: state.campaignStage === 'finale' || state.campaignCleared,
+    belt: state.beltCleared || state.campaignStage === 'shatter' || state.campaignSector > 2,
   };
 }

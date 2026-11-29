@@ -103,7 +103,24 @@ export const PROLOGUE_LINES: { name: string; text: string }[] = [
   { name: 'Vera', text: 'Cell is open. Bay is ahead. Shoot the locks and do not stop.' },
 ];
 
-export const BREAKOUT_JOIN = 'I am on your wing. Stay with me.';
+export const BREAKOUT_DEPART = 'I have to get back to base and prep the prism retrieval. You have the lane. I will stay on comms.';
+
+/** Spoken once, in the quiet after the first wave of a sector. */
+export const WAVE_CLEAR = 'That wave is down. Stay with me.';
+
+/** Transit between Tidehollow and Hollow Drift. The name is a placeholder. */
+export const SHATTER = {
+  name: 'The Shatter Belt',
+  tint: 'rgba(110, 86, 58, 0.2)',
+} as const;
+
+export const SHATTER_LINES = {
+  open: 'Clear lane. I will keep the channel open.',
+  before: 'Quiet out here. I like this stretch.',
+  after: 'You alright? That came out of nowhere.',
+  giant: 'Hold on. That one is not drifting past.',
+  done: 'We are through. Hollow Drift is the next jump.',
+} as const;
 
 export const PRISM_WARNING = 'These worlds fold light into Dawnglass Prisms. Tiny. Dangerous. We take them.';
 

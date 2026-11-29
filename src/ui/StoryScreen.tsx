@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { STORY, STORY_SECTORS, INTRO_LINES, PROLOGUE_LINES } from '../game/story';
+import { SHATTER, STORY, STORY_SECTORS, INTRO_LINES, PROLOGUE_LINES } from '../game/story';
 
 export function IntroScreen({ onDone }: { onDone: () => void }) {
   const [line, setLine] = useState(0);
@@ -60,19 +60,23 @@ export function PrologueScreen({ onDone }: { onDone: () => void }) {
 export function SectorSelect({
   unlockedThrough,
   breakout,
+  belt,
   finale,
   all,
   onBreakout,
   onSector,
+  onBelt,
   onFinale,
   onClose,
 }: {
   unlockedThrough: number;
   breakout: boolean;
+  belt: boolean;
   finale: boolean;
   all: boolean;
   onBreakout: () => void;
   onSector: (index: number) => void;
+  onBelt: () => void;
   onFinale: () => void;
   onClose: () => void;
 }) {
@@ -82,10 +86,20 @@ export function SectorSelect({
       <Pressable accessibilityRole="button" onPress={onBreakout} style={styles.row}><Text style={styles.rowText}>Breakout</Text></Pressable>
       {STORY_SECTORS.map((sector, index) => {
         const open = all || (breakout && index <= unlockedThrough);
-        return (
+        const row = (
           <Pressable key={sector.name} accessibilityRole="button" disabled={!open} onPress={() => onSector(index)} style={styles.row}>
             <Text style={[styles.rowText, open ? null : styles.locked]}>{open ? sector.name : `${sector.name} locked`}</Text>
           </Pressable>
+        );
+        if (index !== 2) return row;
+        const beltOpen = all || belt || unlockedThrough > 2;
+        return (
+          <View key={sector.name}>
+            {row}
+            <Pressable accessibilityRole="button" disabled={!beltOpen} onPress={onBelt} style={styles.row}>
+              <Text style={[styles.rowText, beltOpen ? null : styles.locked]}>{beltOpen ? SHATTER.name : `${SHATTER.name} locked`}</Text>
+            </Pressable>
+          </View>
         );
       })}
       <Pressable accessibilityRole="button" disabled={!all && !finale} onPress={onFinale} style={styles.row}>
