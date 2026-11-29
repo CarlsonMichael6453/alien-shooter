@@ -1,5 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react';
-import { Animated, Image, PanResponder, Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, Easing, Image, PanResponder, Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import type { VeraMood } from '../game/story';
 import type { Mode, PowerKind } from '../game/types';
 import { veraPortrait } from './veraPortrait';
@@ -308,27 +308,58 @@ export function Overlay({
           onDone={onDoneEditing}
         />
       ) : null}
+      <VeraCutout mood={model.commsMood || 'neutral'} active={model.commsName === 'Vera' && !!model.commsMood && !!model.commsText} />
       {model.commsText ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Continue" onPress={onAdvanceComms} style={styles.comms}>
-          <View style={styles.commsRow}>
-            {model.commsName === 'Vera' && model.commsMood ? <VeraPortrait mood={model.commsMood} /> : null}
-            <View style={styles.commsCopy}>
-              <Text style={styles.commsName}>{model.commsName}</Text>
-              <Text style={styles.commsText}>{model.commsText}</Text>
-              <Text style={styles.commsTap}>Tap</Text>
-            </View>
-          </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Continue"
+          onPress={onAdvanceComms}
+          style={[styles.comms, model.commsName === 'Vera' ? styles.commsBeside : null]}
+        >
+          <Text style={styles.commsName}>{model.commsName}</Text>
+          <Text style={styles.commsText}>{model.commsText}</Text>
+          <Text style={styles.commsTap}>Tap</Text>
         </Pressable>
       ) : null}
     </View>
   );
 }
 
-function VeraPortrait({ mood }: { mood: VeraMood }) {
+function VeraCutout({ mood, active }: { mood: VeraMood; active: boolean }) {
+  const slide = useRef(new Animated.Value(-420)).current;
+  const [mounted, setMounted] = useState(active);
+  const [face, setFace] = useState(mood);
+  useEffect(() => {
+    if (active) setFace(mood);
+  }, [active, mood]);
+  useEffect(() => {
+    if (active) {
+      setMounted(true);
+      slide.setValue(-420);
+      Animated.spring(slide, {
+        toValue: 0,
+        speed: 12,
+        bounciness: 7,
+        useNativeDriver: true,
+      }).start();
+      return;
+    }
+    const leave = Animated.timing(slide, {
+      toValue: -460,
+      duration: 260,
+      easing: Easing.in(Easing.cubic),
+      useNativeDriver: true,
+    });
+    leave.start(({ finished }) => {
+      if (finished) setMounted(false);
+    });
+    return () => leave.stop();
+  }, [active, slide]);
+  if (!mounted) return null;
   return (
-    <View style={styles.commsPortrait}>
-      <Image source={veraPortrait(mood)} style={styles.commsPortraitImage} accessibilityIgnoresInvertColors />
-    </View>
+    <Animated.View pointerEvents="none" style={[styles.veraCutout, { transform: [{ translateX: slide }] }]}>
+      <Image source={veraPortrait(face)} style={styles.veraCutoutImage} resizeMode="contain" accessibilityIgnoresInvertColors />
+    </Animated.View>
   );
 }
 

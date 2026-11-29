@@ -50,9 +50,7 @@ export function PrologueScreen({ onDone }: { onDone: () => void }) {
     >
       <View style={styles.panel}>
         {beat.mood ? (
-          <View style={styles.portrait}>
-            <Image source={veraPortrait(beat.mood)} style={styles.portraitImage} accessibilityIgnoresInvertColors />
-          </View>
+          <Image source={veraPortrait(beat.mood)} style={styles.prologueVera} resizeMode="contain" accessibilityIgnoresInvertColors />
         ) : (
           <View style={styles.portrait}><Text style={styles.portraitText}>{beat.name.slice(0, 1)}</Text></View>
         )}
@@ -145,20 +143,19 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   portrait: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    borderWidth: 2,
-    borderColor: '#8FE7EA',
-    backgroundColor: '#071018',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#14343A',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 8,
-    overflow: 'hidden',
   },
-  portraitImage: {
-    width: 48,
-    height: 48,
+  prologueVera: {
+    width: 200,
+    height: 280,
+    alignSelf: 'flex-start',
+    marginBottom: 4,
   },
   portraitText: {
     color: '#8FE7EA',
