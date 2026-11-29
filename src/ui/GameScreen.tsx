@@ -318,6 +318,7 @@ export function GameScreen() {
           controlsRef.current.reanchor(state.shipX, state.shipY);
         }
         if (hudLayoutRef.current) {
+          // Campaign uses this same layout and control scheme. It does not keep a second HUD.
           const count = Math.max(1, uiRef.current === 'editor' ? 3 : state.inventory.length);
           const clamped = clampLayout(hudLayoutRef.current, field, count);
           if (clamped.changed) {

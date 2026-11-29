@@ -148,6 +148,10 @@ export interface GameState {
   finaleDark: boolean;
   finaleGifts: number;
   rigSplit: boolean;
+  /** The boss taunt for this stage has been queued. */
+  campaignBriefed: boolean;
+  /** The between-wave Vera line has been used this sector. */
+  waveNoted: boolean;
   commsName: string;
   commsText: string;
   commsQueue: { name: string; text: string; hold: boolean }[];

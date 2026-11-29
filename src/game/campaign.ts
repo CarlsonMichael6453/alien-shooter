@@ -8,6 +8,7 @@ import {
   ENDING_LINES,
   PRISM_WARNING,
   SOCKET_LINE,
+  WAVE_CLEAR,
   STORY,
   STORY_SECTORS,
 } from './story';
@@ -110,15 +111,29 @@ function clearComms(state: GameState): void {
   state.hold = false;
 }
 
-function say(state: GameState, name: string, text: string, hold: boolean): void {
-  const line = { name, text, hold };
+/** Queue a line. It stays hidden until a break calls presentComms. */
+function say(state: GameState, name: string, text: string): void {
+  state.commsQueue.push({ name, text, hold: true });
+}
+
+/**
+ * Show the next queued line and freeze the sim so nothing is firing.
+ * Returns true when a line is on screen.
+ */
+function presentComms(state: GameState): boolean {
   if (!state.commsText) {
-    state.commsName = name;
-    state.commsText = text;
-    state.hold = hold;
-    return;
+    const next = state.commsQueue.shift();
+    if (!next) return false;
+    state.commsName = next.name;
+    state.commsText = next.text;
   }
-  state.commsQueue.push(line);
+  state.hold = true;
+  state.enemyBullets = [];
+  if (state.boss) {
+    state.boss.cooldown = 0.8;
+    state.boss.beam = 0;
+  }
+  return true;
 }
 
 export function advanceComms(state: GameState): void {
@@ -131,7 +146,8 @@ export function advanceComms(state: GameState): void {
   }
   state.commsName = next.name;
   state.commsText = next.text;
-  state.hold = next.hold;
+  state.hold = true;
+  state.enemyBullets = [];
 }
 
 function resetEncounter(state: GameState): void {
@@ -143,6 +159,8 @@ function resetEncounter(state: GameState): void {
   state.rigSplit = false;
   state.finaleDark = false;
   state.finaleGifts = 0;
+  state.campaignBriefed = false;
+  state.waveNoted = false;
 }
 
 function applyMods(state: GameState): void {
@@ -190,7 +208,8 @@ export function beginBreakout(state: GameState): void {
   state.introTimer = 1.1;
   state.sectorBanner = 1.1;
   state.spawnCooldown = 0.15;
-  say(state, STORY.vera, 'Bay doors are ahead. I will count you through.', false);
+  say(state, STORY.vera, 'Bay doors are ahead. I will count you through.');
+  presentComms(state);
 }
 
 export function beginCampaign(state: GameState, sector: number): void {
@@ -213,8 +232,9 @@ export function beginCampaign(state: GameState, sector: number): void {
   state.introTimer = 1.8;
   state.sectorBanner = 1.8;
   state.spawnCooldown = 0.5;
-  if (index === 0) say(state, STORY.vera, PRISM_WARNING, true);
-  else say(state, place.faction, place.taunt, false);
+  if (index === 0) say(state, STORY.vera, PRISM_WARNING);
+  else say(state, place.faction, place.taunt);
+  presentComms(state);
 }
 
 export function beginFinale(state: GameState): void {
@@ -235,7 +255,8 @@ export function beginFinale(state: GameState): void {
   state.introTimer = 0.4;
   state.sectorBanner = 0.4;
   state.spawnCooldown = 0.4;
-  for (const line of BETRAYAL_LINES) say(state, line.name, line.text, true);
+  for (const line of BETRAYAL_LINES) say(state, line.name, line.text);
+  presentComms(state);
 }
 
 function spawnGrunt(state: GameState, shape: EnemyShape): void {
@@ -301,6 +322,11 @@ function shapesFor(sector: number, index: number): EnemyShape {
 
 export function tickCampaign(state: GameState, dt: number): void {
   if (state.mode !== 'playing' || state.runKind !== 'campaign') return;
+  if (state.commsText) {
+    state.hold = true;
+    state.enemyBullets = [];
+    return;
+  }
   if (state.vera && state.campaignStage !== 'finale') {
     state.veraCooldown -= dt;
     if (state.veraCooldown <= 0 && state.bullets.length < 70) {
@@ -343,24 +369,22 @@ export function tickCampaign(state: GameState, dt: number): void {
     }
     return;
   }
-  if (state.campaignStage === 'miniboss') {
+  if (state.campaignStage === 'miniboss' || state.campaignStage === 'boss') {
     const place = STORY_SECTORS[state.campaignSector];
-    spawnBoss(state, place.mini, 42 + state.campaignSector * 6);
-    say(state, place.faction, place.taunt, false);
-    return;
-  }
-  if (state.campaignStage === 'boss') {
-    if (!state.vera) {
-      spawnBoss(state, 'Bay Warden', 40);
-      return;
+    const hangar = state.campaignStage === 'boss' && !state.vera;
+    if (!hangar && !state.campaignBriefed) {
+      state.campaignBriefed = true;
+      say(state, place.faction, place.taunt);
     }
-    const place = STORY_SECTORS[state.campaignSector];
-    const hp = state.campaignSector === 2 ? 90 : 64 + state.campaignSector * 12;
-    spawnBoss(state, place.boss, hp);
-    say(state, place.faction, place.taunt, false);
+    if (presentComms(state)) return;
+    if (state.campaignStage === 'miniboss') spawnBoss(state, place.mini, 42 + state.campaignSector * 6);
+    else if (hangar) spawnBoss(state, 'Bay Warden', 40);
+    else spawnBoss(state, place.boss, state.campaignSector === 2 ? 90 : 64 + state.campaignSector * 12);
+    state.campaignBriefed = false;
     return;
   }
   if (state.campaignStage === 'finale') {
+    if (presentComms(state)) return;
     spawnBoss(state, STORY.vera, 180);
     return;
   }
@@ -373,9 +397,14 @@ export function tickCampaign(state: GameState, dt: number): void {
     return;
   }
   if (state.enemies.length > 0) return;
+  if (state.campaignStage === 'waves' && state.vera && state.campaignWave === 1 && !state.waveNoted) {
+    state.waveNoted = true;
+    say(state, STORY.vera, WAVE_CLEAR);
+  }
+  if (presentComms(state)) return;
   if (state.campaignStage === 'breakout') {
     state.campaignStage = 'boss';
-    spawnBoss(state, 'Bay Warden', 40);
+    state.campaignBriefed = false;
     return;
   }
   if (state.campaignWave < 3) {
@@ -387,6 +416,7 @@ export function tickCampaign(state: GameState, dt: number): void {
     return;
   }
   state.campaignStage = 'miniboss';
+  state.campaignBriefed = false;
   state.waveSpawned = 0;
 }
 
@@ -417,7 +447,8 @@ function tuneFinale(state: GameState): void {
       state.modLaser = true;
       if (!state.inventory.includes('laser') && state.inventory.length < 3) state.inventory.push('laser');
     }
-    say(state, ally.faction, ally.line, false);
+    say(state, ally.faction, ally.line);
+    presentComms(state);
   }
 }
 
@@ -436,8 +467,9 @@ function grantPrism(state: GameState): void {
   }
   if (index === 4) state.modLaser = true;
   applyMods(state);
-  if (index === 4) say(state, STORY.vera, SOCKET_LINE, true);
-  else if (index < 5) say(state, STORY.vera, `${place.upgrade}. ${STORY.prism} is socketed.`, true);
+  if (index === 4) say(state, STORY.vera, SOCKET_LINE);
+  else if (index < 5) say(state, STORY.vera, `${place.upgrade}. ${STORY.prism} is socketed.`);
+  presentComms(state);
 }
 
 /** After the sector boss falls. Returns true when the whole story is over. */
@@ -452,17 +484,23 @@ export function onCampaignBossDown(state: GameState): boolean {
     state.introText = CAMPAIGN_SECTORS[0].intro;
     state.introTimer = 1.6;
     state.sectorBanner = 1.6;
-    say(state, STORY.vera, BREAKOUT_JOIN, true);
-    say(state, STORY.vera, PRISM_WARNING, true);
+    say(state, STORY.vera, BREAKOUT_JOIN);
+    say(state, STORY.vera, PRISM_WARNING);
+    presentComms(state);
     return false;
   }
   if (state.campaignStage === 'miniboss') {
     state.campaignStage = 'boss';
+    state.campaignBriefed = false;
     state.waveSpawned = 0;
     state.introTimer = 0.3;
+    state.enemies = [];
+    state.enemyBullets = [];
     return false;
   }
   if (state.campaignStage === 'boss') {
+    state.enemies = [];
+    state.enemyBullets = [];
     grantPrism(state);
     if (state.campaignSector < STORY_SECTORS.length - 1) {
       state.campaignSector += 1;
@@ -480,7 +518,8 @@ export function onCampaignBossDown(state: GameState): boolean {
     state.campaignStage = 'finale';
     state.introText = `${STORY.vera} takes the prisms.`;
     state.introTimer = 0.3;
-    for (const line of BETRAYAL_LINES) say(state, line.name, line.text, true);
+    for (const line of BETRAYAL_LINES) say(state, line.name, line.text);
+    presentComms(state);
     return false;
   }
   if (state.campaignStage === 'finale') {

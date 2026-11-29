@@ -84,6 +84,7 @@ function fireSpread(state: GameState, x: number, y: number, count: number, width
 }
 
 export function tickHeavyGuns(state: GameState, dt: number): void {
+  if (state.commsText) return;
   const pace = warpPace(state);
   for (const enemy of state.enemies) {
     if (enemy.gun >= 900 || enemy.y < -enemy.r) continue;
@@ -161,6 +162,7 @@ export function startBoss(state: GameState): void {
 export function tickBoss(state: GameState, dt: number): void {
   const boss = state.boss;
   if (!boss || state.mode !== 'playing') return;
+  if (state.commsText) return;
   const pace = warpPace(state);
   const stepDt = dt * pace;
   boss.age += stepDt;

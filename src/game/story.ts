@@ -105,6 +105,9 @@ export const PROLOGUE_LINES: { name: string; text: string }[] = [
 
 export const BREAKOUT_JOIN = 'I am on your wing. Stay with me.';
 
+/** Spoken once, in the quiet after the first wave of a sector. */
+export const WAVE_CLEAR = 'That wave is down. Stay with me.';
+
 export const PRISM_WARNING = 'These worlds fold light into Dawnglass Prisms. Tiny. Dangerous. We take them.';
 
 export const SOCKET_LINE = 'Five sockets filled. Prisms! Five prisms.';

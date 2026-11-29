@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createGame } from './logic';
+import { createGame, makeEnemy } from './logic';
 import { shipUnlocked } from './ships';
 import { EMPTY_ENTITLEMENTS } from './premium';
-import { INTRO_LINES, SOCKET_LINE } from './story';
+import { INTRO_LINES, SOCKET_LINE, WAVE_CLEAR } from './story';
 import {
   CAMPAIGN_SECTORS,
   CAMPAIGN_UNLOCK_SCORE,
+  advanceComms,
   beginBreakout,
   beginCampaign,
   beginFinale,
@@ -56,12 +57,65 @@ describe('campaign mode', () => {
   it('lets Vera shoot from the wing without counting as the player gun', () => {
     const state = createGame(390, 700);
     beginCampaign(state, 0);
+    advanceComms(state);
     state.hold = false;
+    state.commsText = '';
     state.introTimer = 0;
     state.shotsFired = 0;
     tickCampaign(state, 0.4);
     assert.ok(state.bullets.length > 0);
     assert.equal(state.shotsFired, 0);
+  });
+
+  it('holds Vera until the field is clear, then shows her between waves', () => {
+    const state = createGame(390, 700);
+    beginCampaign(state, 0);
+    advanceComms(state);
+    state.hold = false;
+    state.commsText = '';
+    state.introTimer = 0;
+    state.waveSpawned = 5;
+    state.enemies = [makeEnemy({ x: 40, y: 80 })];
+    tickCampaign(state, 0.2);
+    assert.equal(state.commsText, '');
+    assert.equal(state.hold, false);
+    state.enemies = [];
+    tickCampaign(state, 0.2);
+    assert.equal(state.commsText, WAVE_CLEAR);
+    assert.equal(state.commsName, 'Vera');
+    assert.equal(state.hold, true);
+    assert.equal(state.campaignWave, 1);
+    assert.equal(state.enemies.length, 0);
+    advanceComms(state);
+    assert.equal(state.hold, false);
+    tickCampaign(state, 0.2);
+    assert.equal(state.campaignWave, 2);
+  });
+
+  it('shows the boss taunt before the boss exists, and keeps it from firing', () => {
+    const state = createGame(390, 700);
+    beginCampaign(state, 0);
+    advanceComms(state);
+    state.hold = false;
+    state.commsText = '';
+    state.commsQueue = [];
+    state.introTimer = 0;
+    state.campaignStage = 'boss';
+    state.campaignBriefed = false;
+    state.boss = null;
+    state.enemies = [];
+    tickCampaign(state, 0.2);
+    assert.equal(state.boss, null);
+    assert.equal(state.commsName, 'Cinderfolk');
+    assert.equal(state.hold, true);
+    state.enemyBullets.push({ id: 9, x: 10, y: 10, vx: 0, vy: 40, r: 4 });
+    tickCampaign(state, 0.2);
+    assert.equal(state.enemyBullets.length, 0);
+    assert.equal(state.boss, null);
+    advanceComms(state);
+    tickCampaign(state, 0.2);
+    assert.ok(state.boss);
+    assert.equal(state.commsText, '');
   });
 
   it('pushes the ship sideways in Tidehollow', () => {

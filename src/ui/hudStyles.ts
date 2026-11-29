@@ -706,9 +706,9 @@ export const styles = StyleSheet.create({
   },
   comms: {
     position: 'absolute',
-    left: 16,
-    right: 16,
-    bottom: 28,
+    left: 20,
+    right: 20,
+    top: '46%',
     borderRadius: 14,
     borderWidth: 1,
     borderColor: 'rgba(126, 240, 255, 0.45)',

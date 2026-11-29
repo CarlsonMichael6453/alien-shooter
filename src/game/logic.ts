@@ -140,6 +140,8 @@ export function createGame(
     finaleDark: false,
     finaleGifts: 0,
     rigSplit: false,
+    campaignBriefed: false,
+    waveNoted: false,
     commsName: '',
     commsText: '',
     commsQueue: [],
