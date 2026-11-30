@@ -159,6 +159,7 @@ export function createGame(
     commsText: '',
     commsMood: '',
     commsQueue: [],
+    checkpoint: null,
     width,
     height,
     time: 0,
@@ -440,7 +441,10 @@ function restart(state: GameState): void {
   state.blast = null;
   state.particles = [];
   if (campaign) resumeCampaign(state);
-  else clearCampaignRun(state);
+  else {
+    clearCampaignRun(state);
+    state.checkpoint = null;
+  }
   clampShip(state);
 }
 
