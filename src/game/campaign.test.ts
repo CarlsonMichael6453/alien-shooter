@@ -156,6 +156,45 @@ describe('campaign mode', () => {
     assert.equal(state.campaignStage, 'waves');
   });
 
+  it('breaks the comet boss into three sizes and clears the belt when they are gone', () => {
+    const state = createGame(390, 700);
+    beginShatter(state, 2);
+    state.hold = false;
+    state.commsText = '';
+    state.commsQueue = [];
+    state.shatterPhase = 'giant';
+    state.boss = {
+      hp: 1,
+      maxHp: 1,
+      x: 195,
+      y: 80,
+      dir: 1,
+      age: 0,
+      pattern: 5,
+      patternTime: 0,
+      cooldown: 0,
+      beam: 0,
+      beamDir: 1,
+      burned: false,
+    };
+    state.bullets = [{ id: 3, x: 40, y: 80, vx: 0, vy: -20, r: 4 }];
+    collide(state, 0.016);
+    assert.equal(state.boss, null);
+    const large = state.enemies.filter((enemy) => enemy.phase === 3);
+    assert.equal(large.length, 3);
+    state.bullets = [{ id: 4, x: large[0].x, y: large[0].y, vx: 0, vy: 0, r: 8 }];
+    large[0].hp = 1;
+    collide(state, 0.016);
+    assert.ok(state.enemies.some((enemy) => enemy.phase === 2));
+    const mid = state.enemies.find((enemy) => enemy.phase === 2);
+    assert.ok(mid);
+    mid.hp = 1;
+    state.bullets = [{ id: 5, x: mid.x, y: mid.y, vx: 0, vy: 0, r: 8 }];
+    collide(state, 0.016);
+    assert.ok(state.enemies.some((enemy) => enemy.phase === 1));
+    assert.equal(state.campaignStage, 'shatter');
+  });
+
   it('splits a large Shatter Belt asteroid into two chunks', () => {
     const state = createGame(390, 700);
     beginShatter(state, 2);
