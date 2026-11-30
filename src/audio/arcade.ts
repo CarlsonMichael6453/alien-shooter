@@ -38,6 +38,25 @@ function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
+/**
+ * A finished note must leave the graph. A campaign schedules thousands of
+ * short oscillators, and ones left connected eventually silence the context.
+ */
+export function releaseAudioNodes(
+  source: { addEventListener: (type: 'ended', listener: () => void) => void },
+  nodes: { disconnect: () => void }[],
+): void {
+  source.addEventListener('ended', () => {
+    for (const node of nodes) {
+      try {
+        node.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    }
+  });
+}
+
 type Tone = MusicVoice;
 
 /** Charge into the beam, then the looping body, then the fall-away. Seconds, not gameplay time. */
@@ -100,6 +119,12 @@ class ArcadeAudio {
   }
 
   private ensure(): AudioContext | null {
+    if (this.ctx?.state === 'closed') {
+      this.ctx = null;
+      this.musicGain = null;
+      this.sfxGain = null;
+      this.laser = null;
+    }
     if (this.ctx) return this.ctx;
     if (typeof window === 'undefined') return null;
     const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -144,6 +169,7 @@ class ArcadeAudio {
     amp.connect(dest);
     osc.start();
     osc.stop(ctx.currentTime + dur + 0.02);
+    releaseAudioNodes(osc, [osc, amp]);
   }
 
   shoot(shipId = 'classic'): void {
@@ -190,6 +216,7 @@ class ArcadeAudio {
     gain.connect(dest);
     osc.start(now);
     osc.stop(now + shot.dur + 0.02);
+    releaseAudioNodes(osc, [osc, gain]);
   }
 
   /** Three stacked sine partials per strike, plus a short noise shimmer. */
@@ -212,6 +239,7 @@ class ArcadeAudio {
         gain.connect(dest);
         osc.start(start);
         osc.stop(start + hit.dur + 0.02);
+        releaseAudioNodes(osc, [osc, gain]);
       }
     }
     const frames = Math.max(1, Math.floor(ctx.sampleRate * shot.shimmerDur));
@@ -229,6 +257,7 @@ class ArcadeAudio {
     gain.connect(dest);
     noise.start(now);
     noise.stop(now + shot.shimmerDur + 0.02);
+    releaseAudioNodes(noise, [noise, gain]);
   }
 
   /** Piecewise-linear schedule of the exact sweep and envelope. */
@@ -253,6 +282,7 @@ class ArcadeAudio {
     gain.connect(dest);
     osc.start(now);
     osc.stop(now + shot.dur + 0.02);
+    releaseAudioNodes(osc, [osc, gain]);
   }
 
   /** One MegaDark thump. The previous voice fades out instead of stacking. */
@@ -297,6 +327,7 @@ class ArcadeAudio {
     const stop = now + shot.dur + 0.02;
     fundamental.stop(stop);
     overtone.stop(stop);
+    releaseAudioNodes(fundamental, [fundamental, overtone, fundGain, harmGain, shaper, master]);
     this.thumpVoice = { master, oscs: [fundamental, overtone] };
   }
 
@@ -395,7 +426,8 @@ class ArcadeAudio {
   private tickMusicUnsafe(shipId: string, boss: boolean): void {
     const ctx = this.ctx;
     if (!ctx || !this.unlocked || !this.settings.musicOn) return;
-    if (ctx.state === 'suspended') void ctx.resume();
+    const audioState = ctx.state as string;
+    if (audioState === 'suspended' || audioState === 'interrupted') void ctx.resume();
     const theme = shipMusic(shipId);
     if (theme.id !== this.ship || boss !== this.boss) {
       this.ship = theme.id;
@@ -511,6 +543,7 @@ class LaserBed {
     noise.connect(band);
     noise.start(now);
     this.sources.push(noise);
+    releaseAudioNodes(noise, [noise]);
     this.wobble(noiseAmp.gain, 0.035, 31, now);
   }
 
@@ -539,6 +572,7 @@ class LaserBed {
     osc.frequency.setValueAtTime(freq, now);
     osc.start(now);
     this.sources.push(osc);
+    releaseAudioNodes(osc, [osc]);
     return osc;
   }
 
@@ -551,6 +585,7 @@ class LaserBed {
     amount.connect(param);
     lfo.start(now);
     this.sources.push(lfo);
+    releaseAudioNodes(lfo, [lfo, amount]);
   }
 
   private powerDown(seconds: number): void {
