@@ -41,8 +41,10 @@ export const BOMB_BLAST_TIME = 0.55;
 export const AMMO_FIRST_DELAY = 5.5 / 1.5;
 export const AMMO_INTERVAL_SLOW = 9 / 1.5;
 export const AMMO_INTERVAL_FAST = 6.5 / 1.5;
-export const AMMO_WEIGHT_100 = 0.6;
-export const AMMO_WEIGHT_200 = 0.9;
+/** Relative drop weights. The 50 box is 1.5 times its original 0.6 share. 100 and 200 stay put. */
+export const AMMO_RELATIVE_50 = 0.6 * 1.5;
+export const AMMO_RELATIVE_100 = 0.3;
+export const AMMO_RELATIVE_200 = 0.1;
 
 export const WINGMAN_DURATION = 8;
 export const WINGMAN_INTERVAL = 0.22;
