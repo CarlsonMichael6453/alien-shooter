@@ -61,6 +61,8 @@ export interface HudModel {
   laserHint: boolean;
   shipId: string;
   endless: boolean;
+  /** Campaign death, before the story ending. */
+  campaign: boolean;
   guideOn: boolean;
   guideX: number;
   guideY: number;
@@ -109,6 +111,7 @@ interface Props {
   onResume: () => void;
   onQuit: () => void;
   onRestart: () => void;
+  onRetry: () => void;
   onMenu: () => void;
   onOpenScores: () => void;
   onOpenShips: () => void;
@@ -171,6 +174,7 @@ export function Overlay({
   onResume,
   onQuit,
   onRestart,
+  onRetry,
   onMenu,
   onOpenScores,
   onOpenShips,
@@ -279,7 +283,7 @@ export function Overlay({
           onPrivacy={onOpenPrivacy}
         />
       ) : null}
-      {model.mode === 'over' && ui === 'none' ? <GameOver model={model} onRestart={onRestart} onMenu={onMenu} /> : null}
+      {model.mode === 'over' && ui === 'none' ? <GameOver model={model} onRestart={onRestart} onRetry={onRetry} onMenu={onMenu} /> : null}
       {ratingOffer && model.mode === 'over' && ui === 'none' ? (
         <RatingPrompt score={model.score} onRate={onRate} onLater={onLater} onNever={onNever} />
       ) : null}
@@ -689,12 +693,14 @@ function StartCard({ finePointer, scheme }: { finePointer: boolean; scheme: Cont
   );
 }
 
-function GameOver({ model, onRestart, onMenu }: { model: HudModel; onRestart: () => void; onMenu: () => void }) {
-  const ending = model.story.length > 0;
+function GameOver({ model, onRestart, onRetry, onMenu }: { model: HudModel; onRestart: () => void; onRetry: () => void; onMenu: () => void }) {
+  const ending = model.story.length > 0 && !model.campaign;
   const endless = model.endless && !ending;
+  const campaign = model.campaign && !ending;
+  const choices = endless || campaign;
   return (
     <View pointerEvents="box-none" style={[styles.cardWrap, styles.scrim]}>
-      <View ref={endless ? markUi : undefined} collapsable={false} pointerEvents={endless ? 'auto' : 'none'} style={styles.card}>
+      <View ref={choices ? markUi : undefined} collapsable={false} pointerEvents={choices ? 'auto' : 'none'} style={styles.card}>
         <Text style={styles.kicker}>{ending ? 'THE ROUTES' : 'END OF RUN'}</Text>
         <Text style={styles.title}>{ending ? 'LIGHT\nRETURNS' : 'GAME\nOVER'}</Text>
         {ending ? <Text style={styles.best}>{model.story}</Text> : <Text style={styles.finalScore}>{formatScore(model.score)}</Text>}
@@ -703,6 +709,15 @@ function GameOver({ model, onRestart, onMenu }: { model: HudModel; onRestart: ()
           <>
             <Pressable accessibilityRole="button" accessibilityLabel="Restart" onPress={onRestart} style={styles.overRestart}>
               <Text style={styles.overRestartText}>RESTART</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Main menu" onPress={onMenu} style={styles.overMenu}>
+              <Text style={styles.overMenuText}>Main menu</Text>
+            </Pressable>
+          </>
+        ) : campaign ? (
+          <>
+            <Pressable accessibilityRole="button" accessibilityLabel="Retry from checkpoint" onPress={onRetry} style={styles.overRestart}>
+              <Text style={styles.overRestartText}>Retry from checkpoint</Text>
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="Main menu" onPress={onMenu} style={styles.overMenu}>
               <Text style={styles.overMenuText}>Main menu</Text>

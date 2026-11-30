@@ -83,6 +83,7 @@ export function publishHud(
     prev.laserHint === laserHint &&
     prev.shipId === shipId &&
     prev.endless === (state.runKind === 'endless') &&
+    prev.campaign === (state.runKind === 'campaign' && !state.campaignCleared) &&
     prev.guideOn === (guide != null) &&
     Math.abs(prev.guideX - (guide?.x ?? 0)) < 2 &&
     Math.abs(prev.guideY - (guide?.y ?? 0)) < 2
@@ -121,6 +122,7 @@ export function publishHud(
     laserHint,
     shipId,
     endless: state.runKind === 'endless',
+    campaign: state.runKind === 'campaign' && !state.campaignCleared,
     guideOn: guide != null,
     guideX: guide?.x ?? 0,
     guideY: guide?.y ?? 0,

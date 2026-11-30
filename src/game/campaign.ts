@@ -1,4 +1,5 @@
-import type { GameState } from './types';
+import { markCheckpoint } from './checkpoint';
+import type { CampaignCheckpoint, GameState } from './types';
 import type { Kv } from '../ui/kv';
 import type { EnemyShape } from './types';
 import {
@@ -240,6 +241,7 @@ export function beginBreakout(state: GameState): void {
   state.spawnCooldown = 0.35;
   state.robotTimer = 2.2;
   layTripwires(state);
+  markCheckpoint(state, 'breakout', 0);
 }
 
 function layTripwires(state: GameState): void {
@@ -340,6 +342,7 @@ export function beginCampaign(state: GameState, sector: number): void {
     say(state, STORY.vera, open);
     presentComms(state);
   }
+  markCheckpoint(state, 'sector', index);
 }
 
 function sectorOpen(index: number): VeraLine | null {
@@ -369,6 +372,7 @@ export function beginFinale(state: GameState): void {
   state.spawnCooldown = 0.4;
   for (const line of BETRAYAL_LINES) say(state, line.name, { text: line.text, mood: line.mood });
   presentComms(state);
+  markCheckpoint(state, 'finale', state.campaignSector);
 }
 
 /** Jump into the belt from the sector list or `?sector=asteroids`. */
@@ -389,6 +393,7 @@ export function beginShatter(state: GameState, unlockedSector = 2): void {
   state.lives = state.lives > 0 ? state.lives : 3;
   grantPrior(state, Math.max(3, keep));
   enterShatter(state);
+  markCheckpoint(state, 'shatter', state.campaignSector);
 }
 
 function enterShatter(state: GameState): void {
@@ -750,6 +755,7 @@ export function tickCampaign(state: GameState, dt: number): void {
     state.introText = CAMPAIGN_SECTORS[0].intro;
     state.introTimer = 1.6;
     state.sectorBanner = 1.6;
+    markCheckpoint(state, 'sector', 0);
     say(state, STORY.vera, PRISM_WARNING);
     presentComms(state);
     return;
@@ -949,6 +955,7 @@ export function onCampaignBossDown(state: GameState): boolean {
     state.introText = CAMPAIGN_SECTORS[state.campaignSector].intro;
     state.introTimer = 1.6;
     state.sectorBanner = 1.6;
+    markCheckpoint(state, 'sector', state.campaignSector);
     return false;
   }
   if (state.campaignStage === 'miniboss') {
@@ -992,8 +999,10 @@ export function onCampaignBossDown(state: GameState): boolean {
         say(state, STORY.vera, open);
         presentComms(state);
       }
+      markCheckpoint(state, 'sector', state.campaignSector);
       return false;
     }
+    markCheckpoint(state, 'finale', state.campaignSector);
     stripMods(state);
     state.vera = false;
     state.campaignStage = 'finale';
@@ -1073,6 +1082,27 @@ export function clearCampaignRun(state: GameState): void {
   state.tripwires = [];
   state.robotTimer = 2.2;
   stripMods(state);
+}
+
+/** Start the saved sector, belt, or finale, then put the checkpoint stats back. */
+export function resumeCheckpoint(state: GameState, saved: CampaignCheckpoint): void {
+  if (saved.kind === 'finale') beginFinale(state);
+  else if (saved.kind === 'breakout') beginBreakout(state);
+  else if (saved.kind === 'shatter') beginShatter(state, saved.sector);
+  else beginCampaign(state, saved.sector);
+  state.score = saved.score;
+  state.ammo = saved.ammo;
+  state.lives = saved.lives;
+  state.shieldHits = saved.shieldHits;
+  if (saved.shieldHits > 0) state.modShield = true;
+  state.checkpoint = {
+    kind: saved.kind,
+    sector: saved.sector,
+    score: saved.score,
+    ammo: saved.ammo,
+    lives: saved.lives,
+    shieldHits: saved.shieldHits,
+  };
 }
 
 export async function loadCampaign(store: Kv): Promise<CampaignProgress> {

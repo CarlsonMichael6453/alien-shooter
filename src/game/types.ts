@@ -137,6 +137,16 @@ export interface Star {
   warm: boolean;
 }
 
+/** Resume point stored in local storage for a campaign run. */
+export interface CampaignCheckpoint {
+  kind: 'breakout' | 'sector' | 'shatter' | 'finale';
+  sector: number;
+  score: number;
+  ammo: number;
+  lives: number;
+  shieldHits: number;
+}
+
 export interface GameState {
   mode: Mode;
   /** Endless is the default run. Campaign is a separate five-sector trip. */
@@ -181,6 +191,8 @@ export interface GameState {
   commsText: string;
   commsMood: '' | 'neutral' | 'smiling' | 'worried';
   commsQueue: { name: string; text: string; hold: boolean; mood: '' | 'neutral' | 'smiling' | 'worried' }[];
+  /** Latest campaign checkpoint. Null until a sector, the belt, or the finale starts. */
+  checkpoint: CampaignCheckpoint | null;
   width: number;
   height: number;
   time: number;

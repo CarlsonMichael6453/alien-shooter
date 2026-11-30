@@ -128,6 +128,9 @@ export function SectorSelect({
   belt,
   finale,
   all,
+  checkpoint,
+  onContinue,
+  onNewCampaign,
   onBreakout,
   onSector,
   onBelt,
@@ -139,15 +142,36 @@ export function SectorSelect({
   belt: boolean;
   finale: boolean;
   all: boolean;
+  checkpoint: string | null;
+  onContinue: () => void;
+  onNewCampaign: () => void;
   onBreakout: () => void;
   onSector: (index: number) => void;
   onBelt: () => void;
   onFinale: () => void;
   onClose: () => void;
 }) {
+  const [confirmNew, setConfirmNew] = useState(false);
   return (
     <View style={styles.intro}>
       <Text style={styles.title}>{STORY.routes}</Text>
+      {checkpoint ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Continue" onPress={onContinue} style={styles.row}>
+          <Text style={styles.continueText}>Continue</Text>
+          <Text style={styles.checkpointHint}>{checkpoint}</Text>
+        </Pressable>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="New Campaign"
+        onPress={() => {
+          if (checkpoint) setConfirmNew(true);
+          else onNewCampaign();
+        }}
+        style={styles.row}
+      >
+        <Text style={styles.rowText}>New Campaign</Text>
+      </Pressable>
       <Pressable accessibilityRole="button" onPress={onBreakout} style={styles.row}><Text style={styles.rowText}>Breakout</Text></Pressable>
       {STORY_SECTORS.map((sector, index) => {
         const open = all || (breakout && index <= unlockedThrough);
@@ -171,6 +195,26 @@ export function SectorSelect({
         <Text style={[styles.rowText, all || finale ? null : styles.locked]}>{STORY.vera}</Text>
       </Pressable>
       <Pressable accessibilityRole="button" onPress={onClose} style={styles.row}><Text style={styles.hint}>Back</Text></Pressable>
+      {confirmNew ? (
+        <View ref={markUi} style={styles.confirm}>
+          <Text style={styles.title}>New Campaign</Text>
+          <Text style={styles.body}>Start a new campaign? The saved checkpoint will be replaced.</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Start over"
+            onPress={() => {
+              setConfirmNew(false);
+              onNewCampaign();
+            }}
+            style={styles.row}
+          >
+            <Text style={styles.continueText}>Start over</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => setConfirmNew(false)} style={styles.row}>
+            <Text style={styles.hint}>Back</Text>
+          </Pressable>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -261,6 +305,23 @@ const styles = StyleSheet.create({
   rowText: {
     color: '#E7F7F8',
     fontSize: 16,
+  },
+  continueText: {
+    color: '#8FE7EA',
+    fontSize: 16,
+  },
+  checkpointHint: {
+    color: '#6F8A96',
+    fontFamily: 'monospace',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  confirm: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: '#05070C',
+    padding: 28,
+    justifyContent: 'center',
+    zIndex: 2,
   },
   locked: {
     color: '#5C7080',
