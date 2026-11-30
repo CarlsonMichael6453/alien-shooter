@@ -266,9 +266,10 @@ export function beginCampaign(state: GameState, sector: number): void {
   state.introTimer = 1.8;
   state.sectorBanner = 1.8;
   state.spawnCooldown = 0.5;
-  if (index === 0) say(state, STORY.vera, PRISM_WARNING);
-  else say(state, place.faction, place.taunt);
-  presentComms(state);
+  if (index === 0) {
+    say(state, STORY.vera, PRISM_WARNING);
+    presentComms(state);
+  }
 }
 
 export function beginFinale(state: GameState): void {
@@ -383,7 +384,7 @@ function spawnBoss(state: GameState, name: string, hp: number): void {
   state.sectorBanner = Math.max(state.sectorBanner, 1.2);
 }
 
-const SHOWER_COUNT = 18;
+const SHOWER_COUNT = 42;
 
 function spawnMeteor(state: GameState, chip = false): void {
   const roll = state.rng.next();
@@ -446,7 +447,7 @@ function spawnGiant(state: GameState): void {
 
 function tickShatter(state: GameState, dt: number): void {
   if (state.shatterPhase === 'transit') {
-    if (state.waveSpawned < 5) {
+    if (state.waveSpawned < 12) {
       state.spawnCooldown -= dt;
       if (state.spawnCooldown > 0) return;
       state.spawnCooldown = 0.55;
@@ -497,8 +498,8 @@ function tickShatter(state: GameState, dt: number): void {
 }
 
 function waveGoal(state: GameState): number {
-  if (state.campaignStage === 'breakout') return 6;
-  return 4 + state.campaignWave;
+  if (state.campaignStage === 'breakout') return 14;
+  return 6 + state.campaignWave;
 }
 
 function shapesFor(sector: number, index: number): EnemyShape {
@@ -664,7 +665,7 @@ export function tickCampaign(state: GameState, dt: number): void {
     if (state.campaignStage === 'miniboss') spawnBoss(state, place.mini, 42 + state.campaignSector * 6);
     else if (hangar) spawnBoss(state, 'Bay Warden', 40);
     else spawnBoss(state, place.boss, state.campaignSector === 2 ? 90 : 64 + state.campaignSector * 12);
-    state.campaignBriefed = false;
+    if (state.campaignStage === 'boss') state.campaignBriefed = false;
     return;
   }
   if (state.campaignStage === 'finale') {
@@ -692,7 +693,7 @@ export function tickCampaign(state: GameState, dt: number): void {
     state.campaignBriefed = false;
     return;
   }
-  if (state.campaignWave < 3) {
+  if (state.campaignWave < 5) {
     state.campaignWave += 1;
     state.waveSpawned = 0;
     state.spawnCooldown = 0.7;
@@ -793,7 +794,6 @@ export function onCampaignBossDown(state: GameState): boolean {
   }
   if (state.campaignStage === 'miniboss') {
     state.campaignStage = 'boss';
-    state.campaignBriefed = false;
     state.waveSpawned = 0;
     state.introTimer = 0.3;
     state.enemies = [];
