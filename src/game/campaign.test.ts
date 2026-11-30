@@ -49,7 +49,8 @@ describe('campaign mode', () => {
     assert.equal(CAMPAIGN_SECTORS.length, 6);
     assert.equal(CAMPAIGN_SECTORS.map((sector) => sector.name).join(', '), 'Cinder Reach, Rosefall, Tidehollow, Hollow Drift, Rime Expanse, Umbral Deep');
     assert.equal(INTRO_LINES[0].startsWith('The extra-planetary sectors'), true);
-    assert.equal(SOCKET_LINE, 'Five sockets filled. Prisms! Five prisms.');
+    assert.equal(SOCKET_LINE.text, 'Five sockets filled. Prisms! Five prisms.');
+    assert.equal(SOCKET_LINE.mood, 'neutral');
     assert.equal(devSectorFromLocation('?sector=3'), 2);
     assert.equal(devSectorFromLocation('?sector=finale'), 'finale');
     assert.equal(devSectorFromLocation('?sector=asteroids'), 'asteroids');
@@ -95,7 +96,8 @@ describe('campaign mode', () => {
     assert.equal(state.hold, false);
     state.enemies = [];
     tickCampaign(state, 0.2);
-    assert.equal(state.commsText, WAVE_CLEAR);
+    assert.equal(state.commsText, WAVE_CLEAR.text);
+    assert.equal(state.commsMood, 'smiling');
     assert.equal(state.commsName, 'Vera');
     assert.equal(state.hold, true);
     assert.equal(state.campaignWave, 1);
@@ -142,7 +144,7 @@ describe('campaign mode', () => {
     assert.equal(onCampaignBossDown(state), false);
     assert.equal(state.campaignStage, 'shatter');
     assert.equal(state.campaignSector, 2);
-    assert.equal(state.commsQueue.some((line) => line.text === SHATTER_LINES.open), true);
+    assert.equal(state.commsQueue.some((line) => line.text === SHATTER_LINES.open.text), true);
     state.campaignStage = 'shatter';
     state.shatterPhase = 'giant';
     state.commsText = '';
@@ -150,7 +152,7 @@ describe('campaign mode', () => {
     assert.equal(onCampaignBossDown(state), false);
     assert.equal(state.beltCleared, true);
     assert.equal(state.campaignSector, 3);
-    assert.equal(state.commsText, SHATTER_LINES.done);
+    assert.equal(state.commsText, SHATTER_LINES.done.text);
     assert.equal(state.campaignStage, 'waves');
   });
 
@@ -209,7 +211,8 @@ describe('campaign mode', () => {
     state.commsText = '';
     state.commsQueue = [];
     assert.equal(onCampaignBossDown(state), false);
-    assert.equal(state.commsText, BREAKOUT_DEPART);
+    assert.equal(state.commsText, BREAKOUT_DEPART.text);
+    assert.equal(state.commsMood, 'smiling');
     assert.equal(state.veraLeaving, true);
     advanceComms(state);
     state.hold = false;
@@ -232,7 +235,7 @@ describe('campaign mode', () => {
     state.commsQueue = [];
     onCampaignBossDown(state);
     assert.equal(state.modLaser, true);
-    assert.equal(state.commsText, SOCKET_LINE);
+    assert.equal(state.commsText, SOCKET_LINE.text);
     assert.equal(state.campaignSector, 5);
     state.campaignStage = 'boss';
     state.commsText = '';
