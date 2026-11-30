@@ -429,10 +429,10 @@ function spawnMeteor(state: GameState, chip = false): void {
 function spawnGiant(state: GameState): void {
   state.enemies = [];
   state.boss = {
-    hp: 150,
-    maxHp: 150,
+    hp: 1,
+    maxHp: 1,
     x: state.width / 2,
-    y: 78,
+    y: 54,
     dir: 1,
     age: 0,
     pattern: 0,
@@ -493,6 +493,10 @@ function tickShatter(state: GameState, dt: number): void {
     presentComms(state);
     state.shatterPhase = 'giant';
     return;
+  }
+  if (!state.boss && !state.enemies.some((enemy) => enemy.shape === 'rock')) {
+    if (presentComms(state)) return;
+    onCampaignBossDown(state);
   }
 }
 
