@@ -5,7 +5,26 @@ export function syncAudio(
   state: GameState,
   prev: { shots: number; score: number; lives: number; blast: boolean; boss: boolean; pickups: number; shield: number; wing: number; warp: number; rapid: number; laser: number; enemyShots: number; missileLeft: number; primed: boolean },
   paused: boolean,
+  quiet = false,
 ): void {
+  if (quiet) {
+    audio.syncLaser(false, true);
+    prev.primed = true;
+    prev.shots = state.shotsFired;
+    prev.score = state.score;
+    prev.lives = state.lives;
+    prev.blast = state.blast != null;
+    prev.boss = state.boss != null;
+    prev.pickups = state.pickups.length;
+    prev.shield = state.shieldHits;
+    prev.wing = state.wingmanTimer;
+    prev.warp = state.warpTimer;
+    prev.rapid = state.rapidTimer;
+    prev.laser = state.laserTimer;
+    prev.enemyShots = state.enemyBullets.length;
+    prev.missileLeft = state.missileLeft;
+    return;
+  }
   const beam = state.mode === 'playing' && state.laserTimer > 0;
   audio.syncLaser(beam, paused);
   if (prev.primed) {

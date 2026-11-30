@@ -125,6 +125,7 @@ export function GameScreen() {
   const pausedRef = useRef(false);
   const startRef = useRef(false);
   const restartRef = useRef(false);
+  const storyQuietRef = useRef(false);
   /** A tap can end before the next frame. Remember it so that frame still shoots once. */
   const triggerPulseRef = useRef(false);
   const hudRef = useRef(INITIAL_HUD);
@@ -365,10 +366,14 @@ export function GameScreen() {
         const inventoryBefore = state.inventory.length;
         const modeBefore = state.mode;
         const frozen = pausedRef.current || uiRef.current !== 'none';
+        const storyQuiet = storyQuietRef.current;
         const control = controlsRef.current.frame();
         const triggerPulse = triggerPulseRef.current;
         triggerPulseRef.current = false;
-        if (!frozen) {
+        if (storyQuiet) {
+          startRef.current = false;
+          restartRef.current = false;
+        } else if (!frozen) {
           const restarting = restartRef.current && state.mode === 'over';
           step(
             state,
@@ -487,7 +492,7 @@ export function GameScreen() {
         }
         if (Platform.OS === 'web') {
           try {
-            syncAudio(state, audioPrev.current, frozen);
+            syncAudio(state, audioPrev.current, frozen, storyQuiet);
           } catch {
             // A Web Audio failure must not stop the frame, or the fire button dies with it.
           }
@@ -573,6 +578,11 @@ export function GameScreen() {
   };
 
   const inventoryCount = Math.max(3, stateRef.current?.inventory.length ?? 0);
+  const storyQuiet = campaignScreen === 'intro' || campaignScreen === 'transmission' || campaignScreen === 'prologue';
+  storyQuietRef.current = storyQuiet;
+  useEffect(() => {
+    if (storyQuiet) audio.rest();
+  }, [storyQuiet]);
 
   return (
     <View

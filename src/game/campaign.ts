@@ -5,6 +5,7 @@ import {
   ALLY_RETURNS,
   BETRAYAL_LINES,
   BREAKOUT_CLEAR,
+  BREAKOUT_DIRECTIONS,
   BREAKOUT_SECTIONS,
   ENDING_LINES,
   PRISM_WARNING,
@@ -235,6 +236,79 @@ export function beginBreakout(state: GameState): void {
   state.introTimer = 1.4;
   state.sectorBanner = 1.4;
   state.spawnCooldown = 0.35;
+  state.robotTimer = 2.2;
+  layTripwires(state);
+}
+
+function layTripwires(state: GameState): void {
+  const lanes = [0.3, 0.48, 0.66];
+  state.tripwires = lanes.map((lane, index) => ({
+    y: state.height * lane,
+    gapX: state.width * (0.3 + index * 0.18),
+    gapW: 96,
+    cycle: index * 0.33,
+    speed: 0.2,
+  }));
+}
+
+export function wireHot(cycle: number): boolean {
+  return cycle >= 0.34 && cycle < 0.72;
+}
+
+export function wireAlpha(cycle: number): number {
+  if (cycle < 0.34) return (cycle / 0.34) * 0.45;
+  if (cycle < 0.72) return 1;
+  return Math.max(0, 1 - (cycle - 0.72) / 0.28);
+}
+
+function tickTripwires(state: GameState, dt: number): void {
+  if (state.campaignStage !== 'breakout' || state.breakoutBoss) {
+    if (state.breakoutBoss) state.tripwires = [];
+    return;
+  }
+  if (state.tripwires.length === 0) layTripwires(state);
+  state.tripwires.forEach((wire, index) => {
+    wire.cycle = (wire.cycle + wire.speed * dt) % 1;
+    wire.gapX += Math.sin(state.time * 0.35 + index) * 18 * dt;
+    const margin = wire.gapW;
+    if (wire.gapX < margin) wire.gapX = margin;
+    if (wire.gapX > state.width - margin) wire.gapX = state.width - margin;
+  });
+}
+
+function tickRobots(state: GameState, dt: number): void {
+  if (state.campaignStage !== 'breakout' || state.campaignWave < 2 || state.breakoutBoss) return;
+  state.robotTimer -= dt;
+  if (state.robotTimer > 0) return;
+  const walking = state.enemies.filter((enemy) => enemy.shape === 'robot').length;
+  if (walking >= 2) {
+    state.robotTimer = 0.5;
+    return;
+  }
+  state.robotTimer = 3.6;
+  const fromLeft = state.rng.next() > 0.5;
+  const y = state.height * (0.38 + state.rng.next() * 0.28);
+  state.enemies.push({
+    id: state.nextId++,
+    kind: 'alien',
+    shape: 'robot',
+    x: fromLeft ? -20 : state.width + 20,
+    y,
+    baseX: state.width / 2,
+    vx: fromLeft ? 78 : -78,
+    vy: 0,
+    r: 16,
+    rot: 0,
+    rotSpeed: 0,
+    phase: 0,
+    wobbleAmp: 0,
+    wobbleFreq: 1,
+    tint: 0.4,
+    score: 30,
+    hp: 5,
+    maxHp: 5,
+    gun: 0.8,
+  });
 }
 
 export function beginCampaign(state: GameState, sector: number): void {
@@ -349,11 +423,45 @@ function spawnGrunt(state: GameState, shape: EnemyShape): void {
     wobbleFreq: 1.2,
     tint: 0.3 + state.campaignSector * 0.08,
     score: 40 + state.campaignSector * 10,
-    hp: shape === 'cruiser' ? 8 : 3,
-    maxHp: shape === 'cruiser' ? 8 : 3,
-    gun: 999,
+    hp: shape === 'cruiser' ? 8 : shape === 'lance' ? 4 : shape === 'mine' ? 2 : 3,
+    maxHp: shape === 'cruiser' ? 8 : shape === 'lance' ? 4 : shape === 'mine' ? 2 : 3,
+    gun: shape === 'weaver' ? 0.7 : shape === 'mine' ? 1 : 999,
   });
+  const spawned = state.enemies[state.enemies.length - 1];
+  if (spawned.shape === 'weaver') {
+    spawned.vy = 50 + state.rng.next() * 14;
+    spawned.wobbleAmp = 64;
+    spawned.wobbleFreq = 2.3;
+  } else if (spawned.shape === 'mine') {
+    spawned.vy = 26 + state.rng.next() * 10;
+    spawned.r = 16;
+  } else if (spawned.shape === 'lance') {
+    spawned.vy = 42;
+    spawned.phase = 1.2;
+    spawned.wobbleAmp = 0;
+  }
   state.waveSpawned += 1;
+}
+
+const HANGAR_DOOR_HP = 160;
+
+function spawnHangarDoor(state: GameState): void {
+  state.enemies = state.enemies.filter((enemy) => enemy.shape !== 'robot');
+  state.tripwires = [];
+  state.boss = {
+    hp: HANGAR_DOOR_HP,
+    maxHp: HANGAR_DOOR_HP,
+    x: state.width / 2,
+    y: 16,
+    dir: 1,
+    age: 0,
+    pattern: 0,
+    patternTime: 0,
+    cooldown: 9,
+    beam: 0,
+    beamDir: 1,
+    burned: false,
+  };
 }
 
 function spawnBoss(state: GameState, name: string, hp: number): void {
@@ -500,9 +608,12 @@ function waveGoal(state: GameState): number {
 }
 
 function shapesFor(sector: number, index: number): EnemyShape {
-  if (sector === 2) return index % 3 === 0 ? 'rock' : index % 3 === 1 ? 'dart' : 'saucer';
-  if (sector === 3) return index % 2 === 0 ? 'rock' : 'cruiser';
-  if (sector === 5) return index % 2 === 0 ? 'cruiser' : 'carrier';
+  if (sector === 0) return index % 3 === 0 ? 'weaver' : index % 3 === 1 ? 'dart' : 'saucer';
+  if (sector === 1) return index % 3 === 0 ? 'mine' : index % 3 === 1 ? 'weaver' : 'saucer';
+  if (sector === 2) return index % 4 === 0 ? 'lance' : index % 3 === 0 ? 'rock' : index % 3 === 1 ? 'dart' : 'saucer';
+  if (sector === 3) return index % 3 === 0 ? 'mine' : index % 2 === 0 ? 'rock' : 'cruiser';
+  if (sector === 4) return index % 3 === 0 ? 'lance' : index % 2 === 0 ? 'cruiser' : 'dart';
+  if (sector === 5) return index % 3 === 0 ? 'weaver' : index % 2 === 0 ? 'cruiser' : 'carrier';
   return index % 2 === 0 ? 'dart' : 'saucer';
 }
 
@@ -649,6 +760,7 @@ export function tickCampaign(state: GameState, dt: number): void {
       });
     }
   }
+  if (state.campaignStage === 'breakout' && !state.breakoutBoss) tickTripwires(state, dt);
   if (state.introTimer > 0) {
     state.introTimer = Math.max(0, state.introTimer - dt);
     if (state.introTimer > 0) return;
@@ -675,7 +787,7 @@ export function tickCampaign(state: GameState, dt: number): void {
     }
     if (presentComms(state)) return;
     if (state.campaignStage === 'miniboss') spawnBoss(state, place.mini, 42 + state.campaignSector * 6);
-    else if (hangar) spawnBoss(state, 'Bay Warden', 40);
+    else if (hangar) spawnHangarDoor(state);
     else spawnBoss(state, place.boss, state.campaignSector === 2 ? 90 : 64 + state.campaignSector * 12);
     if (state.campaignStage === 'boss') state.campaignBriefed = false;
     return;
@@ -685,6 +797,7 @@ export function tickCampaign(state: GameState, dt: number): void {
     spawnBoss(state, STORY.vera, 180);
     return;
   }
+  if (state.campaignStage === 'breakout') tickRobots(state, dt);
   const goal = waveGoal(state);
   if (state.waveSpawned < goal) {
     state.spawnCooldown -= dt;
@@ -700,6 +813,11 @@ export function tickCampaign(state: GameState, dt: number): void {
   }
   if (presentComms(state)) return;
   if (state.campaignStage === 'breakout') {
+    const cue = BREAKOUT_DIRECTIONS[state.campaignWave - 1];
+    if (cue) {
+      say(state, STORY.vera, cue);
+      presentComms(state);
+    }
     if (state.campaignWave < BREAKOUT_SECTIONS.length) {
       state.campaignWave += 1;
       state.waveSpawned = 0;
@@ -937,6 +1055,8 @@ export function clearCampaignRun(state: GameState): void {
   state.commsMood = '';
   state.commsQueue = [];
   state.hold = false;
+  state.tripwires = [];
+  state.robotTimer = 2.2;
   stripMods(state);
 }
 

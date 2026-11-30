@@ -1,4 +1,5 @@
 import { hexPoints } from './abilityArt';
+import { wireAlpha } from './campaign';
 import { SHATTER, STORY_SECTORS } from './story';
 import { menuShipBob, prefersReducedMotion } from './motion';
 import { LASER_PINCH, candyGlowQuad, candyQuads, laserLength } from './candyCane';
@@ -58,6 +59,7 @@ export function paintGame(painter: Painter, state: GameState): void {
   }
   if (state.boss) {
     if (state.runKind === 'campaign' && state.campaignStage === 'shatter') drawGiantAsteroid(painter, state);
+    else if (state.breakoutBoss) drawHangarDoor(painter, state);
     else drawBoss(painter, state.boss, theme.enemy, state.time);
     if (state.runKind === 'campaign' && state.campaignSector === 2 && state.campaignStage === 'boss') {
       painter.fillCircle(state.boss.x, state.boss.y - 46, 7, '#E8FFF4');
@@ -78,6 +80,7 @@ export function paintGame(painter: Painter, state: GameState): void {
   for (const bullet of state.bullets) drawBullet(painter, bullet, pack);
 
   if (state.wingmanTimer > 0) drawWingmen(painter, state, pack);
+  for (const wire of state.tripwires) drawTripwire(painter, state, wire);
   if (state.vera && state.campaignStage !== 'finale') drawVera(painter, state);
   drawShip(painter, state);
   if (state.shieldHits > 0) drawShield(painter, state, pack);
@@ -790,6 +793,10 @@ function drawEnemy(painter: Painter, enemy: Enemy, comet: boolean): void {
   else if (enemy.shape === 'dart') drawDart(painter, enemy);
   else if (enemy.shape === 'battleship') drawBattleship(painter, enemy);
   else if (enemy.shape === 'carrier') drawCarrier(painter, enemy);
+  else if (enemy.shape === 'weaver') drawWeaver(painter, enemy);
+  else if (enemy.shape === 'mine') drawMine(painter, enemy);
+  else if (enemy.shape === 'lance') drawLance(painter, enemy);
+  else if (enemy.shape === 'robot') drawRobot(painter, enemy);
   else drawSaucer(painter, enemy);
   painter.restore();
 }
@@ -908,6 +915,90 @@ function drawShield(painter: Painter, state: GameState, pack: ShipTheme): void {
   painter.strokePolygon(outer, rgba(pack.shield.neon, 0.34 * flicker), 11);
   painter.strokePolygon(outer, rgba(pack.shield.neon, flicker), 2.6);
   painter.strokePolygon(inner, rgba(pack.shield.hot, 0.92 * flicker), 1.8);
+}
+
+function drawTripwire(painter: Painter, state: GameState, wire: GameState['tripwires'][number]): void {
+  const alpha = wireAlpha(wire.cycle);
+  if (alpha <= 0.02) return;
+  const hot = wire.cycle >= 0.34 && wire.cycle < 0.72;
+  const color = hot ? `rgba(255, 70, 78, ${0.45 + alpha * 0.55})` : `rgba(143, 231, 234, ${alpha})`;
+  const gapStart = wire.gapX - wire.gapW / 2;
+  const gapEnd = wire.gapX + wire.gapW / 2;
+  if (gapStart > 0) painter.fillRect(0, wire.y - 2, gapStart, 4, color);
+  if (gapEnd < state.width) painter.fillRect(gapEnd, wire.y - 2, state.width - gapEnd, 4, color);
+}
+
+function drawHangarDoor(painter: Painter, state: GameState): void {
+  const boss = state.boss;
+  if (!boss) return;
+  const y = boss.y;
+  const w = state.width;
+  painter.fillRect(0, y, w, 78, '#8EA0B2');
+  painter.fillRect(0, y, w, 8, '#F4FBFF');
+  painter.fillRect(0, y + 70, w, 8, '#E2B34A');
+  for (let i = 0; i < 5; i += 1) {
+    const x = 18 + i * ((w - 36) / 5);
+    painter.fillRect(x, y + 16, 8, 44, '#243140');
+  }
+  painter.fillRect(w / 2 - 28, y + 24, 56, 30, '#E23B3B');
+  painter.fillRect(w / 2 - 8, y + 32, 16, 14, '#F6E27A');
+}
+
+function drawWeaver(painter: Painter, enemy: Enemy): void {
+  painter.save();
+  painter.translate(enemy.x, enemy.y);
+  painter.rotate(Math.sin(enemy.phase) * 0.4);
+  painter.fillPolygon(
+    [
+      [-enemy.r * 1.3, 4],
+      [-enemy.r * 0.2, -enemy.r],
+      [enemy.r * 0.2, -enemy.r * 0.2],
+      [enemy.r * 1.3, 4],
+      [0, enemy.r * 0.7],
+    ],
+    '#7EE0C8',
+  );
+  painter.fillCircle(0, 0, 3, '#08302A');
+  painter.restore();
+}
+
+function drawMine(painter: Painter, enemy: Enemy): void {
+  painter.save();
+  painter.translate(enemy.x, enemy.y);
+  painter.rotate(enemy.rot);
+  painter.fillCircle(0, 0, enemy.r * 0.72, '#F0C040');
+  painter.fillRect(-enemy.r, -2, enemy.r * 2, 4, '#8A5A12');
+  painter.fillRect(-2, -enemy.r, 4, enemy.r * 2, '#8A5A12');
+  painter.fillCircle(0, 0, 3, '#2A1A08');
+  painter.restore();
+}
+
+function drawLance(painter: Painter, enemy: Enemy): void {
+  painter.save();
+  painter.translate(enemy.x, enemy.y);
+  const stretch = enemy.vy > 180 ? 1.8 : 1;
+  painter.fillPolygon(
+    [
+      [0, -enemy.r * 1.6 * stretch],
+      [enemy.r * 0.45, enemy.r],
+      [0, enemy.r * 0.45],
+      [-enemy.r * 0.45, enemy.r],
+    ],
+    '#F27B6A',
+  );
+  painter.fillCircle(0, 0, 2.4, '#FFF1EA');
+  painter.restore();
+}
+
+function drawRobot(painter: Painter, enemy: Enemy): void {
+  painter.save();
+  painter.translate(enemy.x, enemy.y);
+  painter.fillRoundRect(-enemy.r, -enemy.r * 0.7, enemy.r * 2, enemy.r * 1.4, 4, '#8AA0B5');
+  painter.fillRect(-enemy.r * 0.7, -enemy.r * 0.15, enemy.r * 1.4, enemy.r * 0.35, '#14202C');
+  painter.fillCircle(-enemy.r * 0.35, -enemy.r * 0.02, 2, '#7EF0FF');
+  painter.fillCircle(enemy.r * 0.35, -enemy.r * 0.02, 2, '#7EF0FF');
+  painter.fillRect(-3, enemy.r * 0.55, 6, enemy.r * 0.7, '#5C6E80');
+  painter.restore();
 }
 
 function drawWingmen(painter: Painter, state: GameState, pack: ShipTheme): void {

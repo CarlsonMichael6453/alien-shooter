@@ -2,7 +2,17 @@ export type Mode = 'ready' | 'playing' | 'over';
 
 export type EnemyKind = 'alien' | 'asteroid';
 
-export type EnemyShape = 'saucer' | 'dart' | 'rock' | 'cruiser' | 'battleship' | 'carrier';
+export type EnemyShape = 'saucer' | 'dart' | 'rock' | 'cruiser' | 'battleship' | 'carrier' | 'weaver' | 'mine' | 'lance' | 'robot';
+
+/** A breakout beam that fades in, holds, then fades out. Hot only while it is held. */
+export interface Tripwire {
+  y: number;
+  gapX: number;
+  gapW: number;
+  /** 0..1 position in the fade cycle. */
+  cycle: number;
+  speed: number;
+}
 
 export type PickupKind = 'ammo' | 'rapid' | 'bomb' | 'laser' | 'shield' | 'wingman' | 'warp' | 'missiles';
 
@@ -140,9 +150,12 @@ export interface GameState {
   shatterWarn: number;
   /** Tidehollow is beaten, so The Shatter Belt can be selected. */
   beltCleared: boolean;
-  /** Bay Warden is the boss of Breakout, while Vera is still in the hangar. */
+  /** The hangar door is the end of Breakout. */
   breakoutBoss: boolean;
   breakoutCleared: boolean;
+  tripwires: Tripwire[];
+  /** Seconds until the next corridor robot. */
+  robotTimer: number;
   campaignWave: number;
   vera: boolean;
   veraLeaving: boolean;

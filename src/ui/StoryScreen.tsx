@@ -3,6 +3,11 @@ import { Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native
 import { SHATTER, STORY, STORY_SECTORS, INTRO_TEXT, PROLOGUE_LINES, TRANSMISSION_LINE } from '../game/story';
 import { veraPortrait } from './veraPortrait';
 
+function markUi(node: unknown): void {
+  const element = node as { setAttribute?: (name: string, value: string) => void } | null;
+  element?.setAttribute?.('data-alien-ui', '1');
+}
+
 export function IntroScreen({ onDone }: { onDone: () => void }) {
   const [count, setCount] = useState(0);
   useEffect(() => {
@@ -18,7 +23,7 @@ export function IntroScreen({ onDone }: { onDone: () => void }) {
     onDone();
   };
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Skip intro" onPress={skip} style={styles.intro}>
+    <Pressable ref={markUi} accessibilityRole="button" accessibilityLabel="Skip intro" onPress={skip} style={styles.intro}>
       <Text style={styles.introLine}>{INTRO_TEXT.slice(0, count)}</Text>
       <Text style={styles.hint}>Tap to skip</Text>
     </Pressable>
@@ -40,9 +45,11 @@ export function TransmissionScreen({ onDone }: { onDone: () => void }) {
     return () => fade.stop();
   }, [opacity]);
   return (
-    <Animated.View pointerEvents="none" style={[styles.intro, { opacity }]}>
-      <Text style={styles.transmission}>{TRANSMISSION_LINE}</Text>
-    </Animated.View>
+    <View ref={markUi} pointerEvents="auto" style={styles.intro}>
+      <Animated.View pointerEvents="none" style={{ opacity }}>
+        <Text style={styles.transmission}>{TRANSMISSION_LINE}</Text>
+      </Animated.View>
+    </View>
   );
 }
 
@@ -51,6 +58,7 @@ export function PrologueScreen({ onDone }: { onDone: () => void }) {
   const beat = PROLOGUE_LINES[index];
   return (
     <Pressable
+      ref={markUi}
       accessibilityRole="button"
       accessibilityLabel="Continue"
       onPress={() => {

@@ -102,6 +102,19 @@ export function tickHeavyGuns(state: GameState, dt: number): void {
     } else if (enemy.shape === 'cruiser') {
       enemy.gun = 2.8;
       fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, (state.rng.next() - 0.5) * 40, 145);
+    } else if (enemy.shape === 'weaver' || enemy.shape === 'robot') {
+      enemy.gun = enemy.shape === 'robot' ? 2.1 : 1.7;
+      const dx = state.shipX - enemy.x;
+      const dy = state.shipY - enemy.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const speed = enemy.shape === 'robot' ? 120 : 150;
+      fireEnemyBullet(state, enemy.x, enemy.y + enemy.r * 0.4, (dx / dist) * speed, (dy / dist) * speed);
+    } else if (enemy.shape === 'mine') {
+      enemy.gun = 999;
+      for (let i = 0; i < 6; i += 1) {
+        const angle = (i / 6) * Math.PI * 2;
+        fireEnemyBullet(state, enemy.x, enemy.y, Math.cos(angle) * 72, Math.sin(angle) * 72);
+      }
     } else {
       enemy.gun = 999;
     }
@@ -163,6 +176,10 @@ export function tickBoss(state: GameState, dt: number): void {
   const boss = state.boss;
   if (!boss || state.mode !== 'playing') return;
   if (state.commsText) return;
+  if (state.breakoutBoss && state.campaignStage === 'boss') {
+    boss.y += 16 * dt;
+    return;
+  }
   if (state.runKind === 'campaign' && state.campaignStage === 'shatter') {
     tickGiant(state, boss, dt);
     return;

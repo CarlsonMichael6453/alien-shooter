@@ -108,6 +108,13 @@ export const PROLOGUE_LINES: { name: string; text: string; mood?: VeraMood }[] =
 
 export const BREAKOUT_SECTIONS = ['Cell block', 'Corridors', 'Hangar bay'] as const;
 
+/** One line when each escape section ends. */
+export const BREAKOUT_DIRECTIONS: VeraLine[] = [
+  { text: 'Left corridor. Keep moving.', mood: 'neutral' },
+  { text: 'Hangar bay is open. Stay along the wall.', mood: 'worried' },
+  { text: 'Those doors are closing in. Break them.', mood: 'worried' },
+];
+
 export const BREAKOUT_CLEAR: VeraLine = {
   text: "There you are. I'm right here with you.",
   mood: 'smiling',
