@@ -73,6 +73,7 @@ export function publishHud(
     prev.story === story &&
     prev.commsName === state.commsName &&
     prev.commsText === state.commsText &&
+    prev.commsMood === state.commsMood &&
     prev.bossHp === (state.boss?.hp ?? 0) &&
     Math.abs(prev.stickX - stickX) < 0.02 &&
     Math.abs(prev.stickY - stickY) < 0.02 &&
@@ -102,6 +103,7 @@ export function publishHud(
     story,
     commsName: state.commsName,
     commsText: state.commsText,
+    commsMood: state.commsMood,
     sectorBanner: state.sectorBanner,
     upgradeFlash: state.upgradeFlash,
     bossHp: state.boss?.hp ?? 0,

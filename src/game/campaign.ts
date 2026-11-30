@@ -4,15 +4,19 @@ import type { EnemyShape } from './types';
 import {
   ALLY_RETURNS,
   BETRAYAL_LINES,
+  BREAKOUT_BAY,
   BREAKOUT_DEPART,
   ENDING_LINES,
   PRISM_WARNING,
+  prismSocketLine,
   SHATTER,
   SHATTER_LINES,
   SOCKET_LINE,
   WAVE_CLEAR,
   STORY,
   STORY_SECTORS,
+  type VeraLine,
+  type VeraMood,
 } from './story';
 
 export const CAMPAIGN_UNLOCK_SCORE = 5000;
@@ -49,6 +53,7 @@ export interface CommsLine {
   name: string;
   text: string;
   hold: boolean;
+  mood: VeraMood | '';
 }
 
 export function campaignUnlocked(bestScore: number, dev = false): boolean {
@@ -113,13 +118,21 @@ export function parseCampaign(raw: string | null): CampaignProgress {
 function clearComms(state: GameState): void {
   state.commsName = '';
   state.commsText = '';
+  state.commsMood = '';
   state.commsQueue = [];
   state.hold = false;
 }
 
+function lineParts(line: string | VeraLine): { text: string; mood: VeraMood | '' } {
+  if (typeof line === 'string') return { text: line, mood: '' };
+  return { text: line.text, mood: line.mood };
+}
+
 /** Queue a line. It stays hidden until a break calls presentComms. */
-function say(state: GameState, name: string, text: string): void {
-  state.commsQueue.push({ name, text, hold: true });
+function say(state: GameState, name: string, line: string | VeraLine): void {
+  const parts = lineParts(line);
+  const mood = name === STORY.vera ? parts.mood || 'neutral' : '';
+  state.commsQueue.push({ name, text: parts.text, hold: true, mood });
 }
 
 /**
@@ -132,6 +145,7 @@ function presentComms(state: GameState): boolean {
     if (!next) return false;
     state.commsName = next.name;
     state.commsText = next.text;
+    state.commsMood = next.mood;
   }
   state.hold = true;
   state.enemyBullets = [];
@@ -147,11 +161,13 @@ export function advanceComms(state: GameState): void {
   if (!next) {
     state.commsName = '';
     state.commsText = '';
+    state.commsMood = '';
     state.hold = false;
     return;
   }
   state.commsName = next.name;
   state.commsText = next.text;
+  state.commsMood = next.mood;
   state.hold = true;
   state.enemyBullets = [];
 }
@@ -224,7 +240,7 @@ export function beginBreakout(state: GameState): void {
   state.introTimer = 1.1;
   state.sectorBanner = 1.1;
   state.spawnCooldown = 0.15;
-  say(state, STORY.vera, 'Bay doors are ahead. I will count you through.');
+  say(state, STORY.vera, BREAKOUT_BAY);
   presentComms(state);
 }
 
@@ -273,7 +289,7 @@ export function beginFinale(state: GameState): void {
   state.introTimer = 0.4;
   state.sectorBanner = 0.4;
   state.spawnCooldown = 0.4;
-  for (const line of BETRAYAL_LINES) say(state, line.name, line.text);
+  for (const line of BETRAYAL_LINES) say(state, line.name, { text: line.text, mood: line.mood });
   presentComms(state);
 }
 
@@ -737,7 +753,7 @@ function grantPrism(state: GameState): void {
   if (index === 4) state.modLaser = true;
   applyMods(state);
   if (index === 4) say(state, STORY.vera, SOCKET_LINE);
-  else if (index < 5) say(state, STORY.vera, `${place.upgrade}. ${STORY.prism} is socketed.`);
+  else if (index < 5) say(state, STORY.vera, prismSocketLine(place.upgrade));
   presentComms(state);
 }
 
@@ -819,7 +835,7 @@ export function onCampaignBossDown(state: GameState): boolean {
     state.campaignStage = 'finale';
     state.introText = `${STORY.vera} takes the prisms.`;
     state.introTimer = 0.3;
-    for (const line of BETRAYAL_LINES) say(state, line.name, line.text);
+    for (const line of BETRAYAL_LINES) say(state, line.name, { text: line.text, mood: line.mood });
     presentComms(state);
     return false;
   }
@@ -847,6 +863,7 @@ export function campaignField(state: GameState, dt: number): void {
 export function resumeCampaign(state: GameState): void {
   state.commsName = '';
   state.commsText = '';
+  state.commsMood = '';
   state.commsQueue = [];
   state.hold = false;
   state.finaleDark = false;
@@ -886,6 +903,7 @@ export function clearCampaignRun(state: GameState): void {
   state.beltCleared = false;
   state.commsName = '';
   state.commsText = '';
+  state.commsMood = '';
   state.commsQueue = [];
   state.hold = false;
   stripMods(state);
