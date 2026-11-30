@@ -269,24 +269,32 @@ function drawPlanet(
   painter.fillCircle(x - radius * 0.45, y - radius * 0.4, radius * 0.18, 'rgba(255,255,255,0.18)');
 }
 
-function drawShip(painter: Painter, state: GameState): void {
-  const blink = state.invuln > 0 && Math.sin(state.invuln * 28) < 0;
-  const paint = shipStyle(state.shipId);
-  const look = shipTheme(state.shipId).look;
-  painter.save();
-  const idle = state.mode === 'ready';
-  const calm = idle && prefersReducedMotion();
-  const flick = calm ? 1 : 0.72 + Math.sin(state.time * (idle ? 18 : 42)) * 0.28;
-  painter.translate(state.shipX, state.shipY + (idle ? menuShipBob(state.time, calm) : 0));
-  if (state.laserTimer > 0) painter.rotate(state.laserAngle + Math.PI / 2);
+export interface ShipPose {
+  shipId: string;
+  blink: boolean;
+  flick: number;
+  firing: boolean;
+  muzzle: number;
+  invuln: boolean;
+  time: number;
+}
+
+/** Still frame of the ship, used by the hangar icons. */
+export function idleShipPose(shipId: string): ShipPose {
+  return { shipId, blink: false, flick: 1, firing: false, muzzle: 0, invuln: false, time: 0 };
+}
+
+/** The in-game ship, drawn around the current origin. */
+export function paintShipSprite(painter: Painter, pose: ShipPose): void {
+  const paint = shipStyle(pose.shipId);
+  const look = shipTheme(pose.shipId).look;
+  const { blink, flick } = pose;
   if (look === 'festive') {
     drawGingerbread(painter, blink, flick);
-    painter.restore();
     return;
   }
   if (look === 'dark') {
-    drawMenacing(painter, blink, state);
-    painter.restore();
+    drawMenacing(painter, blink, pose.firing, pose.time);
     return;
   }
   if (blink) {
@@ -356,14 +364,14 @@ function drawShip(painter: Painter, state: GameState): void {
   painter.fillCircle(0, -2, 4.2, '#072033');
   painter.fillCircle(-1.2, -3.4, 1.5, 'rgba(184,246,255,0.95)');
 
-  const length = (state.firing ? 24 : 13) * flick;
+  const length = (pose.firing ? 24 : 13) * flick;
   painter.fillPolygon(
     [
       [-5, 14],
       [0, 14 + length],
       [5, 14],
     ],
-    state.firing ? '#FFD36A' : '#FF8A3D',
+    pose.firing ? '#FFD36A' : '#FF8A3D',
   );
   painter.fillPolygon(
     [
@@ -373,12 +381,31 @@ function drawShip(painter: Painter, state: GameState): void {
     ],
     '#FFF6D8',
   );
-  if (state.muzzle > 0) {
+  if (pose.muzzle > 0) {
     painter.fillCircle(0, -26, 8, 'rgba(231,251,255,0.85)');
   }
-  if (state.invuln > 0) {
+  if (pose.invuln) {
     painter.strokeCircle(0, 0, 30, 'rgba(154,246,255,0.75)', 1.5);
   }
+}
+
+function drawShip(painter: Painter, state: GameState): void {
+  const blink = state.invuln > 0 && Math.sin(state.invuln * 28) < 0;
+  const idle = state.mode === 'ready';
+  const calm = idle && prefersReducedMotion();
+  const flick = calm ? 1 : 0.72 + Math.sin(state.time * (idle ? 18 : 42)) * 0.28;
+  painter.save();
+  painter.translate(state.shipX, state.shipY + (idle ? menuShipBob(state.time, calm) : 0));
+  if (state.laserTimer > 0) painter.rotate(state.laserAngle + Math.PI / 2);
+  paintShipSprite(painter, {
+    shipId: state.shipId,
+    blink,
+    flick,
+    firing: state.firing,
+    muzzle: state.muzzle,
+    invuln: state.invuln > 0,
+    time: state.time,
+  });
   painter.restore();
 }
 
@@ -442,7 +469,7 @@ function drawGingerbread(painter: Painter, blink: boolean, flick = 1): void {
   );
 }
 
-function drawMenacing(painter: Painter, blink: boolean, state: GameState): void {
+function drawMenacing(painter: Painter, blink: boolean, firing: boolean, time: number): void {
   const hull = blink ? 'rgba(20,20,24,0.45)' : '#141418';
   painter.fillPolygon(
     [
@@ -485,8 +512,8 @@ function drawMenacing(painter: Painter, blink: boolean, state: GameState): void 
   painter.fillRect(-8, -2, 16, 2.2, '#FF2020');
   painter.fillCircle(-22, 12, 1.8, '#E10600');
   painter.fillCircle(22, 12, 1.8, '#E10600');
-  const flick = 0.72 + Math.sin(state.time * 42) * 0.28;
-  const length = (state.firing ? 24 : 13) * flick;
+  const flick = 0.72 + Math.sin(time * 42) * 0.28;
+  const length = (firing ? 24 : 13) * flick;
   painter.fillPolygon(
     [
       [-4, 16],
