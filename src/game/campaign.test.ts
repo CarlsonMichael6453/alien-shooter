@@ -4,7 +4,7 @@ import { collide } from './combat';
 import { createGame, makeEnemy } from './logic';
 import { shipUnlocked } from './ships';
 import { EMPTY_ENTITLEMENTS } from './premium';
-import { BREAKOUT_CLEAR, INTRO_TEXT, SHATTER_LINES, SOCKET_LINE, WAVE_CLEAR } from './story';
+import { BREAKOUT_CLEAR, INTRO_TEXT, PROLOGUE_LINES, SHATTER_LINES, SOCKET_LINE, WAVE_CLEAR } from './story';
 import {
   CAMPAIGN_SECTORS,
   CAMPAIGN_UNLOCK_SCORE,
@@ -48,8 +48,15 @@ describe('campaign mode', () => {
   it('names the six story sectors and reads a sector jump', () => {
     assert.equal(CAMPAIGN_SECTORS.length, 6);
     assert.equal(CAMPAIGN_SECTORS.map((sector) => sector.name).join(', '), 'Cinder Reach, Rosefall, Tidehollow, Hollow Drift, Rime Expanse, Umbral Deep');
-    assert.equal(INTRO_TEXT.includes('Veil Routes'), true);
-    assert.equal(INTRO_TEXT.includes('extra-planetary'), false);
+    assert.equal(
+      INTRO_TEXT,
+      "You were sent on an exploratory mission to map the Veil Routes, hidden jump paths to worlds not yet reached. They're the only known way to cross the dark unseen.\n\nAmong your travels, your path was interrupted by an obscure race called the Azhurel, who captured you shortly afterward with intent to extract the mapped data from your ship's memory core.\n\nYou wake in a cell inside their ship.",
+    );
+    assert.equal(PROLOGUE_LINES[2]?.text, "I'm sneaking into their system. Move quick, before they kick me out.");
+    assert.equal(PROLOGUE_LINES[3]?.text, "Get off that ship and I'll meet you right outside. I promise.");
+    assert.equal(PROLOGUE_LINES[3]?.mood, 'smiling');
+    assert.equal(BREAKOUT_CLEAR.text, "There you are. I'm right here with you.");
+    assert.equal(BREAKOUT_CLEAR.mood, 'smiling');
     assert.equal(SOCKET_LINE.text, 'Five sockets filled. Prisms! Five prisms.');
     assert.equal(SOCKET_LINE.mood, 'neutral');
     assert.equal(devSectorFromLocation('?sector=3'), 2);
@@ -85,7 +92,7 @@ describe('campaign mode', () => {
     state.hold = false;
     state.commsText = '';
     state.introTimer = 0;
-    state.waveSpawned = 5;
+    state.waveSpawned = 20;
     state.enemies = [makeEnemy({ x: 40, y: 80 })];
     tickCampaign(state, 0.2);
     assert.equal(state.vera, false);
@@ -104,6 +111,30 @@ describe('campaign mode', () => {
     assert.equal(state.hold, false);
     tickCampaign(state, 0.2);
     assert.equal(state.campaignWave, 2);
+  });
+
+  it('does not say the boss taunt again after the miniboss falls', () => {
+    const state = createGame(390, 700);
+    beginCampaign(state, 1);
+    state.hold = false;
+    state.commsText = '';
+    state.commsQueue = [];
+    state.introTimer = 0;
+    state.campaignStage = 'miniboss';
+    state.campaignBriefed = false;
+    state.boss = null;
+    tickCampaign(state, 0.2);
+    assert.equal(state.commsName, 'SuperPink');
+    const taunt = state.commsText;
+    advanceComms(state);
+    state.hold = false;
+    tickCampaign(state, 0.2);
+    assert.ok(state.boss);
+    assert.equal(state.commsText, '');
+    assert.equal(onCampaignBossDown(state), false);
+    tickCampaign(state, 0.2);
+    assert.notEqual(state.commsText, taunt);
+    assert.ok(state.boss);
   });
 
   it('shows the boss taunt before the boss exists, and keeps it from firing', () => {
@@ -152,6 +183,45 @@ describe('campaign mode', () => {
     assert.equal(state.campaignSector, 3);
     assert.equal(state.commsText, SHATTER_LINES.done.text);
     assert.equal(state.campaignStage, 'waves');
+  });
+
+  it('breaks the comet boss into three sizes and clears the belt when they are gone', () => {
+    const state = createGame(390, 700);
+    beginShatter(state, 2);
+    state.hold = false;
+    state.commsText = '';
+    state.commsQueue = [];
+    state.shatterPhase = 'giant';
+    state.boss = {
+      hp: 1,
+      maxHp: 1,
+      x: 195,
+      y: 80,
+      dir: 1,
+      age: 0,
+      pattern: 5,
+      patternTime: 0,
+      cooldown: 0,
+      beam: 0,
+      beamDir: 1,
+      burned: false,
+    };
+    state.bullets = [{ id: 3, x: 40, y: 80, vx: 0, vy: -20, r: 4 }];
+    collide(state, 0.016);
+    assert.equal(state.boss, null);
+    const large = state.enemies.filter((enemy) => enemy.phase === 3);
+    assert.equal(large.length, 3);
+    state.bullets = [{ id: 4, x: large[0].x, y: large[0].y, vx: 0, vy: 0, r: 8 }];
+    large[0].hp = 1;
+    collide(state, 0.016);
+    assert.ok(state.enemies.some((enemy) => enemy.phase === 2));
+    const mid = state.enemies.find((enemy) => enemy.phase === 2);
+    assert.ok(mid);
+    mid.hp = 1;
+    state.bullets = [{ id: 5, x: mid.x, y: mid.y, vx: 0, vy: 0, r: 8 }];
+    collide(state, 0.016);
+    assert.ok(state.enemies.some((enemy) => enemy.phase === 1));
+    assert.equal(state.campaignStage, 'shatter');
   });
 
   it('splits a large Shatter Belt asteroid into two chunks', () => {
@@ -212,12 +282,14 @@ describe('campaign mode', () => {
     assert.equal(state.commsText, BREAKOUT_CLEAR.text);
     assert.equal(state.commsName, 'Vera');
     assert.equal(state.commsMood, 'smiling');
+    assert.equal(state.vera, true);
     assert.equal(state.veraLeaving, false);
     advanceComms(state);
     state.hold = false;
     tickCampaign(state, 0.2);
     assert.equal(state.campaignStage, 'waves');
     assert.equal(state.campaignSector, 0);
+    assert.equal(state.vera, false);
     state.commsText = '';
     state.commsQueue = [];
     state.hold = false;

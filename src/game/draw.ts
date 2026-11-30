@@ -53,11 +53,11 @@ export function paintGame(painter: Painter, state: GameState): void {
 
   const ordered = state.enemies.slice().sort((a, b) => b.r - a.r);
   for (const enemy of ordered) {
-    drawEnemy(painter, enemy);
+    drawEnemy(painter, enemy, state.runKind === 'campaign' && state.campaignStage === 'shatter');
     drawHealth(painter, enemy);
   }
   if (state.boss) {
-    if (state.runKind === 'campaign' && state.campaignStage === 'shatter') drawGiantAsteroid(painter, state.boss, state.time);
+    if (state.runKind === 'campaign' && state.campaignStage === 'shatter') drawGiantAsteroid(painter, state);
     else drawBoss(painter, state.boss, theme.enemy, state.time);
     if (state.runKind === 'campaign' && state.campaignSector === 2 && state.campaignStage === 'boss') {
       painter.fillCircle(state.boss.x, state.boss.y - 46, 7, '#E8FFF4');
@@ -780,10 +780,13 @@ function pointLineDistance(px: number, py: number, x1: number, y1: number, x2: n
   return Math.hypot(px - (x1 + dx * t), py - (y1 + dy * t));
 }
 
-function drawEnemy(painter: Painter, enemy: Enemy): void {
+function drawEnemy(painter: Painter, enemy: Enemy, comet: boolean): void {
   painter.save();
   if (enemy.shape === 'cruiser') drawCruiser(painter, enemy);
-  else if (enemy.shape === 'rock') drawRock(painter, enemy);
+  else if (enemy.shape === 'rock') {
+    if (comet) drawCometTail(painter, enemy);
+    drawRock(painter, enemy);
+  }
   else if (enemy.shape === 'dart') drawDart(painter, enemy);
   else if (enemy.shape === 'battleship') drawBattleship(painter, enemy);
   else if (enemy.shape === 'carrier') drawCarrier(painter, enemy);
@@ -1084,36 +1087,80 @@ function drawDart(painter: Painter, enemy: Enemy): void {
   painter.restore();
 }
 
-function drawGiantAsteroid(painter: Painter, boss: Boss, time: number): void {
-  const ratio = boss.maxHp > 0 ? boss.hp / boss.maxHp : 1;
-  const cracks = Math.ceil((1 - ratio) * 6);
-  painter.save();
-  painter.translate(boss.x, boss.y);
-  painter.rotate(time * 0.12);
-  painter.fillPolygon(rockPoints(11, 64), '#9A8D7A');
-  painter.fillCircle(-18, -10, 16, '#645C50');
-  painter.fillCircle(20, 14, 10, '#645C50');
-  const marks: Array<[number, number, number, number]> = [
-    [-20, -28, 18, 8],
-    [8, -6, 30, 22],
-    [-8, 10, -28, 30],
-    [16, -20, -6, 4],
-    [-24, 4, 4, -16],
-    [0, 18, 22, -8],
-  ];
+function drawGiantAsteroid(painter: Painter, state: GameState): void {
+  const boss = state.boss;
+  if (!boss) return;
+  const w = state.width;
+  const y = boss.y;
+  const cracks = Math.min(6, boss.pattern);
+  painter.fillPolygon(
+    [
+      [0, y - 52],
+      [w * 0.12, y - 70],
+      [w * 0.28, y - 48],
+      [w * 0.46, y - 74],
+      [w * 0.63, y - 50],
+      [w * 0.8, y - 68],
+      [w, y - 46],
+      [w, y + 28],
+      [w * 0.72, y + 40],
+      [w * 0.4, y + 26],
+      [w * 0.18, y + 38],
+      [0, y + 24],
+    ],
+    '#8E8274',
+  );
+  painter.fillCircle(w * 0.3, y - 8, 16, '#645C50');
+  painter.fillCircle(w * 0.62, y + 6, 12, '#645C50');
   for (let i = 0; i < cracks; i += 1) {
-    const mark = marks[i];
+    const x = w * (0.12 + i * 0.13);
     painter.fillPolygon(
       [
-        [mark[0], mark[1]],
-        [mark[2], mark[3]],
-        [mark[2] + 2.2, mark[3] + 1.4],
-        [mark[0] + 2.2, mark[1] + 1.4],
+        [x, y - 20],
+        [x + 28, y + 16],
+        [x + 32, y + 14],
+        [x + 4, y - 22],
       ],
       '#2A241C',
     );
   }
-  painter.restore();
+  for (let i = 0; i < 8; i += 1) {
+    const x = w * (0.08 + i * 0.12);
+    const flicker = 10 + ((i * 17 + Math.floor(state.time * 12)) % 5) * 3;
+    painter.fillPolygon(
+      [
+        [x - 8, y + 28],
+        [x + 8, y + 28],
+        [x, y + 28 + flicker],
+      ],
+      i % 2 === 0 ? '#FF7A2A' : '#FFD36A',
+    );
+  }
+}
+
+function drawCometTail(painter: Painter, enemy: Enemy): void {
+  const speed = Math.hypot(enemy.vx, enemy.vy) || 1;
+  const dx = -enemy.vx / speed;
+  const dy = -enemy.vy / speed;
+  const px = -dy;
+  const py = dx;
+  const len = enemy.r * 2.6;
+  painter.fillPolygon(
+    [
+      [enemy.x + px * enemy.r * 0.45, enemy.y + py * enemy.r * 0.45],
+      [enemy.x - px * enemy.r * 0.45, enemy.y - py * enemy.r * 0.45],
+      [enemy.x + dx * len, enemy.y + dy * len],
+    ],
+    'rgba(255, 92, 28, 0.9)',
+  );
+  painter.fillPolygon(
+    [
+      [enemy.x + px * enemy.r * 0.18, enemy.y + py * enemy.r * 0.18],
+      [enemy.x - px * enemy.r * 0.18, enemy.y - py * enemy.r * 0.18],
+      [enemy.x + dx * len * 0.62, enemy.y + dy * len * 0.62],
+    ],
+    '#FFE08A',
+  );
 }
 
 function drawRock(painter: Painter, enemy: Enemy): void {

@@ -20,7 +20,7 @@ export function collide(state: GameState, dt: number): void {
       break;
     }
     if (deadBullets.has(bullet.id) || !state.boss) continue;
-    if (hits(bullet.x, bullet.y, bullet.r, state.boss.x, state.boss.y, 54)) {
+    if (hitsBoss(state, bullet.x, bullet.y, bullet.r)) {
       deadBullets.add(bullet.id);
       damageBoss(state, BULLET_DAMAGE);
     }
@@ -36,7 +36,7 @@ export function collide(state: GameState, dt: number): void {
       hit = true;
       break;
     }
-    if (!hit && state.boss && hits(missile.x, missile.y, 7, state.boss.x, state.boss.y, 54)) {
+    if (!hit && state.boss && hitsBoss(state, missile.x, missile.y, 7)) {
       damageBoss(state, MISSILE_DAMAGE);
       hit = true;
     }
@@ -75,7 +75,7 @@ export function collide(state: GameState, dt: number): void {
         }
       }
     }
-    if (state.boss && pointSegmentDistance(state.boss.x, state.boss.y, nose.x, nose.y, x2, y2) <= 62) {
+    if (state.boss && (giantBand(state) ? beamCrossesGiant(state, nose.y, y2) : pointSegmentDistance(state.boss.x, state.boss.y, nose.x, nose.y, x2, y2) <= 62)) {
       damageBoss(state, LASER_DPS * dt);
     }
   }
@@ -89,7 +89,7 @@ export function collide(state: GameState, dt: number): void {
       blast.hit.push(enemy.id);
       hurt(state, enemy, BOMB_DAMAGE, deadEnemies, false);
     }
-    if (state.boss && !state.boss.burned && hits(blast.x, blast.y, radius, state.boss.x, state.boss.y, 54)) {
+    if (state.boss && !state.boss.burned && hitsBoss(state, blast.x, blast.y, radius)) {
       state.boss.burned = true;
       damageBoss(state, BOMB_DAMAGE);
     }
@@ -124,6 +124,8 @@ export function collide(state: GameState, dt: number): void {
       state.best = Math.max(state.best, state.score);
     }
   };
+  const band = giantBand(state);
+  if (band && state.shipY - SHIP_HIT_RADIUS <= band.bottom && state.shipY + SHIP_HIT_RADIUS >= band.top) strike();
   for (const enemy of state.enemies) {
     if (deadEnemies.has(enemy.id)) continue;
     if (!hits(enemy.x, enemy.y, enemy.r, state.shipX, state.shipY, SHIP_HIT_RADIUS)) continue;
@@ -158,18 +160,66 @@ export function collide(state: GameState, dt: number): void {
   }
 }
 
+function giantBand(state: GameState): { top: number; bottom: number } | null {
+  if (state.runKind !== 'campaign' || state.campaignStage !== 'shatter' || state.shatterPhase !== 'giant' || !state.boss) return null;
+  return { top: state.boss.y - 46, bottom: state.boss.y + 30 };
+}
+
+function hitsBoss(state: GameState, x: number, y: number, pad: number): boolean {
+  const band = giantBand(state);
+  if (band) return y + pad >= band.top && y - pad <= band.bottom;
+  return !!state.boss && hits(x, y, pad, state.boss.x, state.boss.y, 54);
+}
+
+function beamCrossesGiant(state: GameState, y0: number, y1: number): boolean {
+  const band = giantBand(state);
+  if (!band) return false;
+  const top = Math.min(y0, y1);
+  const bottom = Math.max(y0, y1);
+  return bottom >= band.top && top <= band.bottom;
+}
+
 function hurt(state: GameState, enemy: Enemy, amount: number, dead: Set<number>, chip: boolean): void {
   enemy.hp -= amount;
   if (enemy.hp > 0) {
     if (chip) burst(state, enemy.x, enemy.y, '#FFFFFF', 2);
     return;
   }
-  if (enemy.shape === 'rock' && enemy.r >= 20 && state.runKind === 'campaign' && state.campaignStage === 'shatter') {
-    splitRock(state, enemy);
+  if (enemy.shape === 'rock' && state.runKind === 'campaign' && state.campaignStage === 'shatter') {
+    if (enemy.phase > 1) splitTier(state, enemy);
+    else if (enemy.phase === 0 && enemy.r >= 20) splitRock(state, enemy);
   }
   dead.add(enemy.id);
   state.score += enemy.score;
   explode(state, enemy.x, enemy.y, enemy.shape === 'cruiser' ? '#FFD36A' : '#FF8CC8');
+}
+
+function splitTier(state: GameState, enemy: Enemy): void {
+  const next = enemy.phase - 1;
+  for (let i = 0; i < 2; i += 1) {
+    const r = next === 2 ? 18 : 10;
+    state.enemies.push({
+      id: state.nextId++,
+      kind: 'asteroid',
+      shape: 'rock',
+      x: enemy.x + (i === 0 ? -10 : 10),
+      y: enemy.y + 4,
+      baseX: enemy.x,
+      vx: (i === 0 ? -1 : 1) * (40 + state.rng.next() * 50),
+      vy: Math.max(60, enemy.vy * 0.8),
+      r,
+      rot: enemy.rot,
+      rotSpeed: (state.rng.next() - 0.5) * 1.8,
+      phase: next,
+      wobbleAmp: 0,
+      wobbleFreq: 1,
+      tint: enemy.tint,
+      score: 8 * next,
+      hp: next === 1 ? 1 : 2,
+      maxHp: next === 1 ? 1 : 2,
+      gun: 999,
+    });
+  }
 }
 
 function splitRock(state: GameState, enemy: Enemy): void {

@@ -50,6 +50,7 @@ import {
 } from './hudLayout';
 import { createAppStore } from './storage';
 import { audio, loadAudio, saveAudio, type AudioSettings } from '../audio/arcade';
+import { DEFAULT_MESSAGES, loadMessageSettings, messageSeconds, saveMessageSettings, type MessageSettings } from './messageSettings';
 import { loadControlScheme, saveControlScheme, type ControlScheme } from './controlsMode';
 import { loadRatingMemory, recordDeath, rememberRatingChoice, saveRatingMemory, shouldAskForRating, type RatingMemory } from '../feedback/ratingPrompt';
 import {
@@ -163,6 +164,10 @@ export function GameScreen() {
   const [audioUi, setAudioUi] = useState<AudioSettings>({ music: 0.7, sfx: 0.85, musicOn: true, sfxOn: true, vibrate: true });
   const audioRef = useRef(audioUi);
   audioRef.current = audioUi;
+  const [messageUi, setMessageUi] = useState<MessageSettings>(DEFAULT_MESSAGES);
+  const messageRef = useRef(messageUi);
+  messageRef.current = messageUi;
+  const commsClock = useRef({ text: '', age: 0 });
   const [scheme, setScheme] = useState<ControlScheme>('drag');
   const schemeRef = useRef<ControlScheme>('drag');
   const audioPrev = useRef({ shots: 0, score: 0, lives: 3, blast: false, boss: false, pickups: 0, shield: 0, wing: 0, warp: 0, rapid: 0, laser: 0, enemyShots: 0, missileLeft: 0, primed: false });
@@ -254,11 +259,12 @@ export function GameScreen() {
     let cancel = false;
     const store = storeRef.current;
     void (async () => {
-      const [progress, saved, rating, audioSettings, savedScheme, savedProfile, laserSeen, campaignSaved] = await Promise.all([
+      const [progress, saved, rating, audioSettings, messageSettings, savedScheme, savedProfile, laserSeen, campaignSaved] = await Promise.all([
         loadTutorial(store),
         loadLayout(store),
         loadRatingMemory(store),
         loadAudio(store),
+        loadMessageSettings(store),
         loadControlScheme(store),
         loadProfile(store),
         loadLaserHintSeen(store),
@@ -280,6 +286,7 @@ export function GameScreen() {
         stateRef.current.best = Math.max(stateRef.current.best, savedProfile.bestScore);
       }
       setAudioUi(audioSettings);
+      setMessageUi(messageSettings);
       schemeRef.current = savedScheme;
       setScheme(savedScheme);
       controlsRef.current.setScheme(savedScheme);
@@ -469,6 +476,15 @@ export function GameScreen() {
           cueRef.current = tutorial.cue;
           setCue(tutorial.cue);
         }
+        if (state.commsText !== commsClock.current.text) {
+          commsClock.current = { text: state.commsText, age: 0 };
+        } else if (state.commsText && !messageRef.current.keep && state.mode === 'playing') {
+          commsClock.current.age += Math.min(0.1, dt);
+          if (commsClock.current.age >= messageSeconds(state.commsText, messageRef.current.speed)) {
+            advanceComms(state);
+            commsClock.current = { text: state.commsText, age: 0 };
+          }
+        }
         if (Platform.OS === 'web') {
           try {
             syncAudio(state, audioPrev.current, frozen);
@@ -613,6 +629,12 @@ export function GameScreen() {
               const next = { ...audioUi, ...patch };
               setAudioUi(next);
               void saveAudio(storeRef.current, next);
+            }}
+            messages={messageUi}
+            onMessages={(patch) => {
+              const next = { ...messageUi, ...patch };
+              setMessageUi(next);
+              void saveMessageSettings(storeRef.current, next);
             }}
             scheme={scheme}
             onScheme={(next) => {

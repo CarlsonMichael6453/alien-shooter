@@ -1,5 +1,5 @@
 import { BATTLESHIP_HP, BULLET_SPEED, CARRIER_HP, MAX_BULLETS, SECTOR_BANNER, WINGMAN_INTERVAL } from './constants';
-import { explode } from './particles';
+import { burst, explode } from './particles';
 import { warpPace } from './pace';
 import { onCampaignBossDown } from './campaign';
 import { bossBulletSpeed, bossHealth, nextBossScore } from './sectors';
@@ -211,6 +211,10 @@ export function tickBoss(state: GameState, dt: number): void {
 export function damageBoss(state: GameState, amount: number): void {
   const boss = state.boss;
   if (!boss) return;
+  if (isCometBoss(state)) {
+    crackCometBoss(state, boss);
+    return;
+  }
   boss.hp -= amount;
   if (boss.hp > 0) return;
   const x = boss.x;
@@ -240,42 +244,55 @@ export function damageBoss(state: GameState, amount: number): void {
   });
 }
 
-/** The Shatter Belt giant drifts in and spits chips. It does not use the gunship patterns. */
+export function isCometBoss(state: GameState): boolean {
+  return state.runKind === 'campaign' && state.campaignStage === 'shatter' && state.shatterPhase === 'giant' && state.boss != null;
+}
+
+/** The slab fills the top of the field and drifts down. Shooting cracks pieces off it. */
 function tickGiant(state: GameState, boss: Boss, dt: number): void {
-  if (boss.y < 168) boss.y += 34 * dt;
-  else {
-    boss.x += boss.dir * 32 * dt;
-    if (boss.x < 100) {
-      boss.x = 100;
-      boss.dir = 1;
-    } else if (boss.x > state.width - 100) {
-      boss.x = state.width - 100;
-      boss.dir = -1;
-    }
+  boss.y += 16 * dt;
+  boss.cooldown = Math.max(0, boss.cooldown - dt);
+}
+
+const COMET_CRACKS = 6;
+
+function crackCometBoss(state: GameState, boss: Boss): void {
+  if (boss.cooldown > 0) return;
+  boss.cooldown = 0.16;
+  spawnCometChunk(state, boss.y + 36, 2, (state.rng.next() - 0.5) * state.width * 0.7);
+  boss.pattern += 1;
+  burst(state, state.width * (0.2 + state.rng.next() * 0.6), boss.y, '#FFB15A', 6);
+  if (boss.pattern < COMET_CRACKS) return;
+  const y = boss.y + 20;
+  state.boss = null;
+  state.enemyBullets = [];
+  for (const x of [state.width * 0.22, state.width * 0.5, state.width * 0.78]) {
+    spawnCometChunk(state, y, 3, x - state.width / 2);
   }
-  boss.patternTime += dt;
-  if (boss.patternTime < 0.85 || state.enemies.length > 12) return;
-  boss.patternTime = 0;
-  const r = 8 + state.rng.next() * 4;
+}
+
+function spawnCometChunk(state: GameState, y: number, tier: number, drift: number): void {
+  const r = tier === 3 ? 34 : tier === 2 ? 18 : 10;
+  const hp = tier === 1 ? 1 : 2;
   state.enemies.push({
     id: state.nextId++,
     kind: 'asteroid',
     shape: 'rock',
-    x: boss.x + (state.rng.next() - 0.5) * 36,
-    y: boss.y + 50,
-    baseX: boss.x,
-    vx: (state.rng.next() - 0.5) * 140,
-    vy: 150 + state.rng.next() * 80,
+    x: state.width / 2 + drift,
+    y,
+    baseX: state.width / 2,
+    vx: drift * 0.35 + (state.rng.next() - 0.5) * 40,
+    vy: 70 + state.rng.next() * 50,
     r,
     rot: state.rng.next() * 6,
-    rotSpeed: (state.rng.next() - 0.5) * 2,
-    phase: 0,
+    rotSpeed: (state.rng.next() - 0.5) * 1.4,
+    phase: tier,
     wobbleAmp: 0,
     wobbleFreq: 1,
-    tint: 0.7,
-    score: 10,
-    hp: 1,
-    maxHp: 1,
+    tint: 0.2 + tier * 0.15,
+    score: 10 * tier,
+    hp,
+    maxHp: hp,
     gun: 999,
   });
 }

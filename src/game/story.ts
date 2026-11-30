@@ -95,7 +95,7 @@ export const STORY_SECTORS: readonly StorySector[] = [
 ];
 
 export const INTRO_TEXT =
-  'You are a scout on an exploratory mission to map the Veil Routes. They are hidden jump paths between worlds, the only way to cross the dark unseen, and the maps are why the routes matter. You crossed paths with the Azhurel. They captured you to pull those maps from your ship\'s memory core. You wake in a cell inside their ship.';
+  "You were sent on an exploratory mission to map the Veil Routes, hidden jump paths to worlds not yet reached. They're the only known way to cross the dark unseen.\n\nAmong your travels, your path was interrupted by an obscure race called the Azhurel, who captured you shortly afterward with intent to extract the mapped data from your ship's memory core.\n\nYou wake in a cell inside their ship.";
 
 export const TRANSMISSION_LINE = 'Transmission incoming...';
 
@@ -103,12 +103,13 @@ export const PROLOGUE_LINES: { name: string; text: string; mood?: VeraMood }[] =
   { name: 'Vera', text: 'Phew! I thought I lost ya.', mood: 'smiling' },
   { name: 'Vera', text: "I'm here to get you out. Stay with me.", mood: 'worried' },
   { name: 'Vera', text: "I'm sneaking into their system. Move quick, before they kick me out.", mood: 'worried' },
+  { name: 'Vera', text: "Get off that ship and I'll meet you right outside. I promise.", mood: 'smiling' },
 ];
 
 export const BREAKOUT_SECTIONS = ['Cell block', 'Corridors', 'Hangar bay'] as const;
 
 export const BREAKOUT_CLEAR: VeraLine = {
-  text: "I'm out of their system. You're clear.",
+  text: "There you are. I'm right here with you.",
   mood: 'smiling',
 };
 
