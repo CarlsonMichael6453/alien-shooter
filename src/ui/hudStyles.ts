@@ -706,15 +706,15 @@ export const styles = StyleSheet.create({
   },
   veraCutout: {
     position: 'absolute',
-    left: -30,
-    top: '21%',
-    width: 182,
-    height: 272,
+    left: -8,
+    top: '22%',
+    width: 210,
+    height: 254,
     zIndex: 32,
   },
   veraCutoutImage: {
-    width: 182,
-    height: 272,
+    width: 210,
+    height: 254,
   },
   comms: {
     position: 'absolute',
@@ -730,9 +730,8 @@ export const styles = StyleSheet.create({
     zIndex: 30,
   },
   commsBeside: {
-    left: 96,
-    top: '24%',
-    paddingLeft: 108,
+    left: 186,
+    top: '26%',
   },
   commsName: {
     color: '#7EF0FF',
@@ -740,15 +739,30 @@ export const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 1,
   },
+  commsVeraName: {
+    color: '#31C2D3',
+    textShadowColor: 'rgba(49, 194, 211, 0.7)',
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 6,
+  },
   commsText: {
     color: '#F4FBFF',
     fontSize: 18,
     lineHeight: 25,
     marginTop: 6,
   },
+  commsVeraText: {
+    color: '#31C2D3',
+    textShadowColor: 'rgba(49, 194, 211, 0.45)',
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 5,
+  },
   commsTap: {
     color: '#9BB0C9',
     fontSize: 11,
     marginTop: 6,
+  },
+  commsTapBeside: {
+    alignSelf: 'flex-end',
   },
 });
