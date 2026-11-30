@@ -1,10 +1,10 @@
 /**
  * Placeholder story names. Rename them here and the campaign follows.
- * Thalvek, Dawnglass Prism, and the faction names are stand-ins.
+ * Azhurel, Dawnglass Prism, and the faction names are stand-ins.
  */
 
 export const STORY = {
-  race: 'Thalvek',
+  race: 'Azhurel',
   prism: 'Dawnglass Prism',
   routes: 'Veil Routes',
   vera: 'Vera',
@@ -91,12 +91,12 @@ export const INTRO_LINES = [
   'The extra-planetary sectors are going dark.',
   'Worlds out there are harnessing light into prisms.',
   'A scout pilot who held the Veil Routes is taken.',
-  'Their ship memory core is the prize the Thalvek wanted.',
+  'Their ship memory core is the prize the Azhurel wanted.',
 ];
 
 export const PROLOGUE_LINES: { name: string; text: string }[] = [
   { name: 'Log', text: 'You were the scout on the Veil Routes. Hidden jump paths. They lived in your ship core.' },
-  { name: 'Log', text: 'The Thalvek took you for that core. You wake in a cell inside their prison ship.' },
+  { name: 'Log', text: 'The Azhurel took you for that core. You wake in a cell inside their prison ship.' },
   { name: 'Vera', text: 'Phew! I thought I lost ya.' },
   { name: 'Vera', text: 'I am Vera, command. I have been trying to raise you since the grab.' },
   { name: 'Vera', text: 'Your ship is still in their hangar bay. I can walk you to it. Move fast.' },
@@ -129,7 +129,7 @@ export const SOCKET_LINE = 'Five sockets filled. Prisms! Five prisms.';
 export const BETRAYAL_LINES: { name: string; text: string }[] = [
   { name: 'Vera', text: 'Ship lock engaged. All six prisms are in my Prism Engine.' },
   { name: 'Vera', text: 'Who do you think built their prison ship? I knew every lock. I designed half of them.' },
-  { name: 'Vera', text: 'I was the Thalvek prism engineer. My first test burned out a colony moon. I left with the plans.' },
+  { name: 'Vera', text: 'I was the Azhurel prism engineer. My first test burned out a colony moon. I left with the plans.' },
   { name: 'Vera', text: 'They were trying to stop me. You carried the light straight to the weapon.' },
 ];
 
@@ -146,5 +146,5 @@ export const ALLY_RETURNS = [
   { faction: 'Drift Miners', line: 'Hollow Rig unlocks the side streams.' },
   { faction: 'Rime Choir', line: 'The Choir returns the laser. Cut the dark.' },
   { faction: 'MegaDark', line: 'Night Bastion opens a lane. The last prism was never hers to fire.' },
-  { faction: 'Thalvek', line: 'The Thalvek open the last lock. Finish what we could not.' },
+  { faction: 'Azhurel', line: 'The Azhurel open the last lock. Finish what we could not.' },
 ];
