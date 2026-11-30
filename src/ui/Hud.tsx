@@ -16,6 +16,7 @@ import {
 } from './hudLayout';
 import type { TutorialCue } from './tutorial';
 import type { AudioSettings } from '../audio/arcade';
+import type { MessageSettings } from './messageSettings';
 import type { ControlScheme } from './controlsMode';
 import { AbilityGlyph } from './AbilityGlyph';
 import { FeedbackForm, RatingPrompt } from './FeedbackForm';
@@ -93,6 +94,8 @@ interface Props {
   onResetLayout: () => void;
   audio: AudioSettings;
   onAudio: (patch: Partial<AudioSettings>) => void;
+  messages: MessageSettings;
+  onMessages: (patch: Partial<MessageSettings>) => void;
   scheme: ControlScheme;
   onScheme: (scheme: ControlScheme) => void;
   profile: Profile;
@@ -151,6 +154,8 @@ export function Overlay({
   onResetLayout,
   audio,
   onAudio,
+  messages,
+  onMessages,
   scheme,
   onScheme,
   profile,
@@ -290,6 +295,8 @@ export function Overlay({
           onEditButtons={onEditButtons}
           audio={audio}
           onAudio={onAudio}
+          messages={messages}
+          onMessages={onMessages}
           scheme={scheme}
           onScheme={onScheme}
           closeLabel={closeLabel}

@@ -1,5 +1,6 @@
 import { Pressable, Text, View } from 'react-native';
 import type { AudioSettings } from '../audio/arcade';
+import type { MessageSettings, TextSpeed } from './messageSettings';
 import type { ControlScheme } from './controlsMode';
 import type { Field, HudElement, HudElementId } from './hudLayout';
 import { elementLabel } from './hudLayout';
@@ -30,6 +31,8 @@ export function SettingsMenu({
   onEditButtons,
   audio,
   onAudio,
+  messages,
+  onMessages,
   scheme,
   onScheme,
   closeLabel,
@@ -42,6 +45,8 @@ export function SettingsMenu({
   onEditButtons: () => void;
   audio: AudioSettings;
   onAudio: (patch: Partial<AudioSettings>) => void;
+  messages: MessageSettings;
+  onMessages: (patch: Partial<MessageSettings>) => void;
   scheme: ControlScheme;
   onScheme: (scheme: ControlScheme) => void;
   closeLabel: string;
@@ -79,6 +84,36 @@ export function SettingsMenu({
         <Pressable accessibilityRole="button" onPress={onFeedback} style={styles.menuButton}>
           <Text style={styles.menuButtonText}>Feedback</Text>
         </Pressable>
+        <Text style={styles.menuBody}>Vera’s lines close on their own unless you keep them.</Text>
+        <View style={styles.toggleRow}>
+          <Text style={styles.schemeLabel}>Text speed</Text>
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            {(['slow', 'medium', 'fast'] as TextSpeed[]).map((speed) => (
+              <Pressable
+                key={speed}
+                accessibilityRole="button"
+                accessibilityState={{ selected: messages.speed === speed }}
+                accessibilityLabel={`Text speed ${speed}`}
+                onPress={() => onMessages({ speed })}
+                style={[styles.menuButton, messages.speed === speed ? styles.toggleOn : null, { paddingVertical: 6, paddingHorizontal: 8 }]}
+              >
+                <Text style={styles.menuButtonText}>{speed === 'slow' ? 'Slow' : speed === 'fast' ? 'Fast' : 'Medium'}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+        <View style={styles.toggleRow}>
+          <Text style={styles.schemeLabel}>Keep messages until skipped</Text>
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityState={{ checked: messages.keep }}
+            accessibilityLabel="Keep messages until skipped"
+            onPress={() => onMessages({ keep: !messages.keep })}
+            style={[styles.toggle, messages.keep ? styles.toggleOn : null]}
+          >
+            <View style={[styles.toggleKnob, messages.keep ? styles.toggleKnobOn : null]} />
+          </Pressable>
+        </View>
         <Text style={styles.menuBody}>Sound and haptics stay on this device.</Text>
         <VolumeRow label="Music" value={audio.music} on={audio.musicOn} onToggle={() => onAudio({ musicOn: !audio.musicOn })} onChange={(music) => onAudio({ music })} />
         <VolumeRow label="SFX" value={audio.sfx} on={audio.sfxOn} onToggle={() => onAudio({ sfxOn: !audio.sfxOn })} onChange={(sfx) => onAudio({ sfx })} />
