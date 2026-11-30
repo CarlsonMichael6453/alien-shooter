@@ -4,8 +4,8 @@ import type { EnemyShape } from './types';
 import {
   ALLY_RETURNS,
   BETRAYAL_LINES,
-  BREAKOUT_BAY,
-  BREAKOUT_DEPART,
+  BREAKOUT_CLEAR,
+  BREAKOUT_SECTIONS,
   ENDING_LINES,
   PRISM_WARNING,
   prismSocketLine,
@@ -226,22 +226,15 @@ export function beginBreakout(state: GameState): void {
   state.campaignCleared = false;
   state.breakoutBoss = false;
   state.breakoutCleared = false;
-  state.vera = true;
+  state.vera = false;
   state.veraLeaving = false;
-  state.veraX = state.width / 2 + 64;
-  state.veraY = state.height - 160;
-  state.veraVx = 0;
-  state.veraVy = 0;
-  state.veraCooldown = 0.4;
   state.time = 0;
   state.score = 0;
   state.lives = state.lives > 0 ? state.lives : 3;
-  state.introText = 'Azhurel hangar bay. Blast out in your ship.';
-  state.introTimer = 1.1;
-  state.sectorBanner = 1.1;
-  state.spawnCooldown = 0.15;
-  say(state, STORY.vera, BREAKOUT_BAY);
-  presentComms(state);
+  state.introText = `${BREAKOUT_SECTIONS[0]}. Move quick.`;
+  state.introTimer = 1.4;
+  state.sectorBanner = 1.4;
+  state.spawnCooldown = 0.35;
 }
 
 export function beginCampaign(state: GameState, sector: number): void {
@@ -502,7 +495,7 @@ function tickShatter(state: GameState, dt: number): void {
 }
 
 function waveGoal(state: GameState): number {
-  if (state.campaignStage === 'breakout') return 14;
+  if (state.campaignStage === 'breakout') return state.campaignWave === 2 ? 16 : 14;
   return 6 + state.campaignWave;
 }
 
@@ -625,6 +618,21 @@ export function tickCampaign(state: GameState, dt: number): void {
     flyVeraOut(state, dt);
     return;
   }
+  if (state.breakoutCleared && state.campaignStage === 'breakout') {
+    state.vera = false;
+    state.campaignStage = 'waves';
+    state.campaignSector = 0;
+    state.sector = 0;
+    state.campaignWave = 1;
+    state.waveSpawned = 0;
+    state.waveNoted = false;
+    state.introText = CAMPAIGN_SECTORS[0].intro;
+    state.introTimer = 1.6;
+    state.sectorBanner = 1.6;
+    say(state, STORY.vera, PRISM_WARNING);
+    presentComms(state);
+    return;
+  }
   if (state.vera) tickVera(state, dt);
   if (state.modTorpedo && state.campaignStage !== 'finale') {
     state.torpedoCooldown -= dt;
@@ -692,9 +700,22 @@ export function tickCampaign(state: GameState, dt: number): void {
   }
   if (presentComms(state)) return;
   if (state.campaignStage === 'breakout') {
+    if (state.campaignWave < BREAKOUT_SECTIONS.length) {
+      state.campaignWave += 1;
+      state.waveSpawned = 0;
+      state.spawnCooldown = 0.4;
+      const section = BREAKOUT_SECTIONS[state.campaignWave - 1] ?? BREAKOUT_SECTIONS[2];
+      state.introText = section;
+      state.introTimer = 1.2;
+      state.sectorBanner = 1.2;
+      return;
+    }
     state.campaignStage = 'boss';
     state.breakoutBoss = true;
     state.campaignBriefed = false;
+    state.introText = 'Hangar doors';
+    state.introTimer = 1.1;
+    state.sectorBanner = 1.1;
     return;
   }
   if (state.campaignWave < 5) {
@@ -767,12 +788,18 @@ export function onCampaignBossDown(state: GameState): boolean {
   if (state.breakoutBoss) {
     state.breakoutBoss = false;
     state.breakoutCleared = true;
-    state.veraLeaving = true;
+    state.vera = true;
+    state.veraLeaving = false;
+    state.veraX = state.shipX + 72;
+    state.veraY = state.shipY - 36;
+    state.veraVx = 0;
+    state.veraVy = 0;
+    state.veraCooldown = 0.6;
     state.campaignStage = 'breakout';
     state.enemies = [];
     state.enemyBullets = [];
     state.boss = null;
-    say(state, STORY.vera, BREAKOUT_DEPART);
+    say(state, STORY.vera, BREAKOUT_CLEAR);
     presentComms(state);
     return false;
   }

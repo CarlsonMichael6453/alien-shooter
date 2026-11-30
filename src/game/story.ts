@@ -94,26 +94,22 @@ export const STORY_SECTORS: readonly StorySector[] = [
   },
 ];
 
-export const INTRO_LINES = [
-  'The extra-planetary sectors are going dark.',
-  'Worlds out there are harnessing light into prisms.',
-  'A scout pilot who held the Veil Routes is taken.',
-  'Their ship memory core is the prize the Azhurel wanted.',
-];
+export const INTRO_TEXT =
+  "You were sent on an exploratory mission to map the Veil Routes, hidden jump paths to worlds not yet reached. They're the only known way to cross the dark unseen.\n\nAmong your travels, your path was interrupted by an obscure race called the Azhurel, who captured you shortly afterward with intent to extract the mapped data from your ship's memory core.\n\nYou wake in a cell inside their ship.";
+
+export const TRANSMISSION_LINE = 'Transmission incoming...';
 
 export const PROLOGUE_LINES: { name: string; text: string; mood?: VeraMood }[] = [
-  { name: 'Log', text: 'You were the scout on the Veil Routes. Hidden jump paths. They lived in your ship core.' },
-  { name: 'Log', text: 'The Azhurel took you for that core. You wake in a cell inside their prison ship.' },
   { name: 'Vera', text: 'Phew! I thought I lost ya.', mood: 'smiling' },
-  { name: 'Vera', text: 'I am Vera, command. I have been trying to raise you since the grab.', mood: 'neutral' },
-  { name: 'Vera', text: 'Your ship is still in their hangar bay. I can walk you to it. Move fast.', mood: 'worried' },
-  { name: 'Vera', text: 'Cell is open. Bay is ahead. Shoot the locks and do not stop.', mood: 'worried' },
+  { name: 'Vera', text: "I'm here to get you out. Stay with me.", mood: 'worried' },
+  { name: 'Vera', text: "I'm sneaking into their system. Move quick, before they kick me out.", mood: 'worried' },
+  { name: 'Vera', text: "Get off that ship and I'll meet you right outside. I promise.", mood: 'smiling' },
 ];
 
-export const BREAKOUT_BAY: VeraLine = { text: 'Bay doors are ahead. I will count you through.', mood: 'worried' };
+export const BREAKOUT_SECTIONS = ['Cell block', 'Corridors', 'Hangar bay'] as const;
 
-export const BREAKOUT_DEPART: VeraLine = {
-  text: 'I have to get back to base and prep the prism retrieval. You have the lane. I will stay on comms.',
+export const BREAKOUT_CLEAR: VeraLine = {
+  text: "There you are. I'm right here with you.",
   mood: 'smiling',
 };
 

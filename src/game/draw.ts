@@ -110,13 +110,26 @@ export function paintGame(painter: Painter, state: GameState): void {
 
 function drawHangar(painter: Painter, state: GameState): void {
   const { width: w, height: h } = state;
-  painter.fillRect(0, 0, w, h, '#070B12');
-  painter.fillRect(0, 0, 34, h, '#243044');
-  painter.fillRect(w - 34, 0, 34, h, '#243044');
+  const section = state.breakoutBoss ? 3 : state.campaignWave;
+  painter.fillRect(0, 0, w, h, section >= 3 ? '#101820' : '#070B12');
+  painter.fillRect(0, 0, section === 2 ? 18 : 34, h, '#243044');
+  painter.fillRect(w - (section === 2 ? 18 : 34), 0, section === 2 ? 18 : 34, h, '#243044');
   painter.fillRect(0, 0, w, 64, '#121820');
-  painter.fillRect(w * 0.22, 58, w * 0.56, 18, '#8FE7EA');
-  for (let i = 0; i < 4; i += 1) {
-    painter.fillRect(42, 90 + i * (h / 5), w - 84, 3, 'rgba(126, 160, 184, 0.4)');
+  if (section <= 1) {
+    for (let i = 0; i < 7; i += 1) {
+      painter.fillRect(48 + i * ((w - 96) / 7), 80, 8, h - 100, '#1C2838');
+      painter.fillRect(48 + i * ((w - 96) / 7), 80, 8, 10, '#8FE7EA');
+    }
+  } else if (section === 2) {
+    for (let i = 0; i < 9; i += 1) {
+      const y = ((i * 90 - state.time * 80) % (h + 40)) - 20;
+      painter.fillRect(28, y, w - 56, 6, 'rgba(143, 231, 234, 0.35)');
+    }
+    painter.fillRect(w * 0.5 - 2, 70, 4, h, 'rgba(255, 196, 92, 0.35)');
+  } else {
+    painter.fillRect(w * 0.18, 70, w * 0.64, 22, '#8FE7EA');
+    painter.fillRect(46, 110, w - 92, h - 150, 'rgba(20, 32, 48, 0.55)');
+    painter.fillRect(w * 0.3, h - 90, w * 0.4, 8, '#FFD36A');
   }
 }
 
