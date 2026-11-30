@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { laserIntent, parseAudioSettings } from './arcade';
+import { laserIntent, parseAudioSettings, releaseAudioNodes } from './arcade';
 
 describe('audio settings', () => {
   it('starts with music and effects on', () => {
@@ -19,6 +19,26 @@ describe('audio settings', () => {
     assert.equal(settings.musicOn, false);
     assert.equal(settings.sfxOn, true);
     assert.deepEqual(parseAudioSettings('nope').musicOn, true);
+  });
+
+  it('drops finished notes so a long campaign cannot fill the audio graph', () => {
+    const ended: { fire: (() => void) | null } = { fire: null };
+    const source = {
+      addEventListener: (_type: string, listener: () => void) => {
+        ended.fire = listener;
+      },
+    };
+    const calls: string[] = [];
+    const note = { disconnect: () => calls.push('note') };
+    const gone = {
+      disconnect: () => {
+        calls.push('gone');
+        throw new Error('already disconnected');
+      },
+    };
+    releaseAudioNodes(source, [note, gone]);
+    ended.fire?.();
+    assert.deepEqual(calls, ['note', 'gone']);
   });
 
   it('plays the laser only while the beam is up and the run is not paused', () => {

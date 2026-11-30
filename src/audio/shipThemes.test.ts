@@ -37,6 +37,28 @@ describe('ship music', () => {
     assert.equal(pewAllowed(1, 1.05), true);
   });
 
+  it('keeps notes coming across a campaign-length clock', () => {
+    let next = 0;
+    let now = 0;
+    const dt = 1 / 60;
+    const interval = 0.24;
+    let silent = 0;
+    let longest = 0;
+    let notes = 0;
+    const frames = 60 * 60 * 25;
+    for (let i = 0; i < frames; i += 1) {
+      const due = musicNotesDue(next, now, interval);
+      next = due.next;
+      notes += due.count;
+      silent = due.count === 0 ? silent + 1 : 0;
+      if (silent > longest) longest = silent;
+      now += dt;
+    }
+    assert.ok(longest < 30, `music went quiet for ${longest} frames`);
+    assert.ok(next < now + 1);
+    assert.ok(notes > 5000);
+  });
+
   it('does not replay the beats missed while the run was over', () => {
     const caughtUp = musicNotesDue(10, 40, 0.24);
     assert.ok(caughtUp.count <= 3, `scheduled ${caughtUp.count} notes after a long gap`);
