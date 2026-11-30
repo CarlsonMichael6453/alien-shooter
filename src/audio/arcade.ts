@@ -172,6 +172,29 @@ class ArcadeAudio {
     releaseAudioNodes(osc, [osc, amp]);
   }
 
+  /** A short sine blip for one typed letter. Spaces stay silent. Muted when effects are off. */
+  typeBlip(): void {
+    if (!this.settings.sfxOn || !this.unlocked) return;
+    const ctx = this.ensure();
+    const dest = this.sfxGain;
+    if (!ctx || !dest) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const amp = ctx.createGain();
+    const freq = 620 + (now * 1000 % 7) * 28;
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(80, freq * 0.78), now + 0.032);
+    const level = 0.045 * this.settings.sfx;
+    amp.gain.setValueAtTime(level, now);
+    amp.gain.exponentialRampToValueAtTime(0.001, now + 0.038);
+    osc.connect(amp);
+    amp.connect(dest);
+    osc.start(now);
+    osc.stop(now + 0.05);
+    releaseAudioNodes(osc, [osc, amp]);
+  }
+
   shoot(shipId = 'classic'): void {
     const ctx = this.ensure();
     if (!ctx || !this.unlocked) return;
