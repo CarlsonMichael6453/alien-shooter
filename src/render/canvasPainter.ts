@@ -14,6 +14,9 @@ export function createCanvasPainter(ctx: CanvasRenderingContext2D): Painter {
     rotate(radians) {
       ctx.rotate(radians);
     },
+    scale(x, y) {
+      ctx.scale(x, y);
+    },
     fillRect(x, y, w, h, color) {
       ctx.fillStyle = color;
       ctx.fillRect(x, y, w, h);

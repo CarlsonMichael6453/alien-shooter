@@ -3,6 +3,7 @@ export interface Painter {
   restore(): void;
   translate(x: number, y: number): void;
   rotate(radians: number): void;
+  scale(x: number, y: number): void;
   fillRect(x: number, y: number, w: number, h: number, color: string): void;
   fillCircle(x: number, y: number, r: number, color: string): void;
   strokeCircle(x: number, y: number, r: number, color: string, width: number): void;

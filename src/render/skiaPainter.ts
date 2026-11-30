@@ -40,6 +40,9 @@ export function createSkiaPainter(canvas: SkCanvas): SkiaPainter {
     rotate(radians) {
       canvas.rotate((radians * 180) / Math.PI, 0, 0);
     },
+    scale(x, y) {
+      canvas.scale(x, y);
+    },
     fillRect(x, y, w, h, color) {
       canvas.drawRect(Skia.XYWHRect(x, y, w, h), paintOf(color));
     },

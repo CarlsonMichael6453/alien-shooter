@@ -82,6 +82,7 @@ const INITIAL_HUD: HudModel = {
   laserAimY: 0,
   laserHint: false,
   shipId: 'classic',
+  endless: true,
   guideOn: false,
   guideX: 0,
   guideY: 0,
@@ -709,7 +710,18 @@ export function GameScreen() {
               const current = stateRef.current;
               if (current) quitToMenu(current);
               controlsRef.current.clearTransient();
+              audio.rest();
               openUi('none');
+            }}
+            onRestart={() => {
+              restartRef.current = true;
+            }}
+            onMenu={() => {
+              const current = stateRef.current;
+              if (current) quitToMenu(current);
+              controlsRef.current.clearTransient();
+              audio.rest();
+              setRatingOffer(false);
             }}
             onOpenScores={() => openUi('scores', ui === 'pause' ? 'pause' : 'none')}
             onOpenShips={() => openUi('ships', 'none')}
