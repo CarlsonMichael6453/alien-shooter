@@ -104,20 +104,30 @@ export function PauseMenu({ onResume, onSettings, onQuit }: { onResume: () => vo
   );
 }
 
+function ScoreRows({ rows, empty, sector }: { rows: Profile['scores']; empty: string; sector?: boolean }) {
+  if (rows.length === 0) return <Text style={styles.body}>{empty}</Text>;
+  return (
+    <>
+      {rows.map((entry, index) => (
+        <Text key={`${entry.at}-${index}`} style={styles.row}>
+          {index + 1}. {entry.score.toLocaleString('en-US')} · {sector ? `sector ${entry.wave}` : `wave ${entry.wave}`}
+        </Text>
+      ))}
+    </>
+  );
+}
+
 export function ScoreBoard({ profile, onClose }: { profile: Profile; onClose: () => void }) {
-  const rows = profile.scores.length > 0 ? profile.scores : [];
   return (
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, styles.scrim]}>
       <View style={styles.card}>
         <Text style={styles.kicker}>THIS DEVICE</Text>
         <Text style={styles.menuTitle}>HIGH SCORES</Text>
-        <ScrollView style={styles.list}>
-          {rows.length === 0 ? <Text style={styles.body}>No runs yet. Finish a game and the top 10 stay here.</Text> : null}
-          {rows.map((entry, index) => (
-            <Text key={`${entry.at}-${index}`} style={styles.row}>
-              {index + 1}. {entry.score.toLocaleString('en-US')} · wave {entry.wave}
-            </Text>
-          ))}
+        <ScrollView style={styles.scores}>
+          <Text style={styles.section}>Endless</Text>
+          <ScoreRows rows={profile.scores} empty="No endless runs yet." />
+          <Text style={styles.section}>Campaign</Text>
+          <ScoreRows rows={profile.campaignScores} empty="No campaign runs yet." sector />
         </ScrollView>
         <Pressable accessibilityRole="button" onPress={onClose} style={styles.primary}>
           <Text style={styles.primaryText}>CLOSE</Text>
@@ -401,6 +411,17 @@ const styles = StyleSheet.create({
   },
   list: {
     maxHeight: 280,
+  },
+  scores: {
+    maxHeight: 420,
+  },
+  section: {
+    color: '#7EF0FF',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 1.4,
+    marginTop: 8,
+    marginBottom: 6,
   },
   row: {
     color: '#F4FBFF',

@@ -52,13 +52,14 @@ export function paintGame(painter: Painter, state: GameState): void {
   for (const pickup of state.pickups) drawPickup(painter, pickup, state.time);
 
   const ordered = state.enemies.slice().sort((a, b) => b.r - a.r);
+  const look = sectorLook(state);
   for (const enemy of ordered) {
-    drawEnemy(painter, enemy, state.runKind === 'campaign' && state.campaignStage === 'shatter');
+    drawEnemy(painter, enemy, state.runKind === 'campaign' && state.campaignStage === 'shatter', look);
     drawHealth(painter, enemy);
   }
   if (state.boss) {
     if (state.runKind === 'campaign' && state.campaignStage === 'shatter') drawGiantAsteroid(painter, state);
-    else drawBoss(painter, state.boss, theme.enemy, state.time);
+    else drawBoss(painter, state.boss, theme.enemy, state.time, look);
     if (state.runKind === 'campaign' && state.campaignSector === 2 && state.campaignStage === 'boss') {
       painter.fillCircle(state.boss.x, state.boss.y - 46, 7, '#E8FFF4');
       painter.strokeCircle(state.boss.x, state.boss.y - 46, 12, 'rgba(180, 255, 220, 0.7)', 2);
@@ -71,6 +72,11 @@ export function paintGame(painter: Painter, state: GameState): void {
   if (state.blast && state.blast.age <= 1.7) drawBlast(painter, state.blast, pack);
 
   for (const bullet of state.enemyBullets) {
+    if (bullet.vy >= 400) {
+      painter.fillRect(bullet.x - 1.4, bullet.y - 22, 2.8, 36, 'rgba(255, 40, 40, 0.9)');
+      painter.fillCircle(bullet.x, bullet.y, 2.2, '#FFD0D0');
+      continue;
+    }
     painter.fillCircle(bullet.x, bullet.y, bullet.r + 2, 'rgba(255, 120, 60, 0.35)');
     painter.fillCircle(bullet.x, bullet.y, bullet.r * 0.7, '#FFE0B0');
   }
@@ -807,7 +813,25 @@ function pointLineDistance(px: number, py: number, x1: number, y1: number, x2: n
   return Math.hypot(px - (x1 + dx * t), py - (y1 + dy * t));
 }
 
-function drawEnemy(painter: Painter, enemy: Enemy, comet: boolean): void {
+type SectorLook = 'plain' | 'rose' | 'dark';
+
+function sectorLook(state: GameState): SectorLook {
+  if (state.runKind !== 'campaign') return 'plain';
+  if (state.campaignStage === 'breakout' || state.campaignStage === 'shatter' || state.campaignStage === 'finale') return 'plain';
+  if (state.campaignSector === 1) return 'rose';
+  if (state.campaignSector === 5) return 'dark';
+  return 'plain';
+}
+
+function drawEnemy(painter: Painter, enemy: Enemy, comet: boolean, look: SectorLook = 'plain'): void {
+  if (look === 'rose') {
+    drawRoseEnemy(painter, enemy);
+    return;
+  }
+  if (look === 'dark') {
+    drawDarkEnemy(painter, enemy);
+    return;
+  }
   painter.save();
   if (enemy.shape === 'cruiser') drawCruiser(painter, enemy);
   else if (enemy.shape === 'rock') {
@@ -818,6 +842,75 @@ function drawEnemy(painter: Painter, enemy: Enemy, comet: boolean): void {
   else if (enemy.shape === 'battleship') drawBattleship(painter, enemy);
   else if (enemy.shape === 'carrier') drawCarrier(painter, enemy);
   else drawSaucer(painter, enemy);
+  painter.restore();
+}
+
+function drawRoseEnemy(painter: Painter, enemy: Enemy): void {
+  painter.save();
+  painter.translate(enemy.x, enemy.y);
+  const r = enemy.r;
+  if (enemy.shape === 'cruiser') {
+    painter.fillPolygon([[0, -r * 1.1], [r * 0.85, r * 0.2], [r * 0.4, r], [0, r * 0.55], [-r * 0.4, r], [-r * 0.85, r * 0.2]], '#FF4FA3');
+    painter.fillPolygon([[0, -r * 0.55], [r * 0.28, r * 0.15], [0, r * 0.35], [-r * 0.28, r * 0.15]], '#FFE4F4');
+    drawBow(painter, -r * 0.7, r * 0.15, 1);
+    drawBow(painter, r * 0.7, r * 0.15, -1);
+  } else if (enemy.shape === 'dart') {
+    painter.fillPolygon([[0, -r * 1.4], [r * 0.7, r * 0.8], [0, r * 0.2], [-r * 0.7, r * 0.8]], '#FF7AB8');
+    painter.fillCircle(0, -r * 0.1, 3, '#C43BFF');
+    drawBow(painter, r * 0.15, r * 0.35, -1);
+  } else {
+    painter.fillEllipse(0, 4, r * 0.95, r * 0.55, '#FF4FA3');
+    painter.fillEllipse(0, -2, r * 0.45, r * 0.32, '#FFE4F4');
+    painter.fillCircle(0, -2, 3.2, '#C43BFF');
+    drawBow(painter, r * 0.15, r * 0.35, -1);
+  }
+  painter.restore();
+}
+
+function drawDarkEnemy(painter: Painter, enemy: Enemy): void {
+  painter.save();
+  painter.translate(enemy.x, enemy.y);
+  const r = enemy.r;
+  if (enemy.shape === 'robot') {
+    painter.fillPolygon([[-r, r * 0.35], [-r * 0.55, -r * 0.85], [r * 0.55, -r * 0.85], [r, r * 0.35], [r * 0.35, r], [-r * 0.35, r]], '#141418');
+    painter.fillPolygon([[0, -r * 0.45], [r * 0.28, r * 0.15], [0, r * 0.45], [-r * 0.28, r * 0.15]], '#E10600');
+    painter.fillRect(-r * 0.55, -2, r * 1.1, 3, '#FF2020');
+    if (enemy.phase > 0) painter.fillRect(-1.6, r * 0.8, 3.2, r * 3.2, 'rgba(255, 32, 32, 0.85)');
+  } else if (enemy.shape === 'carrier') {
+    painter.fillPolygon([[-r * 1.3, 6], [-r, -r * 0.35], [r, -r * 0.35], [r * 1.3, 6], [r * 0.5, r * 0.55], [-r * 0.5, r * 0.55]], '#0E0E12');
+    painter.fillRect(-r * 0.7, -4, r * 1.4, 6, '#E10600');
+    painter.fillCircle(-r * 0.45, 8, 3, '#FF2020');
+    painter.fillCircle(r * 0.45, 8, 3, '#FF2020');
+  } else {
+    painter.fillPolygon([[-r * 1.15, 8], [-r * 0.45, -r], [0, -r * 0.35], [r * 0.45, -r], [r * 1.15, 8], [0, r * 0.7]], '#141418');
+    painter.fillPolygon([[0, -r * 0.45], [r * 0.22, 4], [0, r * 0.25], [-r * 0.22, 4]], '#E10600');
+    painter.fillCircle(-r * 0.55, 4, 2.4, '#FF2020');
+    painter.fillCircle(r * 0.55, 4, 2.4, '#FF2020');
+  }
+  painter.restore();
+}
+
+function drawRoseBoss(painter: Painter, boss: Boss, time: number): void {
+  painter.save();
+  painter.translate(boss.x, boss.y);
+  const pulse = 1 + Math.sin(time * 3) * 0.03;
+  painter.fillPolygon([[-58 * pulse, 12], [-36, -30], [0, -46], [36, -30], [58 * pulse, 12], [24, 34], [-24, 34]], '#FF4FA3');
+  painter.fillPolygon([[-22, 2], [0, -24], [22, 2], [10, 18], [-10, 18]], '#FFE4F4');
+  painter.fillCircle(0, -2, 7, '#C43BFF');
+  drawBow(painter, -40, 8, 1);
+  drawBow(painter, 40, 8, -1);
+  painter.restore();
+}
+
+function drawDarkBoss(painter: Painter, boss: Boss, time: number): void {
+  painter.save();
+  painter.translate(boss.x, boss.y);
+  const pulse = 1 + Math.sin(time * 3) * 0.03;
+  painter.fillPolygon([[-64 * pulse, 14], [-42, -36], [0, -50], [42, -36], [64 * pulse, 14], [26, 36], [-26, 36]], '#0A0A0C');
+  painter.fillPolygon([[-24, 4], [0, -28], [24, 4], [10, 20], [-10, 20]], '#E10600');
+  painter.fillRect(-18, -2, 36, 4, '#FF2020');
+  painter.fillCircle(-36, 12, 3.5, '#E10600');
+  painter.fillCircle(36, 12, 3.5, '#E10600');
   painter.restore();
 }
 
@@ -851,7 +944,15 @@ function drawCarrier(painter: Painter, enemy: Enemy): void {
   painter.restore();
 }
 
-function drawBoss(painter: Painter, boss: Boss, tint: string, time: number): void {
+function drawBoss(painter: Painter, boss: Boss, tint: string, time: number, look: SectorLook = 'plain'): void {
+  if (look === 'rose') {
+    drawRoseBoss(painter, boss, time);
+    return;
+  }
+  if (look === 'dark') {
+    drawDarkBoss(painter, boss, time);
+    return;
+  }
   painter.save();
   painter.translate(boss.x, boss.y);
   const pulse = 1 + Math.sin(time * 3) * 0.03;

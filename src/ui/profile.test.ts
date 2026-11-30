@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { shipUnlocked, SHIPS } from '../game/ships';
 import { memoryStore } from './kv';
-import { FRESH_PROFILE, loadProfile, parseProfile, recordRun, saveProfile, selectShip } from './profile';
+import { FRESH_PROFILE, loadProfile, parseProfile, recordCampaign, recordRun, saveProfile, selectShip } from './profile';
 
 describe('local high scores and ships', () => {
   it('keeps the top 10 and unlocks a ship from either score or wave', () => {
@@ -34,5 +34,21 @@ describe('local high scores and ships', () => {
     assert.equal(loaded.shipId, 'violet');
     assert.equal(parseProfile('{"shipId":"nope","scores":[{"score":10,"wave":2}]}').shipId, 'classic');
     assert.deepEqual(await loadProfile(memoryStore()), { ...FRESH_PROFILE, scores: [] });
+    const legacy = parseProfile('{"scores":[{"score":800,"wave":3,"at":2}],"bestScore":800,"bestWave":3,"shipId":"classic"}');
+    assert.equal(legacy.scores[0].score, 800);
+    assert.equal(legacy.campaignScores.length, 0);
+  });
+
+  it('keeps campaign scores off the endless board', () => {
+    const endless = recordRun(FRESH_PROFILE, 4200, 6, 1);
+    const both = recordCampaign(endless, 900, 2, 2);
+    assert.equal(both.scores.length, 1);
+    assert.equal(both.scores[0].score, 4200);
+    assert.equal(both.campaignScores.length, 1);
+    assert.equal(both.campaignScores[0].wave, 2);
+    assert.equal(both.bestScore, 4200);
+    const again = recordRun(both, 100, 1, 3);
+    assert.equal(again.campaignScores.length, 1);
+    assert.equal(again.bestScore, 4200);
   });
 });
