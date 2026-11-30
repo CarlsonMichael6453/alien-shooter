@@ -104,18 +104,19 @@ export const INTRO_LINES = [
 export const PROLOGUE_LINES: { name: string; text: string; mood?: VeraMood }[] = [
   { name: 'Log', text: 'You were the scout on the Veil Routes. Hidden jump paths. They lived in your ship core.' },
   { name: 'Log', text: 'The Azhurel took you for that core. You wake in a cell inside their prison ship.' },
-  { name: 'Vera', text: 'Phew! I thought I lost ya.', mood: 'smiling' },
-  { name: 'Vera', text: 'I am Vera, command. I have been trying to raise you since the grab.', mood: 'neutral' },
-  { name: 'Vera', text: 'Your ship is still in their hangar bay. I can walk you to it. Move fast.', mood: 'worried' },
-  { name: 'Vera', text: 'Cell is open. Bay is ahead. Shoot the locks and do not stop.', mood: 'worried' },
+  { name: 'Narration', text: 'The lock is dead. The block is quiet. You are getting out alone.' },
+  { name: 'Narration', text: 'Cell block, then the corridors, then the hangar. Do not wait for a rescue.' },
 ];
 
-export const BREAKOUT_BAY: VeraLine = { text: 'Bay doors are ahead. I will count you through.', mood: 'worried' };
+export const BREAKOUT_SECTIONS = ['Cell block', 'Corridors', 'Hangar bay'] as const;
 
-export const BREAKOUT_DEPART: VeraLine = {
-  text: 'I have to get back to base and prep the prism retrieval. You have the lane. I will stay on comms.',
-  mood: 'smiling',
-};
+export const BREAKOUT_TRANSMISSION = 'Transmission incoming...';
+
+export const BREAKOUT_MEET: VeraLine[] = [
+  { text: 'Phew! I thought I lost ya.', mood: 'smiling' },
+  { text: 'I am Vera, command. I have been trying to raise you since the grab.', mood: 'neutral' },
+  { text: 'You are clear of their ship. I will stay on comms from here.', mood: 'worried' },
+];
 
 /** Spoken once, in the quiet after the first wave of a sector. */
 export const WAVE_CLEAR: VeraLine = { text: 'That wave is down. Stay with me.', mood: 'smiling' };

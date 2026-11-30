@@ -751,6 +751,9 @@ export const styles = StyleSheet.create({
     lineHeight: 25,
     marginTop: 6,
   },
+  commsNarration: {
+    color: '#F4FBFF',
+  },
   commsVeraText: {
     color: '#31C2D3',
     textShadowColor: 'rgba(49, 194, 211, 0.45)',

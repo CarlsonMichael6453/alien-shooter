@@ -4,7 +4,7 @@ import { collide } from './combat';
 import { createGame, makeEnemy } from './logic';
 import { shipUnlocked } from './ships';
 import { EMPTY_ENTITLEMENTS } from './premium';
-import { BREAKOUT_DEPART, INTRO_LINES, SHATTER_LINES, SOCKET_LINE, WAVE_CLEAR } from './story';
+import { BREAKOUT_MEET, BREAKOUT_TRANSMISSION, INTRO_LINES, SHATTER_LINES, SOCKET_LINE, WAVE_CLEAR } from './story';
 import {
   CAMPAIGN_SECTORS,
   CAMPAIGN_UNLOCK_SCORE,
@@ -58,26 +58,23 @@ describe('campaign mode', () => {
     assert.equal(devSectorFromLocation(''), null);
   });
 
-  it('lets Vera fly and shoot on her own during breakout without spending ammo', () => {
+  it('keeps Vera off the prison ship until the pilot is outside', () => {
     const state = createGame(390, 700);
     beginBreakout(state);
-    advanceComms(state);
+    assert.equal(state.vera, false);
+    assert.equal(state.commsText, '');
+    assert.equal(state.introText.startsWith('Cell block'), true);
     state.hold = false;
-    state.commsText = '';
-    state.commsQueue = [];
     state.introTimer = 0;
-    state.shotsFired = 0;
-    state.ammo = 200;
-    state.veraX = 40;
-    state.veraY = 400;
-    state.enemies = [makeEnemy({ x: 180, y: 120 })];
-    tickCampaign(state, 0.6);
-    assert.equal(state.vera, true);
-    assert.ok(state.bullets.length > 0);
-    assert.equal(state.shotsFired, 0);
-    assert.equal(state.ammo, 200);
-    assert.ok(Math.hypot(state.veraX - state.shipX, state.veraY - state.shipY) > 36);
-    assert.notEqual(Math.round(state.veraX), 40);
+    state.waveSpawned = 30;
+    state.enemies = [];
+    tickCampaign(state, 0.2);
+    assert.equal(state.introText, 'Corridors');
+    state.introTimer = 0;
+    state.waveSpawned = 30;
+    state.enemies = [];
+    tickCampaign(state, 0.2);
+    assert.equal(state.introText, 'Hangar bay');
   });
 
   it('holds Vera until the field is clear, then shows her between waves', () => {
@@ -205,20 +202,23 @@ describe('campaign mode', () => {
     const state = createGame(390, 700);
     beginBreakout(state);
     assert.equal(state.campaignStage, 'breakout');
-    assert.equal(state.vera, true);
+    assert.equal(state.vera, false);
     state.breakoutBoss = true;
     state.campaignStage = 'boss';
     state.commsText = '';
     state.commsQueue = [];
     assert.equal(onCampaignBossDown(state), false);
-    assert.equal(state.commsText, BREAKOUT_DEPART.text);
-    assert.equal(state.commsMood, 'smiling');
-    assert.equal(state.veraLeaving, true);
+    assert.equal(state.commsText, BREAKOUT_TRANSMISSION);
+    assert.equal(state.commsName, 'Narration');
+    assert.equal(state.veraLeaving, false);
+    advanceComms(state);
+    assert.equal(state.commsText, BREAKOUT_MEET[0].text);
+    assert.equal(state.commsName, 'Vera');
+    advanceComms(state);
+    advanceComms(state);
     advanceComms(state);
     state.hold = false;
-    state.veraY = 8;
     tickCampaign(state, 0.2);
-    assert.equal(state.vera, false);
     assert.equal(state.campaignStage, 'waves');
     assert.equal(state.campaignSector, 0);
     state.commsText = '';

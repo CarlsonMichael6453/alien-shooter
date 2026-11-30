@@ -54,8 +54,8 @@ export function PrologueScreen({ onDone }: { onDone: () => void }) {
         ) : (
           <View style={styles.portrait}><Text style={styles.portraitText}>{beat.name.slice(0, 1)}</Text></View>
         )}
-        <Text style={[styles.name, beat.name === 'Vera' ? styles.veraLine : null]}>{beat.name}</Text>
-        <Text style={[styles.body, beat.name === 'Vera' ? styles.veraLine : null]}>{beat.text}</Text>
+        <Text style={[styles.name, beat.name === 'Vera' ? styles.veraLine : null, beat.name === 'Narration' ? styles.narration : null]}>{beat.name}</Text>
+        <Text style={[styles.body, beat.name === 'Vera' ? styles.veraLine : null, beat.name === 'Narration' ? styles.narration : null]}>{beat.text}</Text>
         <Text style={styles.hint}>{index < PROLOGUE_LINES.length - 1 ? 'Tap' : 'To the ship'}</Text>
       </View>
     </Pressable>
@@ -172,6 +172,9 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 22,
     marginTop: 8,
+  },
+  narration: {
+    color: '#F4FBFF',
   },
   veraLine: {
     color: '#31C2D3',

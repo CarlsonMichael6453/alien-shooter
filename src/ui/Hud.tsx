@@ -316,8 +316,8 @@ export function Overlay({
           onPress={onAdvanceComms}
           style={[styles.comms, model.commsName === 'Vera' ? styles.commsBeside : null]}
         >
-          <Text style={[styles.commsName, model.commsName === 'Vera' ? styles.commsVeraName : null]}>{model.commsName}</Text>
-          <Text style={[styles.commsText, model.commsName === 'Vera' ? styles.commsVeraText : null]}>{model.commsText}</Text>
+          <Text style={[styles.commsName, model.commsName === 'Vera' ? styles.commsVeraName : null, model.commsName === 'Narration' ? styles.commsNarration : null]}>{model.commsName}</Text>
+          <Text style={[styles.commsText, model.commsName === 'Vera' ? styles.commsVeraText : null, model.commsName === 'Narration' ? styles.commsNarration : null]}>{model.commsText}</Text>
           <Text style={[styles.commsTap, model.commsName === 'Vera' ? styles.commsTapBeside : null]}>Tap</Text>
         </Pressable>
       ) : null}
