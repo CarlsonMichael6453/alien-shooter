@@ -706,15 +706,15 @@ export const styles = StyleSheet.create({
   },
   veraCutout: {
     position: 'absolute',
-    left: -36,
-    top: '16%',
-    width: 220,
-    height: 330,
+    left: -30,
+    top: '21%',
+    width: 182,
+    height: 272,
     zIndex: 32,
   },
   veraCutoutImage: {
-    width: 220,
-    height: 330,
+    width: 182,
+    height: 272,
   },
   comms: {
     position: 'absolute',
