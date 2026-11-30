@@ -21,7 +21,8 @@ import { bindControls } from '../web/bindControls';
 import { installWebGestureLock } from '../web/gestureLock';
 import { pulseHaptic } from './haptics';
 import { ArenaPickups, type ArenaPickupHandle } from './AbilityGlyph';
-import { advanceComms, beginBreakout, beginCampaign, beginFinale, beginShatter, campaignUnlocked as campaignIsOpen, devCampaignFromLocation, devSectorFromLocation, loadCampaign, saveCampaign, type CampaignProgress } from '../game/campaign';
+import { CAMPAIGN_SECTORS, advanceComms, beginBreakout, beginCampaign, beginFinale, beginShatter, campaignUnlocked as campaignIsOpen, devCampaignFromLocation, devSectorFromLocation, loadCampaign, saveCampaign, type CampaignProgress } from '../game/campaign';
+import { TEST_BUILD_UNLOCK_CAMPAIGN } from '../game/testBuild';
 import { IntroScreen, PrologueScreen, SectorSelect, TransmissionScreen } from './StoryScreen';
 import { EMPTY_ENTITLEMENTS, rememberTestMode, startScoreFromLocation, testModeActive, type Entitlements } from '../game/premium';
 import { FRESH_PROFILE, loadProfile, playableShipId, recordCampaign, recordRun, saveProfile, selectShip, type Profile } from './profile';
@@ -702,7 +703,7 @@ export function GameScreen() {
               else if (jump === 'breakout') beginBreakout(current);
               else if (jump === 'asteroids') beginShatter(current, campaignRef.current.sector);
               else if (typeof jump === 'number') beginCampaign(current, jump);
-              else if (campaignRef.current.breakout || campaignDev || entitlementsRef.current.unlockAll) setCampaignScreen('select');
+              else if (TEST_BUILD_UNLOCK_CAMPAIGN || campaignRef.current.breakout || campaignDev || entitlementsRef.current.unlockAll) setCampaignScreen('select');
               else setCampaignScreen('intro');
               if (Platform.OS === 'web') {
                 try {
@@ -716,7 +717,7 @@ export function GameScreen() {
               const current = stateRef.current;
               if (current) advanceComms(current);
             }}
-            campaignUnlocked={campaignIsOpen(profile.bestScore, campaignDev || entitlements.unlockAll)}
+            campaignUnlocked={TEST_BUILD_UNLOCK_CAMPAIGN || campaignIsOpen(profile.bestScore, campaignDev || entitlements.unlockAll)}
             testMode={testMode}
             onPause={() => openUi('pause', 'none')}
             onResume={() => openUi('none')}
@@ -763,10 +764,10 @@ export function GameScreen() {
         ) : null}
         {campaignScreen === 'select' ? (
           <SectorSelect
-            unlockedThrough={campaignRef.current.sector}
-            breakout={campaignRef.current.breakout}
-            belt={campaignRef.current.belt}
-            finale={campaignRef.current.finale || entitlements.unlockAll}
+            unlockedThrough={TEST_BUILD_UNLOCK_CAMPAIGN ? CAMPAIGN_SECTORS.length - 1 : campaignRef.current.sector}
+            breakout={TEST_BUILD_UNLOCK_CAMPAIGN || campaignRef.current.breakout}
+            belt={TEST_BUILD_UNLOCK_CAMPAIGN || campaignRef.current.belt}
+            finale={TEST_BUILD_UNLOCK_CAMPAIGN || campaignRef.current.finale || entitlements.unlockAll}
             all={entitlements.unlockAll}
             onBelt={() => {
               const current = stateRef.current;
