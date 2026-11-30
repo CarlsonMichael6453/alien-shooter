@@ -4,9 +4,8 @@ import type { EnemyShape } from './types';
 import {
   ALLY_RETURNS,
   BETRAYAL_LINES,
-  BREAKOUT_MEET,
+  BREAKOUT_CLEAR,
   BREAKOUT_SECTIONS,
-  BREAKOUT_TRANSMISSION,
   ENDING_LINES,
   PRISM_WARNING,
   prismSocketLine,
@@ -232,7 +231,7 @@ export function beginBreakout(state: GameState): void {
   state.time = 0;
   state.score = 0;
   state.lives = state.lives > 0 ? state.lives : 3;
-  state.introText = `${BREAKOUT_SECTIONS[0]}. Get out alone.`;
+  state.introText = `${BREAKOUT_SECTIONS[0]}. Move quick.`;
   state.introTimer = 1.4;
   state.sectorBanner = 1.4;
   state.spawnCooldown = 0.35;
@@ -789,8 +788,7 @@ export function onCampaignBossDown(state: GameState): boolean {
     state.enemies = [];
     state.enemyBullets = [];
     state.boss = null;
-    say(state, 'Narration', BREAKOUT_TRANSMISSION);
-    for (const line of BREAKOUT_MEET) say(state, STORY.vera, line);
+    say(state, STORY.vera, BREAKOUT_CLEAR);
     presentComms(state);
     return false;
   }

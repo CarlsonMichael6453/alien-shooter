@@ -22,7 +22,7 @@ import { installWebGestureLock } from '../web/gestureLock';
 import { pulseHaptic } from './haptics';
 import { ArenaPickups, type ArenaPickupHandle } from './AbilityGlyph';
 import { advanceComms, beginBreakout, beginCampaign, beginFinale, beginShatter, campaignUnlocked as campaignIsOpen, devCampaignFromLocation, devSectorFromLocation, loadCampaign, saveCampaign, type CampaignProgress } from '../game/campaign';
-import { IntroScreen, PrologueScreen, SectorSelect } from './StoryScreen';
+import { IntroScreen, PrologueScreen, SectorSelect, TransmissionScreen } from './StoryScreen';
 import { EMPTY_ENTITLEMENTS, rememberTestMode, startScoreFromLocation, testModeActive, type Entitlements } from '../game/premium';
 import { FRESH_PROFILE, loadProfile, playableShipId, recordRun, saveProfile, selectShip, type Profile } from './profile';
 import { Overlay, type HudModel, type UiMode } from './Hud';
@@ -148,7 +148,7 @@ export function GameScreen() {
   const profileRef = useRef<Profile>(FRESH_PROFILE);
   const [entitlements, setEntitlements] = useState<Entitlements>(EMPTY_ENTITLEMENTS);
   const [campaignDev, setCampaignDev] = useState(false);
-  const [campaignScreen, setCampaignScreen] = useState<null | 'intro' | 'prologue' | 'select'>(null);
+  const [campaignScreen, setCampaignScreen] = useState<null | 'intro' | 'transmission' | 'prologue' | 'select'>(null);
   const [testMode, setTestMode] = useState(false);
   const campaignRef = useRef<CampaignProgress>({ sector: 0, cleared: false, breakout: false, finale: false, belt: false });
   const entitlementsRef = useRef<Entitlements>(EMPTY_ENTITLEMENTS);
@@ -702,7 +702,8 @@ export function GameScreen() {
             }}
           />
         ) : null}
-        {campaignScreen === 'intro' ? <IntroScreen onDone={() => setCampaignScreen('prologue')} /> : null}
+        {campaignScreen === 'intro' ? <IntroScreen onDone={() => setCampaignScreen('transmission')} /> : null}
+        {campaignScreen === 'transmission' ? <TransmissionScreen onDone={() => setCampaignScreen('prologue')} /> : null}
         {campaignScreen === 'prologue' ? (
           <PrologueScreen
             onDone={() => {

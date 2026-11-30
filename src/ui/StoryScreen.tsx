@@ -1,37 +1,48 @@
-import { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { SHATTER, STORY, STORY_SECTORS, INTRO_LINES, PROLOGUE_LINES } from '../game/story';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SHATTER, STORY, STORY_SECTORS, INTRO_TEXT, PROLOGUE_LINES, TRANSMISSION_LINE } from '../game/story';
 import { veraPortrait } from './veraPortrait';
 
 export function IntroScreen({ onDone }: { onDone: () => void }) {
-  const [line, setLine] = useState(0);
   const [count, setCount] = useState(0);
-  const full = INTRO_LINES[line] ?? '';
   useEffect(() => {
-    if (count >= full.length) return;
-    const id = setTimeout(() => setCount((value) => value + 1), 26);
+    if (count >= INTRO_TEXT.length) return;
+    const id = setTimeout(() => setCount((value) => value + 1), 18);
     return () => clearTimeout(id);
-  }, [count, full]);
+  }, [count]);
   const skip = () => {
-    if (count < full.length) {
-      setCount(full.length);
-      return;
-    }
-    if (line < INTRO_LINES.length - 1) {
-      setLine(line + 1);
-      setCount(0);
+    if (count < INTRO_TEXT.length) {
+      setCount(INTRO_TEXT.length);
       return;
     }
     onDone();
   };
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="Skip intro" onPress={skip} style={styles.intro}>
-      {INTRO_LINES.slice(0, line).map((text) => (
-        <Text key={text} style={styles.introLine}>{text}</Text>
-      ))}
-      <Text style={styles.introLine}>{full.slice(0, count)}</Text>
+      <Text style={styles.introLine}>{INTRO_TEXT.slice(0, count)}</Text>
       <Text style={styles.hint}>Tap to skip</Text>
     </Pressable>
+  );
+}
+
+export function TransmissionScreen({ onDone }: { onDone: () => void }) {
+  const opacity = useRef(new Animated.Value(1)).current;
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    const fade = Animated.sequence([
+      Animated.delay(900),
+      Animated.timing(opacity, { toValue: 0, duration: 700, useNativeDriver: true }),
+    ]);
+    fade.start(({ finished }) => {
+      if (finished) done.current();
+    });
+    return () => fade.stop();
+  }, [opacity]);
+  return (
+    <Animated.View pointerEvents="none" style={[styles.intro, { opacity }]}>
+      <Text style={styles.transmission}>{TRANSMISSION_LINE}</Text>
+    </Animated.View>
   );
 }
 
@@ -124,11 +135,15 @@ const styles = StyleSheet.create({
     zIndex: 40,
   },
   introLine: {
-    color: '#8FE7EA',
-    fontFamily: 'monospace',
-    fontSize: 16,
-    lineHeight: 24,
-    marginBottom: 12,
+    color: '#FFFFFF',
+    fontSize: 17,
+    lineHeight: 25,
+  },
+  transmission: {
+    color: '#FFFFFF',
+    fontSize: 22,
+    lineHeight: 30,
+    textAlign: 'center',
   },
   hint: {
     color: '#6F8A96',

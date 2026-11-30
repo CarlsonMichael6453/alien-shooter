@@ -4,7 +4,7 @@ import { collide } from './combat';
 import { createGame, makeEnemy } from './logic';
 import { shipUnlocked } from './ships';
 import { EMPTY_ENTITLEMENTS } from './premium';
-import { BREAKOUT_MEET, BREAKOUT_TRANSMISSION, INTRO_LINES, SHATTER_LINES, SOCKET_LINE, WAVE_CLEAR } from './story';
+import { BREAKOUT_CLEAR, INTRO_TEXT, SHATTER_LINES, SOCKET_LINE, WAVE_CLEAR } from './story';
 import {
   CAMPAIGN_SECTORS,
   CAMPAIGN_UNLOCK_SCORE,
@@ -48,7 +48,8 @@ describe('campaign mode', () => {
   it('names the six story sectors and reads a sector jump', () => {
     assert.equal(CAMPAIGN_SECTORS.length, 6);
     assert.equal(CAMPAIGN_SECTORS.map((sector) => sector.name).join(', '), 'Cinder Reach, Rosefall, Tidehollow, Hollow Drift, Rime Expanse, Umbral Deep');
-    assert.equal(INTRO_LINES[0].startsWith('The extra-planetary sectors'), true);
+    assert.equal(INTRO_TEXT.includes('Veil Routes'), true);
+    assert.equal(INTRO_TEXT.includes('extra-planetary'), false);
     assert.equal(SOCKET_LINE.text, 'Five sockets filled. Prisms! Five prisms.');
     assert.equal(SOCKET_LINE.mood, 'neutral');
     assert.equal(devSectorFromLocation('?sector=3'), 2);
@@ -208,14 +209,10 @@ describe('campaign mode', () => {
     state.commsText = '';
     state.commsQueue = [];
     assert.equal(onCampaignBossDown(state), false);
-    assert.equal(state.commsText, BREAKOUT_TRANSMISSION);
-    assert.equal(state.commsName, 'Narration');
-    assert.equal(state.veraLeaving, false);
-    advanceComms(state);
-    assert.equal(state.commsText, BREAKOUT_MEET[0].text);
+    assert.equal(state.commsText, BREAKOUT_CLEAR.text);
     assert.equal(state.commsName, 'Vera');
-    advanceComms(state);
-    advanceComms(state);
+    assert.equal(state.commsMood, 'smiling');
+    assert.equal(state.veraLeaving, false);
     advanceComms(state);
     state.hold = false;
     tickCampaign(state, 0.2);

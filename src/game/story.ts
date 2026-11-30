@@ -94,29 +94,23 @@ export const STORY_SECTORS: readonly StorySector[] = [
   },
 ];
 
-export const INTRO_LINES = [
-  'The extra-planetary sectors are going dark.',
-  'Worlds out there are harnessing light into prisms.',
-  'A scout pilot who held the Veil Routes is taken.',
-  'Their ship memory core is the prize the Azhurel wanted.',
-];
+export const INTRO_TEXT =
+  'You are a scout on an exploratory mission to map the Veil Routes. They are hidden jump paths between worlds, the only way to cross the dark unseen, and the maps are why the routes matter. You crossed paths with the Azhurel. They captured you to pull those maps from your ship\'s memory core. You wake in a cell inside their ship.';
+
+export const TRANSMISSION_LINE = 'Transmission incoming...';
 
 export const PROLOGUE_LINES: { name: string; text: string; mood?: VeraMood }[] = [
-  { name: 'Log', text: 'You were the scout on the Veil Routes. Hidden jump paths. They lived in your ship core.' },
-  { name: 'Log', text: 'The Azhurel took you for that core. You wake in a cell inside their prison ship.' },
-  { name: 'Narration', text: 'The lock is dead. The block is quiet. You are getting out alone.' },
-  { name: 'Narration', text: 'Cell block, then the corridors, then the hangar. Do not wait for a rescue.' },
+  { name: 'Vera', text: 'Phew! I thought I lost ya.', mood: 'smiling' },
+  { name: 'Vera', text: "I'm here to get you out. Stay with me.", mood: 'worried' },
+  { name: 'Vera', text: "I'm sneaking into their system. Move quick, before they kick me out.", mood: 'worried' },
 ];
 
 export const BREAKOUT_SECTIONS = ['Cell block', 'Corridors', 'Hangar bay'] as const;
 
-export const BREAKOUT_TRANSMISSION = 'Transmission incoming...';
-
-export const BREAKOUT_MEET: VeraLine[] = [
-  { text: 'Phew! I thought I lost ya.', mood: 'smiling' },
-  { text: 'I am Vera, command. I have been trying to raise you since the grab.', mood: 'neutral' },
-  { text: 'You are clear of their ship. I will stay on comms from here.', mood: 'worried' },
-];
+export const BREAKOUT_CLEAR: VeraLine = {
+  text: "I'm out of their system. You're clear.",
+  mood: 'smiling',
+};
 
 /** Spoken once, in the quiet after the first wave of a sector. */
 export const WAVE_CLEAR: VeraLine = { text: 'That wave is down. Stay with me.', mood: 'smiling' };
