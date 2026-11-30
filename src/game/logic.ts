@@ -134,6 +134,8 @@ export function createGame(
     beltCleared: false,
     breakoutBoss: false,
     breakoutCleared: false,
+    tripwires: [],
+    robotTimer: 2.2,
     campaignWave: 1,
     vera: false,
     veraLeaving: false,
@@ -296,8 +298,19 @@ export function resizeGame(state: GameState, width: number, height: number): voi
 }
 
 export function step(state: GameState, intent: Intent, dt: number): void {
-  if (state.hold) return;
   const frame = clamp(dt, 0, 0.05);
+  if (state.hold) {
+    if (state.mode !== 'playing') return;
+    state.time += frame;
+    decayJuice(state, frame);
+    moveShip(state, intent, frame);
+    updateAim(state, intent);
+    fire(state, intent, frame);
+    moveBullets(state, frame);
+    collide(state, frame);
+    driftStars(state, frame);
+    return;
+  }
 
   if (state.mode === 'over') {
     driftStars(state, frame);
@@ -420,6 +433,8 @@ function restart(state: GameState): void {
   state.hold = false;
   state.bullets = [];
   state.enemies = [];
+  state.tripwires = [];
+  state.robotTimer = 2.2;
   state.pickups = [];
   state.bomb = null;
   state.blast = null;
@@ -808,6 +823,20 @@ function moveBullets(state: GameState, dt: number): void {
 function moveEnemies(state: GameState, dt: number): void {
   const pace = warpPace(state);
   for (const enemy of state.enemies) {
+    if (enemy.shape === 'robot') {
+      enemy.x += enemy.vx * dt;
+      continue;
+    }
+    if (enemy.shape === 'lance') {
+      enemy.phase -= dt;
+      if (enemy.phase <= 0) {
+        const dashing = enemy.vy > 180;
+        enemy.vy = dashing ? 42 : 300;
+        enemy.phase = dashing ? 1.4 : 0.32;
+      }
+      enemy.y += enemy.vy * dt * pace;
+      continue;
+    }
     enemy.y += enemy.vy * dt * pace;
     enemy.rot += enemy.rotSpeed * dt;
     if (enemy.shape === 'cruiser' || enemy.shape === 'rock' || enemy.shape === 'battleship' || enemy.shape === 'carrier') {
@@ -824,7 +853,10 @@ function moveEnemies(state: GameState, dt: number): void {
       enemy.x = clamp(enemy.baseX + sway, enemy.r, Math.max(enemy.r, state.width - enemy.r));
     }
   }
-  state.enemies = state.enemies.filter((enemy) => enemy.y < state.height + enemy.r + 36);
+  state.enemies = state.enemies.filter((enemy) => {
+    if (enemy.shape === 'robot' && (enemy.x < -48 || enemy.x > state.width + 48)) return false;
+    return enemy.y < state.height + enemy.r + 36;
+  });
 }
 
 function movePickups(state: GameState, dt: number): void {

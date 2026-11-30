@@ -247,7 +247,7 @@ export function Overlay({
 
       {model.mode === 'playing' && model.bossMax > 0 ? (
         <View pointerEvents="none" style={[styles.bossWrap, { top: field.top + 28 }]}>
-          <Text style={styles.bossLabel}>BOSS</Text>
+          <Text style={styles.bossLabel}>{model.sectorName === 'Breakout' ? 'DOOR' : 'BOSS'}</Text>
           <View style={styles.bossTrack}>
             <View style={[styles.bossFill, { width: `${Math.max(0, Math.min(1, model.bossHp / model.bossMax)) * 100}%` }]} />
           </View>
@@ -322,15 +322,14 @@ export function Overlay({
       ) : null}
       <VeraCutout mood={model.commsMood || 'neutral'} active={model.commsName === 'Vera' && !!model.commsMood && !!model.commsText} />
       {model.commsText ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Continue"
-          onPress={onAdvanceComms}
-          style={[styles.comms, model.commsName === 'Vera' ? styles.commsBeside : null]}
-        >
+        <View pointerEvents="none" style={[styles.comms, model.commsName === 'Vera' ? styles.commsBeside : null]}>
           <Text style={[styles.commsName, model.commsName === 'Vera' ? styles.commsVeraName : null, model.commsName === 'Narration' ? styles.commsNarration : null]}>{model.commsName}</Text>
           <Text style={[styles.commsText, model.commsName === 'Vera' ? styles.commsVeraText : null, model.commsName === 'Narration' ? styles.commsNarration : null]}>{model.commsText}</Text>
-          <Text style={[styles.commsTap, model.commsName === 'Vera' ? styles.commsTapBeside : null]}>Tap</Text>
+        </View>
+      ) : null}
+      {model.commsText ? (
+        <Pressable ref={markUi} accessibilityRole="button" accessibilityLabel="Skip message" onPress={onAdvanceComms} style={styles.commsSkip}>
+          <Text style={styles.commsSkipText}>Tap</Text>
         </Pressable>
       ) : null}
     </View>

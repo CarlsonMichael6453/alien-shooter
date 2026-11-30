@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { collide } from './combat';
-import { createGame, makeEnemy } from './logic';
+import { createGame, idleIntent, makeEnemy, step } from './logic';
 import { shipUnlocked } from './ships';
 import { EMPTY_ENTITLEMENTS } from './premium';
-import { BREAKOUT_CLEAR, DARK_OPEN, INTRO_TEXT, PROLOGUE_LINES, ROSE_OPEN, SHATTER_LINES, SOCKET_LINE, WAVE_CLEAR } from './story';
+import { BREAKOUT_CLEAR, BREAKOUT_DIRECTIONS, DARK_OPEN, INTRO_TEXT, PROLOGUE_LINES, ROSE_OPEN, SHATTER_LINES, SOCKET_LINE, WAVE_CLEAR } from './story';
 import {
   CAMPAIGN_SECTORS,
   CAMPAIGN_UNLOCK_SCORE,
@@ -78,11 +78,68 @@ describe('campaign mode', () => {
     state.enemies = [];
     tickCampaign(state, 0.2);
     assert.equal(state.introText, 'Corridors');
+    assert.equal(state.commsText, BREAKOUT_DIRECTIONS[0].text);
+    advanceComms(state);
+    state.hold = false;
     state.introTimer = 0;
     state.waveSpawned = 30;
     state.enemies = [];
     tickCampaign(state, 0.2);
     assert.equal(state.introText, 'Hangar bay');
+    assert.equal(state.commsText, BREAKOUT_DIRECTIONS[1].text);
+  });
+
+  it('lays fading tripwires and walks a robot across the corridors', () => {
+    const state = createGame(390, 700);
+    beginBreakout(state);
+    state.mode = 'playing';
+    assert.equal(state.tripwires.length, 3);
+    state.tripwires[0].y = state.shipY;
+    state.tripwires[0].cycle = 0.5;
+    state.tripwires[0].gapX = 0;
+    state.tripwires[0].gapW = 20;
+    const lives = state.lives;
+    step(state, idleIntent(), 0.05);
+    assert.ok(state.lives < lives || state.invuln > 0);
+    const fresh = createGame(390, 700);
+    beginBreakout(fresh);
+    fresh.mode = 'playing';
+    fresh.introTimer = 0;
+    fresh.campaignWave = 2;
+    fresh.robotTimer = 0;
+    fresh.hold = false;
+    fresh.commsText = '';
+    tickCampaign(fresh, 0.05);
+    assert.equal(fresh.enemies.some((enemy) => enemy.shape === 'robot'), true);
+  });
+
+  it('sends a hangar door down with a large health pool', () => {
+    const state = createGame(390, 700);
+    beginBreakout(state);
+    state.mode = 'playing';
+    state.introTimer = 0;
+    state.hold = false;
+    state.commsText = '';
+    state.commsQueue = [];
+    state.campaignStage = 'boss';
+    state.breakoutBoss = true;
+    tickCampaign(state, 0.2);
+    assert.ok(state.boss);
+    assert.equal(state.boss?.maxHp, 160);
+    const y = state.boss?.y ?? 0;
+    step(state, idleIntent(), 0.5);
+    assert.ok((state.boss?.y ?? 0) > y);
+  });
+
+  it('mixes a new enemy into the first sector', () => {
+    const state = createGame(390, 700);
+    beginCampaign(state, 0);
+    advanceComms(state);
+    state.hold = false;
+    state.commsText = '';
+    state.introTimer = 0;
+    for (let i = 0; i < 12; i += 1) tickCampaign(state, 0.7);
+    assert.equal(state.enemies.some((enemy) => enemy.shape === 'weaver'), true);
   });
 
   it('introduces Rosefall and Umbral Deep before their enemies', () => {

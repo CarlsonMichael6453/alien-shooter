@@ -30,6 +30,17 @@ describe('two-finger controls', () => {
     assert.equal(controls.frame().firing, true);
   });
 
+  it('keeps the held drag when another finger taps', () => {
+    const controls = new Controls();
+    controls.setScheme('drag');
+    controls.pointerDown(1, 40, 500, 180, 640);
+    controls.pointerMove(1, 90, 470);
+    controls.pointerDown(7, 180, 70, controls.frame().targetX, controls.frame().targetY);
+    assert.equal(controls.moveId, 1);
+    assert.equal(controls.frame().moveActive, true);
+    assert.equal(controls.fireId, 7);
+  });
+
   it('moves the ship by the drag delta instead of jumping under the finger', () => {
     const controls = new Controls();
     controls.setScheme('drag');

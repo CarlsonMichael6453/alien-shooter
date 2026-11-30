@@ -26,6 +26,18 @@ describe('simulation', () => {
     assert.ok(late.spawnInterval > 0.3);
   });
 
+  it('keeps a held move and the trigger while a message is up', () => {
+    const state = playing();
+    state.hold = true;
+    state.commsText = 'Left corridor. Keep moving.';
+    state.ammo = 30;
+    const x = state.shipX;
+    step(state, idleIntent({ keyX: 1, firing: true }), 0.2);
+    assert.ok(state.shipX > x);
+    assert.ok(state.shotsFired > 0);
+    assert.equal(state.hold, true);
+  });
+
   it('does not spawn until the run starts', () => {
     const state = createGame(400, 800, createRng(1));
     for (let i = 0; i < 20; i += 1) step(state, idleIntent(), 0.5);

@@ -75,7 +75,13 @@ export function collide(state: GameState, dt: number): void {
         }
       }
     }
-    if (state.boss && (giantBand(state) ? beamCrossesGiant(state, nose.y, y2) : pointSegmentDistance(state.boss.x, state.boss.y, nose.x, nose.y, x2, y2) <= 62)) {
+    const door = doorBand(state);
+    const bossHit = door
+      ? beamCrossesBand(door, nose.y, y2)
+      : giantBand(state)
+        ? beamCrossesGiant(state, nose.y, y2)
+        : state.boss != null && pointSegmentDistance(state.boss.x, state.boss.y, nose.x, nose.y, x2, y2) <= 62;
+    if (state.boss && bossHit) {
       damageBoss(state, LASER_DPS * dt);
     }
   }
@@ -126,6 +132,16 @@ export function collide(state: GameState, dt: number): void {
   };
   const band = giantBand(state);
   if (band && state.shipY - SHIP_HIT_RADIUS <= band.bottom && state.shipY + SHIP_HIT_RADIUS >= band.top) strike();
+  const door = doorBand(state);
+  if (door && state.shipY - SHIP_HIT_RADIUS <= door.bottom && state.shipY + SHIP_HIT_RADIUS >= door.top) strike();
+  for (const wire of state.tripwires) {
+    const cycle = ((wire.cycle % 1) + 1) % 1;
+    const hot = cycle >= 0.34 && cycle < 0.72;
+    if (!hot) continue;
+    if (Math.abs(state.shipY - wire.y) > 12 + SHIP_HIT_RADIUS) continue;
+    if (Math.abs(state.shipX - wire.gapX) <= wire.gapW / 2) continue;
+    strike();
+  }
   for (const enemy of state.enemies) {
     if (deadEnemies.has(enemy.id)) continue;
     if (!hits(enemy.x, enemy.y, enemy.r, state.shipX, state.shipY, SHIP_HIT_RADIUS)) continue;
@@ -165,18 +181,29 @@ function giantBand(state: GameState): { top: number; bottom: number } | null {
   return { top: state.boss.y - 46, bottom: state.boss.y + 30 };
 }
 
+function doorBand(state: GameState): { top: number; bottom: number } | null {
+  if (!state.breakoutBoss || state.campaignStage !== 'boss' || !state.boss) return null;
+  return { top: state.boss.y, bottom: state.boss.y + 78 };
+}
+
 function hitsBoss(state: GameState, x: number, y: number, pad: number): boolean {
+  const door = doorBand(state);
+  if (door) return x > -24 && x < state.width + 24 && y + pad >= door.top && y - pad <= door.bottom;
   const band = giantBand(state);
   if (band) return y + pad >= band.top && y - pad <= band.bottom;
   return !!state.boss && hits(x, y, pad, state.boss.x, state.boss.y, 54);
 }
 
-function beamCrossesGiant(state: GameState, y0: number, y1: number): boolean {
-  const band = giantBand(state);
-  if (!band) return false;
+function beamCrossesBand(band: { top: number; bottom: number }, y0: number, y1: number): boolean {
   const top = Math.min(y0, y1);
   const bottom = Math.max(y0, y1);
   return bottom >= band.top && top <= band.bottom;
+}
+
+function beamCrossesGiant(state: GameState, y0: number, y1: number): boolean {
+  const band = giantBand(state);
+  if (!band) return false;
+  return beamCrossesBand(band, y0, y1);
 }
 
 function hurt(state: GameState, enemy: Enemy, amount: number, dead: Set<number>, chip: boolean): void {

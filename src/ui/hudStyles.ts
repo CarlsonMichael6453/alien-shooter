@@ -796,4 +796,23 @@ export const styles = StyleSheet.create({
   commsTapBeside: {
     alignSelf: 'flex-end',
   },
+  commsSkip: {
+    position: 'absolute',
+    top: 64,
+    left: 168,
+    minWidth: 54,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(126, 240, 255, 0.45)',
+    backgroundColor: 'rgba(6, 12, 22, 0.9)',
+    zIndex: 32,
+  },
+  commsSkipText: {
+    color: '#9BB0C9',
+    fontSize: 11,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
 });

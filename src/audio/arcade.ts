@@ -367,7 +367,7 @@ class ArcadeAudio {
     this.tone(780, 0.12, 'square', 0.25, 1);
   }
 
-  /** Menu silence. The next run starts its ship theme from the first beat. */
+  /** Story screens and the menu stay quiet. The next run starts its theme at the first beat. */
   rest(): void {
     this.ship = '';
     this.step = 0;
