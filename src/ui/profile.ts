@@ -12,13 +12,16 @@ export interface ScoreEntry {
 }
 
 export interface Profile {
+  /** Endless runs. Older saves live here. */
   scores: ScoreEntry[];
+  /** Campaign runs, kept off the endless board. */
+  campaignScores: ScoreEntry[];
   bestScore: number;
   bestWave: number;
   shipId: string;
 }
 
-export const FRESH_PROFILE: Profile = { scores: [], bestScore: 0, bestWave: 1, shipId: DEFAULT_SHIP };
+export const FRESH_PROFILE: Profile = { scores: [], campaignScores: [], bestScore: 0, bestWave: 1, shipId: DEFAULT_SHIP };
 
 export function parseProfile(raw: string | null): Profile {
   if (!raw) return { ...FRESH_PROFILE, scores: [] };
@@ -26,10 +29,11 @@ export function parseProfile(raw: string | null): Profile {
     const value = JSON.parse(raw) as Partial<Profile> | null;
     if (!value || typeof value !== 'object') return { ...FRESH_PROFILE, scores: [] };
     const scores = Array.isArray(value.scores) ? value.scores.flatMap(parseEntry).slice(0, SCORE_LIMIT) : [];
+    const campaignScores = Array.isArray(value.campaignScores) ? value.campaignScores.flatMap(parseEntry).slice(0, SCORE_LIMIT) : [];
     const shipId = SHIPS.some((ship) => ship.id === value.shipId) ? (value.shipId as string) : DEFAULT_SHIP;
     const bestScore = Math.max(0, finite(value.bestScore), ...scores.map((entry) => entry.score));
     const bestWave = Math.max(1, finite(value.bestWave), ...scores.map((entry) => entry.wave));
-    return { scores: sortScores(scores), bestScore, bestWave, shipId };
+    return { scores: sortScores(scores), campaignScores: sortScores(campaignScores), bestScore, bestWave, shipId };
   } catch {
     return { ...FRESH_PROFILE, scores: [] };
   }
@@ -50,16 +54,27 @@ export function sortScores(scores: readonly ScoreEntry[]): ScoreEntry[] {
   return [...scores].sort((a, b) => b.score - a.score || b.wave - a.wave || b.at - a.at).slice(0, SCORE_LIMIT);
 }
 
-/** Keeps the top 10. A run that misses the board still raises the unlock marks. */
+/** Keeps the top 10 endless runs. A run that misses the board still raises the unlock marks. */
 export function recordRun(profile: Profile, score: number, wave: number, at: number): Profile {
   const nextScore = Math.max(0, Math.floor(score));
   const nextWave = Math.max(1, Math.floor(wave));
   const scores = sortScores([...profile.scores, { score: nextScore, wave: nextWave, at }]);
   return {
     scores,
+    campaignScores: profile.campaignScores,
     bestScore: Math.max(profile.bestScore, nextScore),
     bestWave: Math.max(profile.bestWave, nextWave),
     shipId: profile.shipId,
+  };
+}
+
+/** Top 10 campaign runs. Does not move the endless board or the unlock marks. */
+export function recordCampaign(profile: Profile, score: number, sector: number, at: number): Profile {
+  const nextScore = Math.max(0, Math.floor(score));
+  const nextSector = Math.max(1, Math.floor(sector));
+  return {
+    ...profile,
+    campaignScores: sortScores([...profile.campaignScores, { score: nextScore, wave: nextSector, at }]),
   };
 }
 

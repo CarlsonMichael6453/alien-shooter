@@ -4,7 +4,7 @@ import { collide } from './combat';
 import { createGame, makeEnemy } from './logic';
 import { shipUnlocked } from './ships';
 import { EMPTY_ENTITLEMENTS } from './premium';
-import { BREAKOUT_CLEAR, INTRO_TEXT, PROLOGUE_LINES, SHATTER_LINES, SOCKET_LINE, WAVE_CLEAR } from './story';
+import { BREAKOUT_CLEAR, DARK_OPEN, INTRO_TEXT, PROLOGUE_LINES, ROSE_OPEN, SHATTER_LINES, SOCKET_LINE, WAVE_CLEAR } from './story';
 import {
   CAMPAIGN_SECTORS,
   CAMPAIGN_UNLOCK_SCORE,
@@ -83,6 +83,27 @@ describe('campaign mode', () => {
     state.enemies = [];
     tickCampaign(state, 0.2);
     assert.equal(state.introText, 'Hangar bay');
+  });
+
+  it('introduces Rosefall and Umbral Deep before their enemies', () => {
+    const rose = createGame(390, 700);
+    beginCampaign(rose, 1);
+    assert.equal(rose.commsText, ROSE_OPEN.text);
+    assert.equal(rose.commsMood, 'smiling');
+    advanceComms(rose);
+    rose.hold = false;
+    rose.introTimer = 0;
+    for (let i = 0; i < 8; i += 1) tickCampaign(rose, 0.7);
+    assert.equal(rose.enemies.some((enemy) => enemy.shape === 'saucer' || enemy.shape === 'dart' || enemy.shape === 'cruiser'), true);
+    const dark = createGame(390, 700);
+    beginCampaign(dark, 5);
+    assert.equal(dark.commsText, DARK_OPEN.text);
+    assert.equal(dark.commsMood, 'worried');
+    advanceComms(dark);
+    dark.hold = false;
+    dark.introTimer = 0;
+    for (let i = 0; i < 8; i += 1) tickCampaign(dark, 0.7);
+    assert.equal(dark.enemies.some((enemy) => enemy.shape === 'robot'), true);
   });
 
   it('holds Vera until the field is clear, then shows her between waves', () => {

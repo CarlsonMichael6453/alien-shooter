@@ -87,6 +87,7 @@ export function tickHeavyGuns(state: GameState, dt: number): void {
   if (state.commsText) return;
   const pace = warpPace(state);
   for (const enemy of state.enemies) {
+    if (enemy.shape === 'robot' && enemy.phase > 0) enemy.phase = Math.max(0, enemy.phase - dt);
     if (enemy.gun >= 900 || enemy.y < -enemy.r) continue;
     enemy.gun -= dt * pace;
     if (enemy.gun > 0) continue;
@@ -102,6 +103,10 @@ export function tickHeavyGuns(state: GameState, dt: number): void {
     } else if (enemy.shape === 'cruiser') {
       enemy.gun = 2.8;
       fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, (state.rng.next() - 0.5) * 40, 145);
+    } else if (enemy.shape === 'robot') {
+      enemy.gun = 1.45;
+      enemy.phase = 0.28;
+      fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, 0, 520);
     } else {
       enemy.gun = 999;
     }
