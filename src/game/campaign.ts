@@ -30,7 +30,7 @@ export interface CampaignSector {
 /** Six story sectors. Breakout and the finale sit beside this list. */
 export const CAMPAIGN_SECTORS: readonly CampaignSector[] = STORY_SECTORS.map((sector) => ({
   name: sector.name,
-  intro: `${sector.name}. ${sector.boss} guards a ${STORY.prism}.`,
+  intro: `${sector.name}. ${sector.boss} guards an ${STORY.prism}.`,
 }));
 
 export const CAMPAIGN_CLEAR_TEXT = ENDING_LINES[0];

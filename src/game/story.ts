@@ -1,11 +1,11 @@
 /**
  * Placeholder story names. Rename them here and the campaign follows.
- * Azhurel, Dawnglass Prism, and the faction names are stand-ins.
+ * Azhurel, Aurelith, and the faction names are stand-ins.
  */
 
 export const STORY = {
   race: 'Azhurel',
-  prism: 'Dawnglass Prism',
+  prism: 'Aurelith',
   routes: 'Veil Routes',
   vera: 'Vera',
   engine: 'Prism Engine',
@@ -135,7 +135,7 @@ export const SHATTER_LINES = {
 } as const satisfies Record<string, VeraLine>;
 
 export const PRISM_WARNING: VeraLine = {
-  text: 'These worlds fold light into Dawnglass Prisms. Tiny. Dangerous. We take them.',
+  text: 'These worlds fold light into Aurelith prisms. Tiny. Dangerous. We take them.',
   mood: 'worried',
 };
 
