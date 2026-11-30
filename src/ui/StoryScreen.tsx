@@ -1,7 +1,39 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { audio } from '../audio/arcade';
 import { SHATTER, STORY, STORY_SECTORS, INTRO_TEXT, PROLOGUE_LINES, TRANSMISSION_LINE } from '../game/story';
 import { veraPortrait } from './veraPortrait';
+
+function Starfield() {
+  const stars = useMemo(
+    () =>
+      Array.from({ length: 56 }, (_, index) => ({
+        left: `${(index * 37) % 100}%`,
+        top: `${(index * 17 + (index % 4) * 6) % 100}%`,
+        size: index % 7 === 0 ? 2 : 1,
+        opacity: 0.28 + (index % 5) * 0.12,
+      })),
+    [],
+  );
+  return (
+    <View pointerEvents="none" style={styles.stars}>
+      {stars.map((star, index) => (
+        <View
+          key={index}
+          style={{
+            position: 'absolute',
+            left: star.left,
+            top: star.top,
+            width: star.size,
+            height: star.size,
+            borderRadius: star.size,
+            backgroundColor: `rgba(214, 230, 255, ${star.opacity})`,
+          }}
+        />
+      ))}
+    </View>
+  );
+}
 
 function markUi(node: unknown): void {
   const element = node as { setAttribute?: (name: string, value: string) => void } | null;
@@ -12,7 +44,13 @@ export function IntroScreen({ onDone }: { onDone: () => void }) {
   const [count, setCount] = useState(0);
   useEffect(() => {
     if (count >= INTRO_TEXT.length) return;
-    const id = setTimeout(() => setCount((value) => value + 1), 18);
+    const id = setTimeout(() => {
+      setCount((value) => {
+        const letter = INTRO_TEXT[value];
+        if (letter && letter !== ' ' && letter !== '\n') audio.typeBlip();
+        return value + 1;
+      });
+    }, 18);
     return () => clearTimeout(id);
   }, [count]);
   const skip = () => {
@@ -24,6 +62,7 @@ export function IntroScreen({ onDone }: { onDone: () => void }) {
   };
   return (
     <Pressable ref={markUi} accessibilityRole="button" accessibilityLabel="Skip intro" onPress={skip} style={styles.intro}>
+      <Starfield />
       <Text style={styles.introLine}>{INTRO_TEXT.slice(0, count)}</Text>
       <Text style={styles.hint}>Tap to skip</Text>
     </Pressable>
@@ -46,6 +85,7 @@ export function TransmissionScreen({ onDone }: { onDone: () => void }) {
   }, [opacity]);
   return (
     <View ref={markUi} pointerEvents="auto" style={styles.intro}>
+      <Starfield />
       <Animated.View pointerEvents="none" style={{ opacity }}>
         <Text style={styles.transmission}>{TRANSMISSION_LINE}</Text>
       </Animated.View>
@@ -67,6 +107,7 @@ export function PrologueScreen({ onDone }: { onDone: () => void }) {
       }}
       style={styles.intro}
     >
+      <Starfield />
       <View style={styles.panel}>
         {beat.mood ? (
           <Image source={veraPortrait(beat.mood)} style={styles.prologueVera} resizeMode="contain" accessibilityIgnoresInvertColors />
@@ -135,6 +176,9 @@ export function SectorSelect({
 }
 
 const styles = StyleSheet.create({
+  stars: {
+    ...StyleSheet.absoluteFill,
+  },
   intro: {
     ...StyleSheet.absoluteFill,
     backgroundColor: '#05070C',

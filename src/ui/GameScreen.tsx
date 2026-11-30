@@ -596,11 +596,13 @@ export function GameScreen() {
       {...nativeTouchProps(controlsRef, stateRef, uiRef, () => onPressRef.current())}
     >
       <View pointerEvents="box-none" style={[{ width: playfield.width, height: playfield.height }, webTouch as object]}>
-        <View pointerEvents="none" style={[styles.playfield, webTouch as object]}>
-          <GameCanvas ref={canvasRef} width={playfield.width} height={playfield.height} />
-          <ArenaPickups ref={pickupsRef} />
-        </View>
-        {layout ? (
+        {storyQuiet ? null : (
+          <View pointerEvents="none" style={[styles.playfield, webTouch as object]}>
+            <GameCanvas ref={canvasRef} width={playfield.width} height={playfield.height} />
+            <ArenaPickups ref={pickupsRef} />
+          </View>
+        )}
+        {layout && !storyQuiet ? (
           <Overlay
             model={hud}
             layout={layout}
