@@ -3,8 +3,9 @@ import {
   AMMO_FIRST_DELAY,
   AMMO_INTERVAL_FAST,
   AMMO_INTERVAL_SLOW,
-  AMMO_WEIGHT_100,
-  AMMO_WEIGHT_200,
+  AMMO_RELATIVE_50,
+  AMMO_RELATIVE_100,
+  AMMO_RELATIVE_200,
   BATTLESHIP_HP,
   BOMB_BLAST_TIME,
   BOMB_DAMAGE,
@@ -108,11 +109,12 @@ export function difficulty(time: number): Difficulty {
 
 export { halfScreenRadius } from './fieldMath';
 
-/** Box sizes. The two weight cutoffs stay put, so the drop rates do not change. */
+/** Box sizes. The 50 box weighs 1.5 times its old share. The 100 and 200 shares stay 0.3 and 0.1. */
 export function rollAmmoAmount(rng: Rng): 50 | 100 | 200 {
-  const roll = rng.next();
-  if (roll < AMMO_WEIGHT_100) return 50;
-  if (roll < AMMO_WEIGHT_200) return 100;
+  const total = AMMO_RELATIVE_50 + AMMO_RELATIVE_100 + AMMO_RELATIVE_200;
+  const roll = rng.next() * total;
+  if (roll < AMMO_RELATIVE_50) return 50;
+  if (roll < AMMO_RELATIVE_50 + AMMO_RELATIVE_100) return 100;
   return 200;
 }
 

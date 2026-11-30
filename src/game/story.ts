@@ -101,6 +101,7 @@ export const TRANSMISSION_LINE = 'Transmission incoming...';
 
 export const PROLOGUE_LINES: { name: string; text: string; mood?: VeraMood }[] = [
   { name: 'Vera', text: 'Phew! I thought I lost ya.', mood: 'smiling' },
+  { name: 'Vera', text: "I'm Vera, a friend on the outside.", mood: 'smiling' },
   { name: 'Vera', text: "I'm here to get you out. Stay with me.", mood: 'worried' },
   { name: 'Vera', text: "I'm sneaking into their system. Move quick, before they kick me out.", mood: 'worried' },
   { name: 'Vera', text: "Get off that ship and I'll meet you right outside. I promise.", mood: 'smiling' },

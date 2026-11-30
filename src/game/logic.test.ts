@@ -280,9 +280,14 @@ describe('simulation', () => {
     const rng = createRng(4);
     const counts = { 50: 0, 100: 0, 200: 0 };
     for (let i = 0; i < 1000; i += 1) counts[rollAmmoAmount(rng)] += 1;
-    assert.ok(counts[50] > counts[100]);
-    assert.ok(counts[100] > counts[200]);
+    assert.ok(counts[50] > counts[100] * 2);
+    assert.ok(counts[100] > counts[200] * 2);
     assert.ok(counts[200] > 40);
+    assert.equal(rollAmmoAmount({ next: () => 0 }), 50);
+    assert.equal(rollAmmoAmount({ next: () => 0.9 / 1.3 - 0.0001 }), 50);
+    assert.equal(rollAmmoAmount({ next: () => 0.9 / 1.3 }), 100);
+    assert.equal(rollAmmoAmount({ next: () => 1.2 / 1.3 - 0.0001 }), 100);
+    assert.equal(rollAmmoAmount({ next: () => 1.2 / 1.3 }), 200);
     assert.equal(START_AMMO, 200);
   });
 
