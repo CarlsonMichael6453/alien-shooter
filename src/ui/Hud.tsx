@@ -60,6 +60,7 @@ export interface HudModel {
   laserAimY: number;
   laserHint: boolean;
   shipId: string;
+  endless: boolean;
   guideOn: boolean;
   guideX: number;
   guideY: number;
@@ -107,6 +108,8 @@ interface Props {
   onPause: () => void;
   onResume: () => void;
   onQuit: () => void;
+  onRestart: () => void;
+  onMenu: () => void;
   onOpenScores: () => void;
   onOpenShips: () => void;
   onOpenPrivacy: () => void;
@@ -167,6 +170,8 @@ export function Overlay({
   onPause,
   onResume,
   onQuit,
+  onRestart,
+  onMenu,
   onOpenScores,
   onOpenShips,
   onOpenPrivacy,
@@ -274,7 +279,7 @@ export function Overlay({
           onPrivacy={onOpenPrivacy}
         />
       ) : null}
-      {model.mode === 'over' && ui === 'none' ? <GameOver model={model} /> : null}
+      {model.mode === 'over' && ui === 'none' ? <GameOver model={model} onRestart={onRestart} onMenu={onMenu} /> : null}
       {ratingOffer && model.mode === 'over' && ui === 'none' ? (
         <RatingPrompt score={model.score} onRate={onRate} onLater={onLater} onNever={onNever} />
       ) : null}
@@ -684,16 +689,28 @@ function StartCard({ finePointer, scheme }: { finePointer: boolean; scheme: Cont
   );
 }
 
-function GameOver({ model }: { model: HudModel }) {
+function GameOver({ model, onRestart, onMenu }: { model: HudModel; onRestart: () => void; onMenu: () => void }) {
   const ending = model.story.length > 0;
+  const endless = model.endless && !ending;
   return (
-    <View pointerEvents="none" style={[styles.cardWrap, styles.scrim]}>
-      <View style={styles.card}>
+    <View pointerEvents="box-none" style={[styles.cardWrap, styles.scrim]}>
+      <View ref={endless ? markUi : undefined} collapsable={false} pointerEvents={endless ? 'auto' : 'none'} style={styles.card}>
         <Text style={styles.kicker}>{ending ? 'THE ROUTES' : 'END OF RUN'}</Text>
         <Text style={styles.title}>{ending ? 'LIGHT\nRETURNS' : 'GAME\nOVER'}</Text>
         {ending ? <Text style={styles.best}>{model.story}</Text> : <Text style={styles.finalScore}>{formatScore(model.score)}</Text>}
         {ending ? null : <Text style={styles.best}>BEST {formatScore(model.best)} · WAVE {model.wave}</Text>}
-        <Text style={styles.cta}>TAP TO RESTART</Text>
+        {endless ? (
+          <>
+            <Pressable accessibilityRole="button" accessibilityLabel="Restart" onPress={onRestart} style={styles.overRestart}>
+              <Text style={styles.overRestartText}>RESTART</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Main menu" onPress={onMenu} style={styles.overMenu}>
+              <Text style={styles.overMenuText}>Main menu</Text>
+            </Pressable>
+          </>
+        ) : (
+          <Text style={styles.cta}>TAP TO RESTART</Text>
+        )}
       </View>
     </View>
   );

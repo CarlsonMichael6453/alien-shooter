@@ -367,13 +367,13 @@ class ArcadeAudio {
     this.tone(780, 0.12, 'square', 0.25, 1);
   }
 
-  /** Drop the battle theme so a story screen stays quiet. The next run starts at the first beat. */
+  /** Story screens and the menu stay quiet. The next run starts its theme at the first beat. */
   rest(): void {
     this.ship = '';
     this.step = 0;
     this.boss = false;
     this.nextBeat = 0;
-    this.syncLaser(false, true);
+    this.syncLaser(false, false);
   }
 
   syncLaser(beamOn: boolean, paused: boolean): void {

@@ -24,7 +24,7 @@ import { ArenaPickups, type ArenaPickupHandle } from './AbilityGlyph';
 import { advanceComms, beginBreakout, beginCampaign, beginFinale, beginShatter, campaignUnlocked as campaignIsOpen, devCampaignFromLocation, devSectorFromLocation, loadCampaign, saveCampaign, type CampaignProgress } from '../game/campaign';
 import { IntroScreen, PrologueScreen, SectorSelect, TransmissionScreen } from './StoryScreen';
 import { EMPTY_ENTITLEMENTS, rememberTestMode, startScoreFromLocation, testModeActive, type Entitlements } from '../game/premium';
-import { FRESH_PROFILE, loadProfile, playableShipId, recordRun, saveProfile, selectShip, type Profile } from './profile';
+import { FRESH_PROFILE, loadProfile, playableShipId, recordCampaign, recordRun, saveProfile, selectShip, type Profile } from './profile';
 import { Overlay, type HudModel, type UiMode } from './Hud';
 import { publishDebug } from './gameDebug';
 import { syncAudio } from './syncAudio';
@@ -82,6 +82,7 @@ const INITIAL_HUD: HudModel = {
   laserAimY: 0,
   laserHint: false,
   shipId: 'classic',
+  endless: true,
   guideOn: false,
   guideX: 0,
   guideY: 0,
@@ -438,7 +439,9 @@ export function GameScreen() {
         }
         if (ratingLoadedRef.current && !frozen && modeBefore !== 'over' && state.mode === 'over') {
           const now = Date.now();
-          const board = recordRun(profileRef.current, state.score, state.wave, now);
+          const board = state.runKind === 'campaign'
+            ? recordCampaign(profileRef.current, state.score, state.campaignSector + 1, now)
+            : recordRun(profileRef.current, state.score, state.wave, now);
           profileRef.current = board;
           setProfile(board);
           void saveProfile(storeRef.current, board);
@@ -719,7 +722,18 @@ export function GameScreen() {
               const current = stateRef.current;
               if (current) quitToMenu(current);
               controlsRef.current.clearTransient();
+              audio.rest();
               openUi('none');
+            }}
+            onRestart={() => {
+              restartRef.current = true;
+            }}
+            onMenu={() => {
+              const current = stateRef.current;
+              if (current) quitToMenu(current);
+              controlsRef.current.clearTransient();
+              audio.rest();
+              setRatingOffer(false);
             }}
             onOpenScores={() => openUi('scores', ui === 'pause' ? 'pause' : 'none')}
             onOpenShips={() => openUi('ships', 'none')}

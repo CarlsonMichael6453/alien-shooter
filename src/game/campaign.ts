@@ -8,7 +8,9 @@ import {
   BREAKOUT_DIRECTIONS,
   BREAKOUT_SECTIONS,
   ENDING_LINES,
+  DARK_OPEN,
   PRISM_WARNING,
+  ROSE_OPEN,
   prismSocketLine,
   SHATTER,
   SHATTER_LINES,
@@ -333,10 +335,18 @@ export function beginCampaign(state: GameState, sector: number): void {
   state.introTimer = 1.8;
   state.sectorBanner = 1.8;
   state.spawnCooldown = 0.5;
-  if (index === 0) {
-    say(state, STORY.vera, PRISM_WARNING);
+  const open = sectorOpen(index);
+  if (open) {
+    say(state, STORY.vera, open);
     presentComms(state);
   }
+}
+
+function sectorOpen(index: number): VeraLine | null {
+  if (index === 0) return PRISM_WARNING;
+  if (index === 1) return ROSE_OPEN;
+  if (index === 5) return DARK_OPEN;
+  return null;
 }
 
 export function beginFinale(state: GameState): void {
@@ -423,9 +433,9 @@ function spawnGrunt(state: GameState, shape: EnemyShape): void {
     wobbleFreq: 1.2,
     tint: 0.3 + state.campaignSector * 0.08,
     score: 40 + state.campaignSector * 10,
-    hp: shape === 'cruiser' ? 8 : shape === 'lance' ? 4 : shape === 'mine' ? 2 : 3,
-    maxHp: shape === 'cruiser' ? 8 : shape === 'lance' ? 4 : shape === 'mine' ? 2 : 3,
-    gun: shape === 'weaver' ? 0.7 : shape === 'mine' ? 1 : 999,
+    hp: shape === 'cruiser' ? 8 : shape === 'lance' || shape === 'robot' ? 4 : shape === 'mine' ? 2 : 3,
+    maxHp: shape === 'cruiser' ? 8 : shape === 'lance' || shape === 'robot' ? 4 : shape === 'mine' ? 2 : 3,
+    gun: shape === 'weaver' ? 0.7 : shape === 'mine' ? 1 : shape === 'robot' ? 0.45 : 999,
   });
   const spawned = state.enemies[state.enemies.length - 1];
   if (spawned.shape === 'weaver') {
@@ -609,11 +619,11 @@ function waveGoal(state: GameState): number {
 
 function shapesFor(sector: number, index: number): EnemyShape {
   if (sector === 0) return index % 3 === 0 ? 'weaver' : index % 3 === 1 ? 'dart' : 'saucer';
-  if (sector === 1) return index % 3 === 0 ? 'mine' : index % 3 === 1 ? 'weaver' : 'saucer';
+  if (sector === 1) return index % 3 === 0 ? 'saucer' : index % 3 === 1 ? 'dart' : 'cruiser';
   if (sector === 2) return index % 4 === 0 ? 'lance' : index % 3 === 0 ? 'rock' : index % 3 === 1 ? 'dart' : 'saucer';
   if (sector === 3) return index % 3 === 0 ? 'mine' : index % 2 === 0 ? 'rock' : 'cruiser';
   if (sector === 4) return index % 3 === 0 ? 'lance' : index % 2 === 0 ? 'cruiser' : 'dart';
-  if (sector === 5) return index % 3 === 0 ? 'weaver' : index % 2 === 0 ? 'cruiser' : 'carrier';
+  if (sector === 5) return index % 3 === 0 ? 'robot' : index % 3 === 1 ? 'cruiser' : 'carrier';
   return index % 2 === 0 ? 'dart' : 'saucer';
 }
 
@@ -977,6 +987,11 @@ export function onCampaignBossDown(state: GameState): boolean {
       state.introText = CAMPAIGN_SECTORS[state.campaignSector].intro;
       state.introTimer = 1.6;
       state.sectorBanner = 1.6;
+      const open = sectorOpen(state.campaignSector);
+      if (open && state.campaignSector !== 0) {
+        say(state, STORY.vera, open);
+        presentComms(state);
+      }
       return false;
     }
     stripMods(state);

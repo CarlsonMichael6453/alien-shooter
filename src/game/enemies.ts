@@ -87,6 +87,7 @@ export function tickHeavyGuns(state: GameState, dt: number): void {
   if (state.commsText) return;
   const pace = warpPace(state);
   for (const enemy of state.enemies) {
+    if (enemy.shape === 'robot' && enemy.phase > 0) enemy.phase = Math.max(0, enemy.phase - dt);
     if (enemy.gun >= 900 || enemy.y < -enemy.r) continue;
     enemy.gun -= dt * pace;
     if (enemy.gun > 0) continue;
@@ -102,18 +103,29 @@ export function tickHeavyGuns(state: GameState, dt: number): void {
     } else if (enemy.shape === 'cruiser') {
       enemy.gun = 2.8;
       fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, (state.rng.next() - 0.5) * 40, 145);
-    } else if (enemy.shape === 'weaver' || enemy.shape === 'robot') {
-      enemy.gun = enemy.shape === 'robot' ? 2.1 : 1.7;
+    } else if (enemy.shape === 'weaver') {
+      enemy.gun = 1.7;
       const dx = state.shipX - enemy.x;
       const dy = state.shipY - enemy.y;
       const dist = Math.hypot(dx, dy) || 1;
-      const speed = enemy.shape === 'robot' ? 120 : 150;
-      fireEnemyBullet(state, enemy.x, enemy.y + enemy.r * 0.4, (dx / dist) * speed, (dy / dist) * speed);
+      fireEnemyBullet(state, enemy.x, enemy.y + enemy.r * 0.4, (dx / dist) * 150, (dy / dist) * 150);
     } else if (enemy.shape === 'mine') {
       enemy.gun = 999;
       for (let i = 0; i < 6; i += 1) {
         const angle = (i / 6) * Math.PI * 2;
         fireEnemyBullet(state, enemy.x, enemy.y, Math.cos(angle) * 72, Math.sin(angle) * 72);
+      }
+    } else if (enemy.shape === 'robot') {
+      if (state.campaignStage === 'breakout') {
+        enemy.gun = 2.1;
+        const dx = state.shipX - enemy.x;
+        const dy = state.shipY - enemy.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        fireEnemyBullet(state, enemy.x, enemy.y + enemy.r * 0.4, (dx / dist) * 120, (dy / dist) * 120);
+      } else {
+        enemy.gun = 1.45;
+        enemy.phase = 0.28;
+        fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, 0, 520);
       }
     } else {
       enemy.gun = 999;

@@ -123,6 +123,16 @@ export const BREAKOUT_CLEAR: VeraLine = {
 /** Spoken once, in the quiet after the first wave of a sector. */
 export const WAVE_CLEAR: VeraLine = { text: 'That wave is down. Stay with me.', mood: 'smiling' };
 
+export const ROSE_OPEN: VeraLine = {
+  text: 'These enemies are from the SuperPink Sector. Pink hulls, little bows.',
+  mood: 'smiling',
+};
+
+export const DARK_OPEN: VeraLine = {
+  text: 'These enemies are from the planet MegaDark. Black ships and red fire.',
+  mood: 'worried',
+};
+
 /** Transit between Tidehollow and Hollow Drift. The name is a placeholder. */
 export const SHATTER = {
   name: 'The Shatter Belt',

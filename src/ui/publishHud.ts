@@ -82,6 +82,7 @@ export function publishHud(
     Math.abs(prev.laserAimY - laserAimY) < 1 &&
     prev.laserHint === laserHint &&
     prev.shipId === shipId &&
+    prev.endless === (state.runKind === 'endless') &&
     prev.guideOn === (guide != null) &&
     Math.abs(prev.guideX - (guide?.x ?? 0)) < 2 &&
     Math.abs(prev.guideY - (guide?.y ?? 0)) < 2
@@ -119,6 +120,7 @@ export function publishHud(
     laserAimY,
     laserHint,
     shipId,
+    endless: state.runKind === 'endless',
     guideOn: guide != null,
     guideX: guide?.x ?? 0,
     guideY: guide?.y ?? 0,

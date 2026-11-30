@@ -108,11 +108,12 @@ export function difficulty(time: number): Difficulty {
 
 export { halfScreenRadius } from './fieldMath';
 
-export function rollAmmoAmount(rng: Rng): 100 | 200 | 400 {
+/** Box sizes. The two weight cutoffs stay put, so the drop rates do not change. */
+export function rollAmmoAmount(rng: Rng): 50 | 100 | 200 {
   const roll = rng.next();
-  if (roll < AMMO_WEIGHT_100) return 100;
-  if (roll < AMMO_WEIGHT_200) return 200;
-  return 400;
+  if (roll < AMMO_WEIGHT_100) return 50;
+  if (roll < AMMO_WEIGHT_200) return 100;
+  return 200;
 }
 
 export function createGame(

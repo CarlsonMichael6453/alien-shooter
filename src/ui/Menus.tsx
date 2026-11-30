@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ShipIcon } from './ShipIcon';
 import { CAMPAIGN_UNLOCK_SCORE, campaignCountLabel, campaignProgress, menuBestLabel } from '../game/campaign';
 import { BUNDLE_NAME, BUNDLE_PRICE_LABEL, PREMIUM_PRODUCTS, purchaseProduct, type Entitlements } from '../game/premium';
 import { SHIPS, shipUnlocked, type ShipStyle } from '../game/ships';
@@ -103,51 +104,35 @@ export function PauseMenu({ onResume, onSettings, onQuit }: { onResume: () => vo
   );
 }
 
+function ScoreRows({ rows, empty, sector }: { rows: Profile['scores']; empty: string; sector?: boolean }) {
+  if (rows.length === 0) return <Text style={styles.body}>{empty}</Text>;
+  return (
+    <>
+      {rows.map((entry, index) => (
+        <Text key={`${entry.at}-${index}`} style={styles.row}>
+          {index + 1}. {entry.score.toLocaleString('en-US')} · {sector ? `sector ${entry.wave}` : `wave ${entry.wave}`}
+        </Text>
+      ))}
+    </>
+  );
+}
+
 export function ScoreBoard({ profile, onClose }: { profile: Profile; onClose: () => void }) {
-  const rows = profile.scores.length > 0 ? profile.scores : [];
   return (
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, styles.scrim]}>
       <View style={styles.card}>
         <Text style={styles.kicker}>THIS DEVICE</Text>
         <Text style={styles.menuTitle}>HIGH SCORES</Text>
-        <ScrollView style={styles.list}>
-          {rows.length === 0 ? <Text style={styles.body}>No runs yet. Finish a game and the top 10 stay here.</Text> : null}
-          {rows.map((entry, index) => (
-            <Text key={`${entry.at}-${index}`} style={styles.row}>
-              {index + 1}. {entry.score.toLocaleString('en-US')} · wave {entry.wave}
-            </Text>
-          ))}
+        <ScrollView style={styles.scores}>
+          <Text style={styles.section}>Endless</Text>
+          <ScoreRows rows={profile.scores} empty="No endless runs yet." />
+          <Text style={styles.section}>Campaign</Text>
+          <ScoreRows rows={profile.campaignScores} empty="No campaign runs yet." sector />
         </ScrollView>
         <Pressable accessibilityRole="button" onPress={onClose} style={styles.primary}>
           <Text style={styles.primaryText}>CLOSE</Text>
         </Pressable>
       </View>
-    </View>
-  );
-}
-
-function ShipPreview({ shipId, wing, hull }: { shipId: string; wing: string; hull: string }) {
-  if (shipId === 'festive') {
-    return (
-      <View style={styles.preview}>
-        <View style={[styles.roof, { borderBottomColor: '#7A4828' }]} />
-        <View style={[styles.house, { backgroundColor: wing }]} />
-        <View style={styles.gum} />
-      </View>
-    );
-  }
-  return (
-    <View style={styles.preview}>
-      <View style={[styles.previewWing, { backgroundColor: wing, left: 2 }]} />
-      <View style={[styles.previewWing, { backgroundColor: wing, right: 2 }]} />
-      <View style={[styles.previewHull, { backgroundColor: hull }]} />
-      {shipId === 'superpink' ? (
-        <>
-          <View style={[styles.bow, { left: 1, backgroundColor: '#FF4FA3' }]} />
-          <View style={[styles.bow, { right: 1, backgroundColor: '#FFB3D9' }]} />
-        </>
-      ) : null}
-      {shipId === 'megadark' ? <View style={styles.darkEye} /> : null}
     </View>
   );
 }
@@ -197,7 +182,7 @@ export function ShipSelect({
                 }}
                 style={[styles.ship, selected ? styles.shipOn : null, open ? null : styles.shipLocked]}
               >
-                <ShipPreview shipId={ship.id} wing={ship.wing} hull={ship.hull} />
+                <ShipIcon shipId={ship.id} />
                 <View style={styles.shipCopy}>
                   <Text style={styles.shipName}>{ship.name}</Text>
                   <Text style={styles.shipNeed}>{!open ? need : selected ? 'Selected' : 'Unlocked'}</Text>
@@ -222,11 +207,11 @@ export function ShipSelect({
             {offer === 'bundle' ? (
               <View style={styles.bundleRow}>
                 {SHIPS.filter((ship) => ship.premium).map((ship) => (
-                  <ShipPreview key={ship.id} shipId={ship.id} wing={ship.wing} hull={ship.hull} />
+                  <ShipIcon key={ship.id} shipId={ship.id} />
                 ))}
               </View>
             ) : (
-              <ShipPreview shipId={offerShip.id} wing={offerShip.wing} hull={offerShip.hull} />
+              <ShipIcon shipId={offerShip.id} />
             )}
             <Text style={styles.sheetTitle}>{offer === 'bundle' ? BUNDLE_NAME : offerShip.name}</Text>
             <Text style={styles.body}>{offer === 'bundle' ? 'SuperPink, Festive, and MegaDark.' : 'Same handling. This theme restyles shots and power-ups.'}</Text>
@@ -427,6 +412,17 @@ const styles = StyleSheet.create({
   list: {
     maxHeight: 280,
   },
+  scores: {
+    maxHeight: 420,
+  },
+  section: {
+    color: '#7EF0FF',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 1.4,
+    marginTop: 8,
+    marginBottom: 6,
+  },
   row: {
     color: '#F4FBFF',
     fontSize: 16,
@@ -453,62 +449,6 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-  },
-  preview: {
-    width: 36,
-    height: 36,
-    marginRight: 8,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-  },
-  previewHull: {
-    width: 10,
-    height: 22,
-    borderTopLeftRadius: 8,
-    borderTopRightRadius: 8,
-  },
-  previewWing: {
-    position: 'absolute',
-    bottom: 6,
-    width: 12,
-    height: 8,
-    borderRadius: 2,
-  },
-  bow: {
-    position: 'absolute',
-    bottom: 8,
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-  roof: {
-    width: 0,
-    height: 0,
-    borderLeftWidth: 12,
-    borderRightWidth: 12,
-    borderBottomWidth: 10,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-  },
-  house: {
-    width: 18,
-    height: 12,
-    borderRadius: 2,
-  },
-  gum: {
-    position: 'absolute',
-    top: 6,
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: '#E23B3B',
-  },
-  darkEye: {
-    position: 'absolute',
-    bottom: 14,
-    width: 8,
-    height: 2,
-    backgroundColor: '#E10600',
   },
   shipCopy: {
     flex: 1,

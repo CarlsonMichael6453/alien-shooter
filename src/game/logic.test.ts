@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { AMMO_INTERVAL_SLOW, BULLET_SPEED, KEYBOARD_SPEED, LASER_DPS, RAPID_CONE, SHIP_MARGIN, SIDE_OFFSET, START_AMMO, STICK_SPEED } from './constants';
 import { LASER_AIM_RADIUS, laserAngleFromStick } from './laserAim';
-import { beamNose, chooseMissileTarget, createGame, difficulty, ensureTutorialDrop, halfScreenRadius, idleIntent, makeEnemy, rollAmmoAmount, step } from './logic';
+import { beamNose, chooseMissileTarget, createGame, difficulty, ensureTutorialDrop, halfScreenRadius, idleIntent, makeEnemy, quitToMenu, rollAmmoAmount, step } from './logic';
 import { createRng } from './rng';
 
 function playing(width = 400, height = 800) {
@@ -276,13 +276,33 @@ describe('simulation', () => {
     assert.equal(START_AMMO, 200);
   });
 
-  it('drops 100 most often and 400 least often', () => {
+  it('drops 50 most often and 200 least often', () => {
     const rng = createRng(4);
-    const counts = { 100: 0, 200: 0, 400: 0 };
+    const counts = { 50: 0, 100: 0, 200: 0 };
     for (let i = 0; i < 1000; i += 1) counts[rollAmmoAmount(rng)] += 1;
+    assert.ok(counts[50] > counts[100]);
     assert.ok(counts[100] > counts[200]);
-    assert.ok(counts[200] > counts[400]);
-    assert.ok(counts[400] > 40);
+    assert.ok(counts[200] > 40);
+    assert.equal(START_AMMO, 200);
+  });
+
+  it('returns an endless game over to a quiet menu', () => {
+    const state = playing();
+    state.mode = 'over';
+    state.score = 800;
+    state.ammo = 12;
+    state.lives = 0;
+    state.wave = 4;
+    state.enemies = [makeEnemy({ id: 3, x: 40, y: 40 })];
+    quitToMenu(state);
+    assert.equal(state.mode, 'ready');
+    assert.equal(state.runKind, 'endless');
+    assert.equal(state.score, 0);
+    assert.equal(state.ammo, START_AMMO);
+    assert.equal(state.lives, 3);
+    assert.equal(state.wave, 1);
+    assert.equal(state.enemies.length, 0);
+    assert.equal(state.boss, null);
   });
 
   it('sprays rapid fire inside a 30 degree cone without spending ammo', () => {
