@@ -236,7 +236,7 @@ export function beginBreakout(state: GameState): void {
   state.time = 0;
   state.score = 0;
   state.lives = state.lives > 0 ? state.lives : 3;
-  state.introText = 'Thalvek hangar bay. Blast out in your ship.';
+  state.introText = 'Azhurel hangar bay. Blast out in your ship.';
   state.introTimer = 1.1;
   state.sectorBanner = 1.1;
   state.spawnCooldown = 0.15;
