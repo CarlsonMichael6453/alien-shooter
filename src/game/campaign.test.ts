@@ -87,7 +87,7 @@ describe('campaign mode', () => {
     state.hold = false;
     state.commsText = '';
     state.introTimer = 0;
-    state.waveSpawned = 5;
+    state.waveSpawned = 20;
     state.enemies = [makeEnemy({ x: 40, y: 80 })];
     tickCampaign(state, 0.2);
     assert.equal(state.vera, false);
@@ -106,6 +106,30 @@ describe('campaign mode', () => {
     assert.equal(state.hold, false);
     tickCampaign(state, 0.2);
     assert.equal(state.campaignWave, 2);
+  });
+
+  it('does not say the boss taunt again after the miniboss falls', () => {
+    const state = createGame(390, 700);
+    beginCampaign(state, 1);
+    state.hold = false;
+    state.commsText = '';
+    state.commsQueue = [];
+    state.introTimer = 0;
+    state.campaignStage = 'miniboss';
+    state.campaignBriefed = false;
+    state.boss = null;
+    tickCampaign(state, 0.2);
+    assert.equal(state.commsName, 'SuperPink');
+    const taunt = state.commsText;
+    advanceComms(state);
+    state.hold = false;
+    tickCampaign(state, 0.2);
+    assert.ok(state.boss);
+    assert.equal(state.commsText, '');
+    assert.equal(onCampaignBossDown(state), false);
+    tickCampaign(state, 0.2);
+    assert.notEqual(state.commsText, taunt);
+    assert.ok(state.boss);
   });
 
   it('shows the boss taunt before the boss exists, and keeps it from firing', () => {
