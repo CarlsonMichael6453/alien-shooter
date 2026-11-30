@@ -21,7 +21,10 @@ import { bindControls } from '../web/bindControls';
 import { installWebGestureLock } from '../web/gestureLock';
 import { pulseHaptic } from './haptics';
 import { ArenaPickups, type ArenaPickupHandle } from './AbilityGlyph';
-import { advanceComms, beginBreakout, beginCampaign, beginFinale, beginShatter, campaignUnlocked as campaignIsOpen, devCampaignFromLocation, devSectorFromLocation, loadCampaign, saveCampaign, type CampaignProgress } from '../game/campaign';
+import { CAMPAIGN_SECTORS, advanceComms, beginBreakout, beginCampaign, beginFinale, beginShatter, campaignUnlocked as campaignIsOpen, devCampaignFromLocation, devSectorFromLocation, loadCampaign, resumeCheckpoint, saveCampaign, type CampaignProgress } from '../game/campaign';
+import { checkpointLabel, clearCheckpoint, loadCheckpoint, saveCheckpoint } from '../game/checkpoint';
+import type { CampaignCheckpoint } from '../game/types';
+import { TEST_BUILD_UNLOCK_CAMPAIGN } from '../game/testBuild';
 import { IntroScreen, PrologueScreen, SectorSelect, TransmissionScreen } from './StoryScreen';
 import { EMPTY_ENTITLEMENTS, rememberTestMode, startScoreFromLocation, testModeActive, type Entitlements } from '../game/premium';
 import { FRESH_PROFILE, loadProfile, playableShipId, recordCampaign, recordRun, saveProfile, selectShip, type Profile } from './profile';
@@ -83,6 +86,7 @@ const INITIAL_HUD: HudModel = {
   laserHint: false,
   shipId: 'classic',
   endless: true,
+  campaign: false,
   guideOn: false,
   guideX: 0,
   guideY: 0,
@@ -154,6 +158,8 @@ export function GameScreen() {
   const [campaignScreen, setCampaignScreen] = useState<null | 'intro' | 'transmission' | 'prologue' | 'select'>(null);
   const [testMode, setTestMode] = useState(false);
   const campaignRef = useRef<CampaignProgress>({ sector: 0, cleared: false, breakout: false, finale: false, belt: false });
+  const checkpointRef = useRef<CampaignCheckpoint | null>(null);
+  const [checkpointText, setCheckpointText] = useState<string | null>(null);
   const entitlementsRef = useRef<Entitlements>(EMPTY_ENTITLEMENTS);
   entitlementsRef.current = entitlements;
   const returnRef = useRef<UiMode>('none');
@@ -181,9 +187,11 @@ export function GameScreen() {
 
   const onPressRef = useRef(() => {});
   onPressRef.current = () => {
-    const mode = stateRef.current?.mode;
+    const current = stateRef.current;
+    const mode = current?.mode;
+    const campaignDeath = current?.runKind === 'campaign' && !current.campaignCleared;
     if (mode === 'ready') startRef.current = true;
-    else if (mode === 'over') restartRef.current = true;
+    else if (mode === 'over' && !campaignDeath) restartRef.current = true;
     if (controlsRef.current.frame().firing) triggerPulseRef.current = true;
     if (Platform.OS === 'web') activateKeepAwakeAsync().catch(() => {});
     if (Platform.OS === 'web') audio.unlock();
@@ -261,7 +269,7 @@ export function GameScreen() {
     let cancel = false;
     const store = storeRef.current;
     void (async () => {
-      const [progress, saved, rating, audioSettings, messageSettings, savedScheme, savedProfile, laserSeen, campaignSaved] = await Promise.all([
+      const [progress, saved, rating, audioSettings, messageSettings, savedScheme, savedProfile, laserSeen, campaignSaved, checkpointSaved] = await Promise.all([
         loadTutorial(store),
         loadLayout(store),
         loadRatingMemory(store),
@@ -271,10 +279,13 @@ export function GameScreen() {
         loadProfile(store),
         loadLaserHintSeen(store),
         loadCampaign(store),
+        loadCheckpoint(store),
       ]);
       if (cancel) return;
       laserHintSeenRef.current = laserSeen;
       campaignRef.current = campaignSaved;
+      checkpointRef.current = checkpointSaved;
+      setCheckpointText(checkpointSaved ? checkpointLabel(checkpointSaved) : null);
       tutorialRef.current = progress;
       savedLayoutRef.current = saved;
       ratingRef.current = rating;
@@ -409,6 +420,12 @@ export function GameScreen() {
               campaignRef.current = progress;
               void saveCampaign(storeRef.current, progress);
             }
+          }
+          const mark = state.checkpoint;
+          if (mark && mark !== checkpointRef.current) {
+            checkpointRef.current = mark;
+            setCheckpointText(checkpointLabel(mark));
+            void saveCheckpoint(storeRef.current, mark);
           }
           const aiming = state.laserTimer > 0;
           if (aiming && !laserWasOnRef.current && !laserHintSeenRef.current) {
@@ -702,7 +719,7 @@ export function GameScreen() {
               else if (jump === 'breakout') beginBreakout(current);
               else if (jump === 'asteroids') beginShatter(current, campaignRef.current.sector);
               else if (typeof jump === 'number') beginCampaign(current, jump);
-              else if (campaignRef.current.breakout || campaignDev || entitlementsRef.current.unlockAll) setCampaignScreen('select');
+              else if (TEST_BUILD_UNLOCK_CAMPAIGN || campaignRef.current.breakout || campaignDev || entitlementsRef.current.unlockAll) setCampaignScreen('select');
               else setCampaignScreen('intro');
               if (Platform.OS === 'web') {
                 try {
@@ -716,7 +733,7 @@ export function GameScreen() {
               const current = stateRef.current;
               if (current) advanceComms(current);
             }}
-            campaignUnlocked={campaignIsOpen(profile.bestScore, campaignDev || entitlements.unlockAll)}
+            campaignUnlocked={TEST_BUILD_UNLOCK_CAMPAIGN || campaignIsOpen(profile.bestScore, campaignDev || entitlements.unlockAll)}
             testMode={testMode}
             onPause={() => openUi('pause', 'none')}
             onResume={() => openUi('none')}
@@ -729,6 +746,12 @@ export function GameScreen() {
             }}
             onRestart={() => {
               restartRef.current = true;
+            }}
+            onRetry={() => {
+              const current = stateRef.current;
+              const saved = checkpointRef.current;
+              if (current && saved) resumeCheckpoint(current, saved);
+              else restartRef.current = true;
             }}
             onMenu={() => {
               const current = stateRef.current;
@@ -763,11 +786,26 @@ export function GameScreen() {
         ) : null}
         {campaignScreen === 'select' ? (
           <SectorSelect
-            unlockedThrough={campaignRef.current.sector}
-            breakout={campaignRef.current.breakout}
-            belt={campaignRef.current.belt}
-            finale={campaignRef.current.finale || entitlements.unlockAll}
+            unlockedThrough={TEST_BUILD_UNLOCK_CAMPAIGN ? CAMPAIGN_SECTORS.length - 1 : campaignRef.current.sector}
+            breakout={TEST_BUILD_UNLOCK_CAMPAIGN || campaignRef.current.breakout}
+            belt={TEST_BUILD_UNLOCK_CAMPAIGN || campaignRef.current.belt}
+            finale={TEST_BUILD_UNLOCK_CAMPAIGN || campaignRef.current.finale || entitlements.unlockAll}
             all={entitlements.unlockAll}
+            checkpoint={checkpointText}
+            onContinue={() => {
+              const current = stateRef.current;
+              const saved = checkpointRef.current;
+              if (current && saved) resumeCheckpoint(current, saved);
+              setCampaignScreen(null);
+            }}
+            onNewCampaign={() => {
+              checkpointRef.current = null;
+              setCheckpointText(null);
+              const current = stateRef.current;
+              if (current) current.checkpoint = null;
+              void clearCheckpoint(storeRef.current);
+              setCampaignScreen('intro');
+            }}
             onBelt={() => {
               const current = stateRef.current;
               if (current) beginShatter(current, campaignRef.current.sector);
