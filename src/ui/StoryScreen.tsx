@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { audio } from '../audio/arcade';
 import { SHATTER, STORY, STORY_SECTORS, INTRO_TEXT, PROLOGUE_LINES, TRANSMISSION_LINE } from '../game/story';
 import { veraPortrait } from './veraPortrait';
@@ -156,7 +156,8 @@ export function SectorSelect({
 }) {
   const [confirmNew, setConfirmNew] = useState(false);
   return (
-    <View style={styles.intro}>
+    <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.intro, styles.sectorScreen]}>
+      <ScrollView style={styles.menuScroller} contentContainerStyle={styles.menuContent} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>{STORY.routes}</Text>
       {checkpoint ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Continue" onPress={onContinue} style={styles.row}>
@@ -198,6 +199,7 @@ export function SectorSelect({
         <Text style={[styles.rowText, all || finale ? null : styles.locked]}>{STORY.vera}</Text>
       </Pressable>
       <Pressable accessibilityRole="button" onPress={onClose} style={styles.row}><Text style={styles.hint}>Back</Text></Pressable>
+      </ScrollView>
       {confirmNew ? (
         <View ref={markUi} style={styles.confirm}>
           <Text style={styles.title}>New Campaign</Text>
@@ -232,6 +234,19 @@ const styles = StyleSheet.create({
     padding: 28,
     justifyContent: 'center',
     zIndex: 40,
+  },
+  sectorScreen: {
+    padding: 0,
+    justifyContent: 'flex-start',
+  },
+  menuScroller: {
+    flex: 1,
+    width: '100%',
+  },
+  menuContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    padding: 28,
   },
   introBlock: {
     alignSelf: 'stretch',
