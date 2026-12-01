@@ -1,3 +1,4 @@
+import { wireHitsShip } from './campaign';
 import { BOMB_BLAST_TIME, BOMB_DAMAGE, BULLET_DAMAGE, INVULN_TIME, LASER_DPS, MAX_INVENTORY, MISSILE_DAMAGE, SHIP_HIT_RADIUS } from './constants';
 import { beamNose } from './beam';
 import { damageBoss } from './enemies';
@@ -135,12 +136,7 @@ export function collide(state: GameState, dt: number): void {
   const door = doorBand(state);
   if (door && state.shipY - SHIP_HIT_RADIUS <= door.bottom && state.shipY + SHIP_HIT_RADIUS >= door.top) strike();
   for (const wire of state.tripwires) {
-    const cycle = ((wire.cycle % 1) + 1) % 1;
-    const hot = cycle >= 0.34 && cycle < 0.72;
-    if (!hot) continue;
-    if (Math.abs(state.shipY - wire.y) > 12 + SHIP_HIT_RADIUS) continue;
-    if (Math.abs(state.shipX - wire.gapX) <= wire.gapW / 2) continue;
-    strike();
+    if (wireHitsShip(wire, state.width, state.shipX, state.shipY, SHIP_HIT_RADIUS)) strike();
   }
   for (const enemy of state.enemies) {
     if (deadEnemies.has(enemy.id)) continue;

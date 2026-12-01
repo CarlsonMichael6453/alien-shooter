@@ -137,6 +137,8 @@ export function createGame(
     breakoutBoss: false,
     breakoutCleared: false,
     tripwires: [],
+    tripwireTimer: 0,
+    tripwireSide: 0,
     robotTimer: 2.2,
     campaignWave: 1,
     vera: false,
@@ -437,6 +439,8 @@ function restart(state: GameState): void {
   state.bullets = [];
   state.enemies = [];
   state.tripwires = [];
+  state.tripwireTimer = 0.4;
+  state.tripwireSide = 0;
   state.robotTimer = 2.2;
   state.pickups = [];
   state.bomb = null;

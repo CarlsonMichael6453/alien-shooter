@@ -4,14 +4,13 @@ export type EnemyKind = 'alien' | 'asteroid';
 
 export type EnemyShape = 'saucer' | 'dart' | 'rock' | 'cruiser' | 'battleship' | 'carrier' | 'weaver' | 'mine' | 'lance' | 'robot';
 
-/** A breakout beam that fades in, holds, then fades out. Hot only while it is held. */
+/** A solid red escape beam. It covers one half of the screen, drifts up, then leaves. */
 export interface Tripwire {
   y: number;
-  gapX: number;
-  gapW: number;
-  /** 0..1 position in the fade cycle. */
-  cycle: number;
-  speed: number;
+  /** 0 starts at the left wall. 1 starts at the right wall. */
+  side: 0 | 1;
+  /** Pixels of upward travel left before the beam is removed. */
+  rise: number;
 }
 
 export type PickupKind = 'ammo' | 'rapid' | 'bomb' | 'laser' | 'shield' | 'wingman' | 'warp' | 'missiles';
@@ -164,6 +163,10 @@ export interface GameState {
   breakoutBoss: boolean;
   breakoutCleared: boolean;
   tripwires: Tripwire[];
+  /** Seconds until the next half-width escape beam. */
+  tripwireTimer: number;
+  /** Side of the next escape beam. */
+  tripwireSide: 0 | 1;
   /** Seconds until the next corridor robot. */
   robotTimer: number;
   campaignWave: number;

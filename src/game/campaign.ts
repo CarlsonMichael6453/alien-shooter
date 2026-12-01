@@ -1,5 +1,5 @@
 import { markCheckpoint } from './checkpoint';
-import type { CampaignCheckpoint, GameState } from './types';
+import type { CampaignCheckpoint, GameState, Tripwire } from './types';
 import type { Kv } from '../ui/kv';
 import type { EnemyShape } from './types';
 import {
@@ -240,29 +240,42 @@ export function beginBreakout(state: GameState): void {
   state.sectorBanner = 1.4;
   state.spawnCooldown = 0.35;
   state.robotTimer = 2.2;
-  layTripwires(state);
+  state.tripwireSide = 0;
+  state.tripwireTimer = 0;
+  spawnTripwire(state);
   markCheckpoint(state, 'breakout', 0);
 }
 
-function layTripwires(state: GameState): void {
-  const lanes = [0.3, 0.48, 0.66];
-  state.tripwires = lanes.map((lane, index) => ({
-    y: state.height * lane,
-    gapX: state.width * (0.3 + index * 0.18),
-    gapW: 96,
-    cycle: index * 0.33,
-    speed: 0.2,
-  }));
+/** Solid red. One beam, no cyan fade. */
+export const WIRE_COLOR = 'rgba(255, 48, 56, 1)';
+export const WIRE_THICKNESS = 6;
+const WIRE_RISE = 64;
+const WIRE_SPEED = 84;
+const WIRE_GAP = 0.45;
+
+export function wireSpan(width: number, side: 0 | 1): { x: number; w: number } {
+  const w = width / 2;
+  return { x: side === 0 ? 0 : w, w };
 }
 
-export function wireHot(cycle: number): boolean {
-  return cycle >= 0.34 && cycle < 0.72;
+export function wireHitsShip(wire: Tripwire, width: number, shipX: number, shipY: number, radius: number): boolean {
+  const span = wireSpan(width, wire.side);
+  const top = wire.y - WIRE_THICKNESS / 2;
+  const bottom = wire.y + WIRE_THICKNESS / 2;
+  const closestX = Math.max(span.x, Math.min(shipX, span.x + span.w));
+  const closestY = Math.max(top, Math.min(shipY, bottom));
+  const dx = shipX - closestX;
+  const dy = shipY - closestY;
+  return dx * dx + dy * dy <= radius * radius;
 }
 
-export function wireAlpha(cycle: number): number {
-  if (cycle < 0.34) return (cycle / 0.34) * 0.45;
-  if (cycle < 0.72) return 1;
-  return Math.max(0, 1 - (cycle - 0.72) / 0.28);
+function spawnTripwire(state: GameState): void {
+  state.tripwires.push({
+    y: state.height * 0.62,
+    side: state.tripwireSide,
+    rise: WIRE_RISE,
+  });
+  state.tripwireSide = state.tripwireSide === 0 ? 1 : 0;
 }
 
 function tickTripwires(state: GameState, dt: number): void {
@@ -270,14 +283,18 @@ function tickTripwires(state: GameState, dt: number): void {
     if (state.breakoutBoss) state.tripwires = [];
     return;
   }
-  if (state.tripwires.length === 0) layTripwires(state);
-  state.tripwires.forEach((wire, index) => {
-    wire.cycle = (wire.cycle + wire.speed * dt) % 1;
-    wire.gapX += Math.sin(state.time * 0.35 + index) * 18 * dt;
-    const margin = wire.gapW;
-    if (wire.gapX < margin) wire.gapX = margin;
-    if (wire.gapX > state.width - margin) wire.gapX = state.width - margin;
-  });
+  const before = state.tripwires.length;
+  for (const wire of state.tripwires) {
+    const step = WIRE_SPEED * dt;
+    wire.y -= step;
+    wire.rise -= step;
+  }
+  state.tripwires = state.tripwires.filter((wire) => wire.rise > 0);
+  if (before > 0 && state.tripwires.length === 0) state.tripwireTimer = WIRE_GAP;
+  if (state.tripwires.length > 0) return;
+  state.tripwireTimer -= dt;
+  if (state.tripwireTimer > 0) return;
+  spawnTripwire(state);
 }
 
 function tickRobots(state: GameState, dt: number): void {

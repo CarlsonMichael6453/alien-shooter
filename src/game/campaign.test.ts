@@ -90,18 +90,43 @@ describe('campaign mode', () => {
     assert.equal(state.commsText, BREAKOUT_DIRECTIONS[1].text);
   });
 
-  it('lays fading tripwires and walks a robot across the corridors', () => {
+  it('sends solid red half-width beams up, alternating sides', () => {
     const state = createGame(390, 700);
     beginBreakout(state);
     state.mode = 'playing';
-    assert.equal(state.tripwires.length, 3);
+    state.hold = false;
+    state.commsText = '';
+    state.introTimer = 0;
+    assert.equal(state.tripwires.length, 1);
+    assert.equal(state.tripwires[0].side, 0);
+    const y = state.tripwires[0].y;
+    tickCampaign(state, 0.2);
+    assert.ok(state.tripwires[0].y < y);
     state.tripwires[0].y = state.shipY;
-    state.tripwires[0].cycle = 0.5;
-    state.tripwires[0].gapX = 0;
-    state.tripwires[0].gapW = 20;
+    state.tripwires[0].rise = 400;
+    state.shipX = state.width * 0.2;
     const lives = state.lives;
     step(state, idleIntent(), 0.05);
     assert.ok(state.lives < lives || state.invuln > 0);
+    const safe = createGame(390, 700);
+    beginBreakout(safe);
+    safe.mode = 'playing';
+    safe.hold = false;
+    safe.commsText = '';
+    safe.introTimer = 0;
+    safe.tripwires[0].y = safe.shipY;
+    safe.tripwires[0].rise = 400;
+    safe.shipX = safe.width * 0.8;
+    const safeLives = safe.lives;
+    step(safe, idleIntent(), 0.05);
+    assert.equal(safe.lives, safeLives);
+    assert.equal(safe.invuln, 0);
+    safe.tripwires[0].rise = 1;
+    tickCampaign(safe, 0.1);
+    assert.equal(safe.tripwires.length, 0);
+    tickCampaign(safe, 0.5);
+    assert.equal(safe.tripwires.length, 1);
+    assert.equal(safe.tripwires[0].side, 1);
     const fresh = createGame(390, 700);
     beginBreakout(fresh);
     fresh.mode = 'playing';
