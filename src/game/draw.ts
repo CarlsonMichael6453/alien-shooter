@@ -1,5 +1,5 @@
 import { hexPoints } from './abilityArt';
-import { wireAlpha } from './campaign';
+import { WIRE_COLOR, WIRE_THICKNESS, wireSpan } from './campaign';
 import { SHATTER, STORY_SECTORS } from './story';
 import { menuShipBob, prefersReducedMotion } from './motion';
 import { LASER_PINCH, candyGlowQuad, candyQuads, laserLength } from './candyCane';
@@ -1046,14 +1046,8 @@ function drawShield(painter: Painter, state: GameState, pack: ShipTheme): void {
 }
 
 function drawTripwire(painter: Painter, state: GameState, wire: GameState['tripwires'][number]): void {
-  const alpha = wireAlpha(wire.cycle);
-  if (alpha <= 0.02) return;
-  const hot = wire.cycle >= 0.34 && wire.cycle < 0.72;
-  const color = hot ? `rgba(255, 70, 78, ${0.45 + alpha * 0.55})` : `rgba(143, 231, 234, ${alpha})`;
-  const gapStart = wire.gapX - wire.gapW / 2;
-  const gapEnd = wire.gapX + wire.gapW / 2;
-  if (gapStart > 0) painter.fillRect(0, wire.y - 2, gapStart, 4, color);
-  if (gapEnd < state.width) painter.fillRect(gapEnd, wire.y - 2, state.width - gapEnd, 4, color);
+  const span = wireSpan(state.width, wire.side);
+  painter.fillRect(span.x, wire.y - WIRE_THICKNESS / 2, span.w, WIRE_THICKNESS, WIRE_COLOR);
 }
 
 function drawHangarDoor(painter: Painter, state: GameState): void {
