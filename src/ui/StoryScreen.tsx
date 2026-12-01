@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { audio } from '../audio/arcade';
 import { SHATTER, STORY, STORY_SECTORS, INTRO_TEXT, PROLOGUE_LINES, TRANSMISSION_LINE } from '../game/story';
+import { TypedBlock, useTypedLine } from './typedLine';
 import { veraPortrait } from './veraPortrait';
 
 function Starfield() {
@@ -41,21 +41,10 @@ function markUi(node: unknown): void {
 }
 
 export function IntroScreen({ onDone }: { onDone: () => void }) {
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    if (count >= INTRO_TEXT.length) return;
-    const id = setTimeout(() => {
-      setCount((value) => {
-        const letter = INTRO_TEXT[value];
-        if (letter && letter !== ' ' && letter !== '\n') audio.typeBlip();
-        return value + 1;
-      });
-    }, 18);
-    return () => clearTimeout(id);
-  }, [count]);
+  const line = useTypedLine(INTRO_TEXT);
   const skip = () => {
-    if (count < INTRO_TEXT.length) {
-      setCount(INTRO_TEXT.length);
+    if (!line.done) {
+      line.finish();
       return;
     }
     onDone();
@@ -63,10 +52,7 @@ export function IntroScreen({ onDone }: { onDone: () => void }) {
   return (
     <Pressable ref={markUi} accessibilityRole="button" accessibilityLabel="Skip intro" onPress={skip} style={styles.intro}>
       <Starfield />
-      <View style={styles.introBlock}>
-        <Text accessible={false} style={[styles.introLine, styles.introReserve]}>{INTRO_TEXT}</Text>
-        <Text style={[styles.introLine, styles.introTyped]}>{INTRO_TEXT.slice(0, count)}</Text>
-      </View>
+      <TypedBlock text={INTRO_TEXT} count={line.count} textStyle={styles.introLine} />
       <Text style={styles.hint}>Tap to skip</Text>
     </Pressable>
   );
@@ -99,12 +85,19 @@ export function TransmissionScreen({ onDone }: { onDone: () => void }) {
 export function PrologueScreen({ onDone }: { onDone: () => void }) {
   const [index, setIndex] = useState(0);
   const beat = PROLOGUE_LINES[index];
+  const typing = beat.name === 'Vera';
+  const line = useTypedLine(beat.text, typing);
+  const bodyStyle = [styles.body, beat.name === 'Vera' ? styles.veraLine : null, beat.name === 'Narration' ? styles.narration : null];
   return (
     <Pressable
       ref={markUi}
       accessibilityRole="button"
       accessibilityLabel="Continue"
       onPress={() => {
+        if (typing && !line.done) {
+          line.finish();
+          return;
+        }
         if (index < PROLOGUE_LINES.length - 1) setIndex(index + 1);
         else onDone();
       }}
@@ -118,7 +111,7 @@ export function PrologueScreen({ onDone }: { onDone: () => void }) {
           <View style={styles.portrait}><Text style={styles.portraitText}>{beat.name.slice(0, 1)}</Text></View>
         )}
         <Text style={[styles.name, beat.name === 'Vera' ? styles.veraLine : null, beat.name === 'Narration' ? styles.narration : null]}>{beat.name}</Text>
-        <Text style={[styles.body, beat.name === 'Vera' ? styles.veraLine : null, beat.name === 'Narration' ? styles.narration : null]}>{beat.text}</Text>
+        {typing ? <TypedBlock text={beat.text} count={line.count} textStyle={bodyStyle} /> : <Text style={bodyStyle}>{beat.text}</Text>}
         <Text style={styles.hint}>{index < PROLOGUE_LINES.length - 1 ? 'Tap' : 'To the ship'}</Text>
       </View>
     </Pressable>
@@ -248,22 +241,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 28,
   },
-  introBlock: {
-    alignSelf: 'stretch',
-  },
   introLine: {
     color: '#FFFFFF',
     fontSize: 17,
     lineHeight: 25,
-  },
-  introReserve: {
-    color: 'transparent',
-  },
-  introTyped: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
   },
   transmission: {
     color: '#FFFFFF',
