@@ -4,7 +4,7 @@ import { collide } from './combat';
 import { createGame, idleIntent, makeEnemy, step } from './logic';
 import { shipUnlocked } from './ships';
 import { EMPTY_ENTITLEMENTS } from './premium';
-import { BREAKOUT_CLEAR, BREAKOUT_DIRECTIONS, DARK_OPEN, INTRO_TEXT, PROLOGUE_LINES, ROSE_OPEN, SHATTER_LINES, SOCKET_LINE, WAVE_CLEAR } from './story';
+import { BREAKOUT_CLEAR, BREAKOUT_DIRECTIONS, CELL_COMMAND, DARK_OPEN, INTRO_TEXT, PROLOGUE_LINES, ROSE_OPEN, SHATTER_LINES, SOCKET_LINE, WAVE_CLEAR } from './story';
 import {
   CAMPAIGN_SECTORS,
   CAMPAIGN_UNLOCK_SCORE,
@@ -53,12 +53,9 @@ describe('campaign mode', () => {
       "You were sent on an exploratory mission to map the Veil Routes, hidden jump paths to worlds not yet reached. They're the only known way to cross the dark unseen.\n\nAmong your travels, your path was interrupted by an obscure race called the Azhurel, who captured you shortly afterward with intent to extract the mapped data from your ship's memory core.\n\nYou wake in a cell inside their ship.",
     );
     assert.equal(PROLOGUE_LINES[0]?.text, 'Phew! I thought I lost ya.');
-    assert.equal(PROLOGUE_LINES[1]?.text, "I'm Vera, a friend on the outside.");
+    assert.equal(PROLOGUE_LINES.slice(1).map((line) => line.text).join(' '), CELL_COMMAND);
     assert.equal(PROLOGUE_LINES[1]?.mood, 'smiling');
-    assert.equal(PROLOGUE_LINES[2]?.text, "I'm here to get you out. Stay with me.");
-    assert.equal(PROLOGUE_LINES[3]?.text, "I'm sneaking into their system. Move quick, before they kick me out.");
-    assert.equal(PROLOGUE_LINES[4]?.text, "Get off that ship and I'll meet you right outside. I promise.");
-    assert.equal(PROLOGUE_LINES[4]?.mood, 'smiling');
+    assert.equal(PROLOGUE_LINES[3]?.mood, 'smiling');
     assert.equal(BREAKOUT_CLEAR.text, "There you are. I'm right here with you.");
     assert.equal(BREAKOUT_CLEAR.mood, 'smiling');
     assert.equal(SOCKET_LINE.text, 'Five sockets filled. Prisms! Five prisms.');

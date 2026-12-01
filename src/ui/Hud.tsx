@@ -25,6 +25,7 @@ import type { Entitlements } from '../game/premium';
 import type { Profile } from './profile';
 import { markFireZone, markIgnoresPointer, markLaserZone } from '../web/bindControls';
 import { styles } from './hudStyles';
+import { TypedBlock, useTypedLine } from './typedLine';
 import { TutorialPrompt } from './TutorialPrompt';
 import { FireCatcher, LaserAimStick } from './FireControls';
 import { ButtonLayoutBar, EditorBar, SettingsMenu } from './HudMenus';
@@ -326,17 +327,38 @@ export function Overlay({
       ) : null}
       <VeraCutout mood={model.commsMood || 'neutral'} active={model.commsName === 'Vera' && !!model.commsMood && !!model.commsText} />
       {model.commsText ? (
-        <View pointerEvents="none" style={[styles.comms, model.commsName === 'Vera' ? styles.commsBeside : null]}>
-          <Text style={[styles.commsName, model.commsName === 'Vera' ? styles.commsVeraName : null, model.commsName === 'Narration' ? styles.commsNarration : null]}>{model.commsName}</Text>
-          <Text style={[styles.commsText, model.commsName === 'Vera' ? styles.commsVeraText : null, model.commsName === 'Narration' ? styles.commsNarration : null]}>{model.commsText}</Text>
-        </View>
-      ) : null}
-      {model.commsText ? (
-        <Pressable ref={markUi} accessibilityRole="button" accessibilityLabel="Skip message" onPress={onAdvanceComms} style={styles.commsSkip}>
-          <Text style={styles.commsSkipText}>Tap</Text>
-        </Pressable>
+        <CommsLine name={model.commsName} text={model.commsText} onAdvance={onAdvanceComms} />
       ) : null}
     </View>
+  );
+}
+
+function CommsLine({ name, text, onAdvance }: { name: string; text: string; onAdvance: () => void }) {
+  const vera = name === 'Vera';
+  const line = useTypedLine(text, vera);
+  const textStyle = [styles.commsText, vera ? styles.commsVeraText : null, name === 'Narration' ? styles.commsNarration : null];
+  return (
+    <>
+      <View pointerEvents="none" style={[styles.comms, vera ? styles.commsBeside : null]}>
+        <Text style={[styles.commsName, vera ? styles.commsVeraName : null, name === 'Narration' ? styles.commsNarration : null]}>{name}</Text>
+        {vera ? <TypedBlock text={text} count={line.count} textStyle={textStyle} /> : <Text style={textStyle}>{text}</Text>}
+      </View>
+      <Pressable
+        ref={markUi}
+        accessibilityRole="button"
+        accessibilityLabel="Skip message"
+        onPress={() => {
+          if (vera && !line.done) {
+            line.finish();
+            return;
+          }
+          onAdvance();
+        }}
+        style={styles.commsSkip}
+      >
+        <Text style={styles.commsSkipText}>Tap</Text>
+      </Pressable>
+    </>
   );
 }
 
