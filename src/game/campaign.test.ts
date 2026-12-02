@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { collide } from './combat';
+import { tickHeavyGuns } from './enemies';
 import { createGame, idleIntent, makeEnemy, step } from './logic';
 import { shipUnlocked } from './ships';
 import { EMPTY_ENTITLEMENTS } from './premium';
@@ -42,7 +43,7 @@ describe('campaign mode', () => {
   });
 
   it('does not unlock the premium ships', () => {
-    assert.equal(shipUnlocked({ id: 'superpink', name: 'SuperPink', score: 0, wave: 1, premium: true, productId: 'ship_superpink', wing: '', hull: '', core: '', accent: '' }, 20000, 20, EMPTY_ENTITLEMENTS), false);
+    assert.equal(shipUnlocked({ id: 'superpink', name: 'SuperPink', score: 0, wave: 1, premium: true, productId: 'ship_superpink', wing: '', hull: '', core: '', accent: '' }, 20000, 20, EMPTY_ENTITLEMENTS, false), false);
   });
 
   it('names the six story sectors and reads a sector jump', () => {
@@ -187,6 +188,43 @@ describe('campaign mode', () => {
     dark.introTimer = 0;
     for (let i = 0; i < 8; i += 1) tickCampaign(dark, 0.7);
     assert.equal(dark.enemies.some((enemy) => enemy.shape === 'robot'), true);
+  });
+
+  it('fires pink shots from Rosefall and red shots from Umbral Deep', () => {
+    const roseColors = new Set(['#FF4FA3', '#C43BFF', '#FFF7FC']);
+    const redColors = new Set(['#E10600', '#FF3030', '#FF6B6B']);
+    const rose = createGame(390, 700);
+    beginCampaign(rose, 1);
+    advanceComms(rose);
+    rose.hold = false;
+    rose.introTimer = 0;
+    rose.spawnCooldown = 0;
+    for (let i = 0; i < 8; i += 1) tickCampaign(rose, 0.7);
+    assert.ok(rose.enemies.length > 0);
+    assert.ok(rose.enemies.every((enemy) => enemy.gun < 900));
+    for (const enemy of rose.enemies) {
+      enemy.y = 120;
+      enemy.gun = 0;
+    }
+    tickHeavyGuns(rose, 0.05);
+    assert.ok(rose.enemyBullets.length > 0);
+    assert.ok(rose.enemyBullets.every((bullet) => bullet.color != null && roseColors.has(bullet.color)));
+    const dark = createGame(390, 700);
+    beginCampaign(dark, 5);
+    advanceComms(dark);
+    dark.hold = false;
+    dark.introTimer = 0;
+    dark.spawnCooldown = 0;
+    for (let i = 0; i < 8; i += 1) tickCampaign(dark, 0.7);
+    assert.ok(dark.enemies.length > 0);
+    assert.ok(dark.enemies.every((enemy) => enemy.gun < 900));
+    for (const enemy of dark.enemies) {
+      enemy.y = 120;
+      enemy.gun = 0;
+    }
+    tickHeavyGuns(dark, 0.05);
+    assert.ok(dark.enemyBullets.length > 0);
+    assert.ok(dark.enemyBullets.every((bullet) => bullet.color != null && redColors.has(bullet.color)));
   });
 
   it('holds Vera until the field is clear, then shows her between waves', () => {

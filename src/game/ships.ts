@@ -1,4 +1,5 @@
 import { hasEntitlement } from './premium';
+import { TEST_BUILD_UNLOCK_SHIPS } from './testBuild';
 
 export interface ShipStyle {
   id: string;
@@ -37,8 +38,9 @@ export function shipUnlocked(
   bestScore: number,
   bestWave: number,
   entitlements: { owned: readonly string[]; unlockAll: boolean } = { owned: [], unlockAll: false },
+  testUnlock: boolean = TEST_BUILD_UNLOCK_SHIPS,
 ): boolean {
-  if (entitlements.unlockAll) return true;
+  if (testUnlock || entitlements.unlockAll) return true;
   if (ship.premium) return ship.productId != null && hasEntitlement(entitlements, ship.productId);
   return bestScore >= ship.score || bestWave >= ship.wave;
 }

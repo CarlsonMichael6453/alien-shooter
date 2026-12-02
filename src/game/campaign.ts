@@ -450,6 +450,16 @@ function enterShatter(state: GameState): void {
   presentComms(state);
 }
 
+/** Rosefall and Umbral ships start with a live gun. Other darts and saucers stay silent. */
+function openingGun(sector: number, shape: EnemyShape): number {
+  if (sector === 1 && (shape === 'saucer' || shape === 'dart' || shape === 'cruiser')) return 0.85;
+  if (sector === 5 && (shape === 'cruiser' || shape === 'carrier')) return 1.05;
+  if (shape === 'weaver') return 0.7;
+  if (shape === 'mine') return 1;
+  if (shape === 'robot') return 0.45;
+  return 999;
+}
+
 function spawnGrunt(state: GameState, shape: EnemyShape): void {
   const radius = shape === 'cruiser' || shape === 'carrier' ? 30 : shape === 'rock' ? 18 : 15;
   const pad = radius + 16;
@@ -473,7 +483,7 @@ function spawnGrunt(state: GameState, shape: EnemyShape): void {
     score: 40 + state.campaignSector * 10,
     hp: scaledHp(shape === 'cruiser' ? 8 : shape === 'lance' || shape === 'robot' ? 4 : shape === 'mine' ? 2 : 3, state),
     maxHp: scaledHp(shape === 'cruiser' ? 8 : shape === 'lance' || shape === 'robot' ? 4 : shape === 'mine' ? 2 : 3, state),
-    gun: shape === 'weaver' ? 0.7 : shape === 'mine' ? 1 : shape === 'robot' ? 0.45 : 999,
+    gun: openingGun(state.campaignSector, shape),
   });
   const spawned = state.enemies[state.enemies.length - 1];
   if (spawned.shape === 'weaver') {
