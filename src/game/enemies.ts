@@ -136,6 +136,20 @@ export function tickHeavyGuns(state: GameState, dt: number): void {
 export function moveEnemyBullets(state: GameState, dt: number): void {
   const pace = warpPace(state);
   for (const bullet of state.enemyBullets) {
+    if (bullet.homing != null && bullet.homing > 0) {
+      // Tide torpedoes: steer toward the ship, capped turn rate, then fly straight.
+      bullet.homing -= dt * pace;
+      const speed = Math.hypot(bullet.vx, bullet.vy) || 1;
+      const want = Math.atan2(state.shipY - bullet.y, state.shipX - bullet.x);
+      const now = Math.atan2(bullet.vy, bullet.vx);
+      let turn = want - now;
+      while (turn > Math.PI) turn -= Math.PI * 2;
+      while (turn < -Math.PI) turn += Math.PI * 2;
+      const step = Math.max(-2.4 * dt * pace, Math.min(2.4 * dt * pace, turn));
+      const angle = now + step;
+      bullet.vx = Math.cos(angle) * speed;
+      bullet.vy = Math.sin(angle) * speed;
+    }
     bullet.x += bullet.vx * dt * pace;
     bullet.y += bullet.vy * dt * pace;
   }
@@ -209,7 +223,11 @@ export function tickBoss(state: GameState, dt: number): void {
     boss.x = state.width - 70;
     boss.dir = -1;
   }
-  if (boss.patternTime > 3.6) {
+  // In the campaign finale, tuneFinale owns the pattern: it runs Vera's
+  // phases and her aurelith cycle (pattern 3 = channelling, she fires from
+  // campaign code in that power's colour instead of the generic patterns).
+  const finale = state.runKind === 'campaign' && state.campaignStage === 'finale';
+  if (!finale && boss.patternTime > 3.6) {
     boss.pattern = (boss.pattern + 1) % 3;
     boss.patternTime = 0;
     boss.cooldown = 0.3;

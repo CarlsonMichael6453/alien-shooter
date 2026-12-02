@@ -134,6 +134,21 @@ describe('two-finger controls', () => {
     assert.equal(controls.frame().firing, false);
   });
 
+  it('fires while the left mouse button is held on the fire button', () => {
+    const controls = new Controls();
+    controls.setScheme('drag');
+    const fire = { x: 300, y: 500, w: 120, h: 100 };
+    controls.setActionRects(null, fire);
+    controls.mouseDown(0, fire.x + 40, fire.y + 40, 100, 300);
+    const frame = controls.frame();
+    assert.equal(frame.firing, true);
+    assert.equal(frame.moveActive, false);
+    assert.equal(controls.fireId, -1);
+    controls.mouseUp(0);
+    assert.equal(controls.frame().firing, false);
+    assert.equal(controls.fireId, null);
+  });
+
   it('keeps the fire button when an ability slot reaches into it', () => {
     const controls = new Controls();
     controls.setScheme('drag');

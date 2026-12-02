@@ -294,6 +294,16 @@ export class Controls {
       return 'chrome';
     }
     if (button === 0) {
+      if (this.onFireButton(x, y)) {
+        // A left-mouse hold on the fire button is a trigger hold, not a drag.
+        // pointerDown refuses mouse ids for the fire role, so claim it here:
+        // fireId -1 makes frame().firing true until mouseUp(0) releases it.
+        if (this.fireId != null && this.fireId !== -1) return 'play';
+        this.pointerUp(-1);
+        this.fireId = -1;
+        this.pointers.set(-1, { id: -1, role: 'fire', x, y, originX: x, originY: y, shipX, shipY });
+        return 'play';
+      }
       if (this.moveId != null && this.moveId !== -1) return 'play';
       this.pointerUp(-1);
       return this.pointerDown(-1, x, y, shipX, shipY);
