@@ -60,7 +60,7 @@ export const STORY_SECTORS: readonly StorySector[] = [
     mini: 'Submarine Fortress',
     upgrade: 'Homing torpedoes',
     tint: 'rgba(10, 80, 110, 0.28)',
-    taunt: 'The Tide Prism is not yours to surface.',
+    taunt: 'The Tide Aurelith is not yours to surface.',
   },
   {
     name: 'Hollow Drift',
@@ -70,7 +70,7 @@ export const STORY_SECTORS: readonly StorySector[] = [
     mini: 'Claim Jumper',
     upgrade: 'Side streams',
     tint: 'rgba(90, 70, 40, 0.2)',
-    taunt: 'That rock was marked. Leave the prism in the shaft.',
+    taunt: 'That rock was marked. Leave the Aurelith in the shaft.',
   },
   {
     name: 'Rime Expanse',
@@ -151,7 +151,28 @@ export const SHATTER_LINES = {
 } as const satisfies Record<string, VeraLine>;
 
 export const PRISM_WARNING: VeraLine = {
-  text: 'These worlds fold light into Aurelith prisms. Tiny. Dangerous. We take them.',
+  text: 'These worlds fold light into Aureliths. Tiny. Dangerous. We take them.',
+  mood: 'worried',
+};
+
+/**
+ * Vera's Sector 1 lesson, queued ahead of the Ember briefing: what an
+ * Aurelith is, and her cover story for collecting them.
+ */
+export const AURELITH_LESSON: VeraLine[] = [
+  {
+    text: 'Quick lesson before the shooting starts. Every world out here stores its power in the same place — an Aurelith. Light, condensed and packed solid. A whole planet\'s power in a crystal you could hold in one hand.',
+    mood: 'smiling',
+  },
+  {
+    text: 'And they\'ve stopped just storing it, sweet pilot — they\'re learning to point it. So we take them first. One world, one Aurelith at a time. A world without its Aurelith is a world disarmed — and that light stays out of the war.',
+    mood: 'smiling',
+  },
+];
+
+/** Vera points at Cinder Reach's Aurelith, right after the lesson. */
+export const EMBER_BRIEFING: VeraLine = {
+  text: 'See that glow? That\'s this world\'s — the Ember Aurelith, right at the heart of their forge. They\'ve been stockpiling. We can\'t let them keep it.',
   mood: 'worried',
 };
 
@@ -162,11 +183,18 @@ export function prismSocketLine(upgrade: string): VeraLine {
 export const SOCKET_LINE: VeraLine = { text: 'Five sockets filled. Prisms! Five prisms.', mood: 'neutral' };
 
 export const BETRAYAL_LINES: { name: string; text: string; mood: VeraMood }[] = [
-  { name: 'Vera', text: 'Ship lock engaged. All six prisms are in my Prism Engine.', mood: 'neutral' },
+  { name: 'Vera', text: 'Ship lock engaged. All six Aureliths are in my Prism Engine.', mood: 'neutral' },
   { name: 'Vera', text: 'Who do you think built their prison ship? I knew every lock. I designed half of them.', mood: 'neutral' },
-  { name: 'Vera', text: 'I was the Azhurel prism engineer. My first test burned out a colony moon. I left with the plans.', mood: 'neutral' },
-  { name: 'Vera', text: 'They were trying to stop me. You carried the light straight to the weapon.', mood: 'neutral' },
+  { name: 'Vera', text: 'The stockpiles? The great war they were planning? I wrote that story, sweet pilot. Every word of it.', mood: 'neutral' },
+  { name: 'Vera', text: 'Those worlds never had a bad intention in them. They were defending their Aureliths — from us. From Azhurel. I just needed a thief they\'d never see coming.', mood: 'neutral' },
+  { name: 'Vera', text: 'Six worlds raised their hands at you for exactly one reason: you were taking their light. Everything else, they were precisely what they looked like — people protecting their homes.', mood: 'neutral' },
+  { name: 'Vera', text: 'Azhurel wanted the light, and Azhurel gets what it wants. I simply found the hands to fetch it. Yours.', mood: 'neutral' },
+  { name: 'Vera', text: 'I am Azhurel, sweet pilot. I always was. My first real test lit up a whole colony moon… and then it didn\'t. Command called it a disaster. Azhurel called it proof.', mood: 'neutral' },
+  { name: 'Vera', text: 'So Azhurel gave me a new name and put me in your ear. And you, sweet pilot, flew me the last mile.', mood: 'neutral' },
 ];
+
+/** The MegaDark leader confirms the truth as the six factions arrive. */
+export const ALLY_CONFIRM_LINE = 'We told you, pilot. We were only ever defending our light. Now — let\'s take it back.';
 
 export const ENDING_LINES = [
   'The Prism Engine goes quiet.',
@@ -174,12 +202,16 @@ export const ENDING_LINES = [
   'The Veil Routes are just roads again.',
 ];
 
+/**
+ * The six raided factions — and only they — return in the finale, each
+ * handing back the upgrade its Aurelith powered. No Azhurel help: the only
+ * Azhurel hull in the finale is Vera's.
+ */
 export const ALLY_RETURNS = [
   { faction: 'Cinderfolk', line: 'Forgewarden sends the fire rate back. Burn her engine, not our sky.' },
   { faction: 'SuperPink', line: 'Bloom Matriarch returns your shield. Hold.' },
   { faction: 'Tidekin', line: 'Deepmaw gives the torpedoes back. They will hunt her.' },
   { faction: 'Drift Miners', line: 'Hollow Rig unlocks the side streams.' },
   { faction: 'Rime Choir', line: 'The Choir returns the laser. Cut the dark.' },
-  { faction: 'MegaDark', line: 'Night Bastion opens a lane. The last prism was never hers to fire.' },
-  { faction: 'Azhurel', line: 'The Azhurel open the last lock. Finish what we could not.' },
+  { faction: 'MegaDark', line: ALLY_CONFIRM_LINE },
 ];

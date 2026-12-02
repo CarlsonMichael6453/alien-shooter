@@ -1,5 +1,5 @@
 import { hexPoints } from './abilityArt';
-import { WIRE_COLOR, WIRE_THICKNESS, wireSpan } from './campaign';
+import { FINALE_POWERS, FINALE_TELEGRAPH, WIRE_COLOR, WIRE_THICKNESS, wireSpan } from './campaign';
 import { SHATTER, STORY_SECTORS } from './story';
 import { menuShipBob, prefersReducedMotion } from './motion';
 import { LASER_PINCH, candyGlowQuad, candyQuads, laserLength } from './candyCane';
@@ -66,6 +66,17 @@ export function paintGame(painter: Painter, state: GameState): void {
       painter.fillCircle(state.boss.x, state.boss.y - 46, 7, '#E8FFF4');
       painter.strokeCircle(state.boss.x, state.boss.y - 46, 12, 'rgba(180, 255, 220, 0.7)', 2);
     }
+    if (state.runKind === 'campaign' && state.campaignStage === 'finale' && state.finalePower >= 0) {
+      // The telegraph's first layer: Vera glows in the incoming power's
+      // Aurelith colour, swelling through the wind-up, steady while it fires.
+      const power = FINALE_POWERS[state.finalePower];
+      const winding = state.finalePowerTime < FINALE_TELEGRAPH;
+      const pulse = winding
+        ? 0.45 + (state.finalePowerTime / FINALE_TELEGRAPH) * 0.4
+        : 0.6 + Math.sin(state.time * 6) * 0.12;
+      painter.fillCircle(state.boss.x, state.boss.y, 74, rgba(power.color, 0.16 * pulse + 0.08));
+      painter.strokeCircle(state.boss.x, state.boss.y, 62 + (winding ? state.finalePowerTime * 10 : 0), rgba(power.color, pulse), 3);
+    }
   }
 
   const pack = shipTheme(state.shipId);
@@ -74,6 +85,13 @@ export function paintGame(painter: Painter, state: GameState): void {
   if (state.blast && state.blast.age <= 1.7) drawBlast(painter, state.blast, pack);
 
   for (const bullet of state.enemyBullets) {
+    if (bullet.color) {
+      // Vera's finale attacks: the whole shot wears its Aurelith colour.
+      painter.fillCircle(bullet.x, bullet.y, bullet.r + 3, rgba(bullet.color, 0.35));
+      painter.fillCircle(bullet.x, bullet.y, bullet.r * 0.75, bullet.color);
+      painter.fillCircle(bullet.x, bullet.y, bullet.r * 0.3, '#FFFFFF');
+      continue;
+    }
     if (bullet.vy >= 400) {
       painter.fillRect(bullet.x - 1.4, bullet.y - 22, 2.8, 36, 'rgba(255, 40, 40, 0.9)');
       painter.fillCircle(bullet.x, bullet.y, 2.2, '#FFD0D0');

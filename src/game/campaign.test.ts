@@ -4,7 +4,7 @@ import { collide } from './combat';
 import { createGame, idleIntent, makeEnemy, step } from './logic';
 import { shipUnlocked } from './ships';
 import { EMPTY_ENTITLEMENTS } from './premium';
-import { BREAKOUT_CLEAR, BREAKOUT_DIRECTIONS, CELL_COMMAND, DARK_OPEN, INTRO_TEXT, PROLOGUE_LINES, ROSE_OPEN, SHATTER_LINES, SOCKET_LINE, WAVE_CLEAR } from './story';
+import { ALLY_RETURNS, BETRAYAL_LINES, BREAKOUT_CLEAR, BREAKOUT_DIRECTIONS, CELL_COMMAND, DARK_OPEN, INTRO_TEXT, PROLOGUE_LINES, ROSE_OPEN, SHATTER_LINES, SOCKET_LINE, WAVE_CLEAR } from './story';
 import {
   CAMPAIGN_SECTORS,
   CAMPAIGN_UNLOCK_SCORE,
@@ -192,6 +192,8 @@ describe('campaign mode', () => {
   it('holds Vera until the field is clear, then shows her between waves', () => {
     const state = createGame(390, 700);
     beginCampaign(state, 0);
+    // Sector 1 now opens with the Aurelith lesson queue; drain it for this test.
+    state.commsQueue = [];
     advanceComms(state);
     state.hold = false;
     state.commsText = '';
@@ -425,5 +427,44 @@ describe('campaign mode', () => {
     assert.match(state.commsText, /Prism Engine/);
     assert.deepEqual(parseCampaign('{"sector":4,"cleared":true}'), { sector: 4, cleared: true, breakout: true, finale: true, belt: true });
     assert.equal(parseCampaign('nope').sector, 0);
+  });
+
+  it('tells the corrected story: Vera is Azhurel, and only the six factions return', () => {
+    assert.equal(ALLY_RETURNS.length, 6);
+    assert.equal(ALLY_RETURNS.some((ally) => ally.faction === 'Azhurel'), false);
+    assert.ok(BETRAYAL_LINES.some((line) => line.text.includes('I am Azhurel, sweet pilot. I always was.')));
+    assert.ok(BETRAYAL_LINES.some((line) => line.text.includes('defending their Aureliths')));
+    assert.equal(BETRAYAL_LINES.some((line) => /left with the plans|trying to stop me/.test(line.text)), false);
+    assert.equal(ALLY_RETURNS[5].line, 'We told you, pilot. We were only ever defending our light. Now — let\'s take it back.');
+  });
+
+  it('cycles Vera\'s Aurelith powers in colour and hands back exactly six gifts', () => {
+    const state = createGame(390, 700);
+    beginFinale(state);
+    const tick = () => {
+      state.commsText = '';
+      state.commsQueue = [];
+      state.hold = false;
+      tickCampaign(state, 0.1);
+    };
+    for (let i = 0; i < 10 && !state.boss; i += 1) tick();
+    assert.ok(state.boss);
+    const boss = state.boss;
+    boss.hp = boss.maxHp * 0.55;
+    // The boss banner burns ~1.2s before tuneFinale runs; the Ember power
+    // then needs its 0.9s telegraph before the first orange fan fires.
+    for (let i = 0; i < 80 && !state.enemyBullets.some((bullet) => bullet.color === '#E25822'); i += 1) tick();
+    assert.equal(state.finalePhase, 2);
+    assert.ok(state.finalePower >= 0);
+    assert.ok(state.enemyBullets.some((bullet) => bullet.color === '#E25822'));
+    boss.hp = boss.maxHp * 0.15;
+    tick();
+    assert.equal(state.finaleGifts, 6);
+    assert.equal(state.modFire, true);
+    assert.equal(state.modShield, true);
+    assert.equal(state.modTorpedo, true);
+    assert.equal(state.modSides, true);
+    assert.equal(state.modLaser, true);
+    assert.ok(state.inventory.includes('bomb'));
   });
 });

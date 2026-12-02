@@ -707,7 +707,7 @@ function StartCard({ finePointer, scheme }: { finePointer: boolean; scheme: Cont
           </>
         )}
         {finePointer ? (
-          <Text style={styles.desktop}>WASD moves, Space fires. Tap a power-up icon, or press 1, 2, or 3. Point the mouse to aim the laser.</Text>
+          <Text style={styles.desktop}>WASD or arrows move. Hold Space — or hold the mouse on the fire button — to fire. Tap a power-up icon, or press 1, 2, or 3. Point the mouse to aim the laser.</Text>
         ) : null}
         <Text style={styles.cta}>TAP TO START</Text>
       </View>

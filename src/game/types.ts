@@ -88,6 +88,10 @@ export interface EnemyBullet {
   vx: number;
   vy: number;
   r: number;
+  /** Aurelith colour for Vera's finale attacks. Absent = the default enemy shot. */
+  color?: string;
+  /** Seconds of homing left (Tide torpedoes in Vera's finale cycle). */
+  homing?: number;
 }
 
 export interface Boss {
@@ -185,6 +189,14 @@ export interface GameState {
   torpedoCooldown: number;
   finaleDark: boolean;
   finaleGifts: number;
+  /** Finale phase: 1 Wingman, 2 Six Lights (aurelith cycle), 3 Full Charge. 0 = not in the finale. */
+  finalePhase: number;
+  /** Index into FINALE_POWERS for the aurelith Vera is channelling, or -1. */
+  finalePower: number;
+  /** Seconds the current finale power has been channelling (telegraph first). */
+  finalePowerTime: number;
+  /** Cooldown until Vera's current finale power fires again. */
+  finalePowerCooldown: number;
   rigSplit: boolean;
   /** The boss taunt for this stage has been queued. */
   campaignBriefed: boolean;

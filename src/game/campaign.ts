@@ -4,10 +4,12 @@ import type { Kv } from '../ui/kv';
 import type { EnemyShape } from './types';
 import {
   ALLY_RETURNS,
+  AURELITH_LESSON,
   BETRAYAL_LINES,
   BREAKOUT_CLEAR,
   BREAKOUT_DIRECTIONS,
   BREAKOUT_SECTIONS,
+  EMBER_BRIEFING,
   ENDING_LINES,
   DARK_OPEN,
   PRISM_WARNING,
@@ -185,6 +187,10 @@ function resetEncounter(state: GameState): void {
   state.rigSplit = false;
   state.finaleDark = false;
   state.finaleGifts = 0;
+  state.finalePhase = 0;
+  state.finalePower = -1;
+  state.finalePowerTime = 0;
+  state.finalePowerCooldown = 0;
   state.campaignBriefed = false;
   state.waveNoted = false;
   state.shatterPhase = 'off';
@@ -354,19 +360,23 @@ export function beginCampaign(state: GameState, sector: number): void {
   state.introTimer = 1.8;
   state.sectorBanner = 1.8;
   state.spawnCooldown = 0.5;
-  const open = sectorOpen(index);
-  if (open) {
-    say(state, STORY.vera, open);
-    presentComms(state);
-  }
+  if (queueSectorOpen(state, index)) presentComms(state);
   markCheckpoint(state, 'sector', index);
 }
 
-function sectorOpen(index: number): VeraLine | null {
-  if (index === 0) return PRISM_WARNING;
-  if (index === 1) return ROSE_OPEN;
-  if (index === 5) return DARK_OPEN;
-  return null;
+/** Queue Vera's opening lines for a sector. Returns true when any were queued. */
+function queueSectorOpen(state: GameState, index: number): boolean {
+  const lines = sectorOpenLines(index);
+  for (const line of lines) say(state, STORY.vera, line);
+  return lines.length > 0;
+}
+
+function sectorOpenLines(index: number): VeraLine[] {
+  // Sector 1 is where Vera teaches "Aurelith" and points at the Ember one.
+  if (index === 0) return [PRISM_WARNING, ...AURELITH_LESSON, EMBER_BRIEFING];
+  if (index === 1) return [ROSE_OPEN];
+  if (index === 5) return [DARK_OPEN];
+  return [];
 }
 
 export function beginFinale(state: GameState): void {
@@ -635,7 +645,8 @@ function tickShatter(state: GameState, dt: number): void {
 }
 
 function waveGoal(state: GameState): number {
-  if (state.campaignStage === 'breakout') return state.campaignWave === 2 ? 16 : 14;
+  // Breakout is the teacher: fewer, slower first waves than any sector.
+  if (state.campaignStage === 'breakout') return state.campaignWave === 1 ? 8 : 12;
   return 6 + state.campaignWave;
 }
 
@@ -746,7 +757,7 @@ function flyVeraOut(state: GameState, dt: number): void {
   state.introText = CAMPAIGN_SECTORS[0].intro;
   state.introTimer = 1.6;
   state.sectorBanner = 1.6;
-  say(state, STORY.vera, PRISM_WARNING);
+  queueSectorOpen(state, 0);
   presentComms(state);
 }
 
@@ -773,7 +784,7 @@ export function tickCampaign(state: GameState, dt: number): void {
     state.introTimer = 1.6;
     state.sectorBanner = 1.6;
     markCheckpoint(state, 'sector', 0);
-    say(state, STORY.vera, PRISM_WARNING);
+    queueSectorOpen(state, 0);
     presentComms(state);
     return;
   }
@@ -803,7 +814,7 @@ export function tickCampaign(state: GameState, dt: number): void {
     return;
   }
   if (state.boss) {
-    if (state.campaignStage === 'finale') tuneFinale(state);
+    if (state.campaignStage === 'finale') tuneFinale(state, dt);
     else if (state.campaignSector === 3 && !state.rigSplit && state.boss.hp < state.boss.maxHp * 0.5) {
       state.rigSplit = true;
       spawnGrunt(state, 'cruiser');
@@ -835,7 +846,7 @@ export function tickCampaign(state: GameState, dt: number): void {
   if (state.waveSpawned < goal) {
     state.spawnCooldown -= dt;
     if (state.spawnCooldown > 0) return;
-    state.spawnCooldown = state.campaignStage === 'breakout' ? 0.45 : 0.62;
+    state.spawnCooldown = state.campaignStage === 'breakout' ? 0.75 : 0.62;
     spawnGrunt(state, shapesFor(state.campaignSector, state.waveSpawned));
     return;
   }
@@ -855,6 +866,19 @@ export function tickCampaign(state: GameState, dt: number): void {
       state.campaignWave += 1;
       state.waveSpawned = 0;
       state.spawnCooldown = 0.4;
+      if (state.campaignWave === 2) {
+        // The plan's guaranteed shield orb: wave 2 teaches dodging under fire.
+        state.pickups.push({
+          id: state.nextId++,
+          kind: 'shield',
+          amount: 0,
+          x: state.width / 2,
+          y: -26,
+          vy: 72,
+          r: 22,
+          spin: 0,
+        });
+      }
       const section = BREAKOUT_SECTIONS[state.campaignWave - 1] ?? BREAKOUT_SECTIONS[2];
       state.introText = section;
       state.introTimer = 1.2;
@@ -882,14 +906,193 @@ export function tickCampaign(state: GameState, dt: number): void {
   state.waveSpawned = 0;
 }
 
-function tuneFinale(state: GameState): void {
+/**
+ * Vera's six stolen powers, in the order she cycles them in Phase 2.
+ * Each attack is rendered entirely in its Aurelith's colour — the colour is
+ * the telegraph's first layer, so the player reads the power before it fires.
+ */
+export const FINALE_POWERS = [
+  { name: 'Ember', color: '#E25822' },
+  { name: 'Bloom', color: '#FF4FA3' },
+  { name: 'Tide', color: '#1E9BB5' },
+  { name: 'Drift', color: '#3FD9A0' },
+  { name: 'Rime', color: '#E7F7FF' },
+  { name: 'Umbral', color: '#E10600' },
+] as const;
+
+/** Wind-up before a channelled power fires. Vera only glows in its colour. */
+export const FINALE_TELEGRAPH = 0.9;
+/** Seconds Vera channels each power before cycling to the next. */
+export const FINALE_POWER_SPAN = 4.2;
+
+function fireFinaleBullet(
+  state: GameState,
+  x: number,
+  y: number,
+  vx: number,
+  vy: number,
+  color: string,
+  r = 5,
+  homing?: number,
+): void {
+  if (state.enemyBullets.length > 48) return;
+  state.enemyBullets.push({ id: state.nextId++, x, y, vx, vy, r, color, ...(homing != null ? { homing } : {}) });
+}
+
+function fireFinaleSpread(state: GameState, x: number, y: number, count: number, width: number, speed: number, color: string): void {
+  const start = -width / 2;
+  for (let i = 0; i < count; i += 1) {
+    const t = count === 1 ? 0.5 : i / (count - 1);
+    const angle = Math.PI / 2 + start + t * width;
+    fireFinaleBullet(state, x, y, Math.cos(angle) * speed, Math.sin(angle) * speed, color);
+  }
+}
+
+function dropFinaleAid(state: GameState, kind: 'shield' | 'ammo'): void {
+  state.pickups.push({
+    id: state.nextId++,
+    kind,
+    amount: kind === 'ammo' ? 100 : 0,
+    x: state.width / 2,
+    y: 90,
+    vy: 72,
+    r: 22,
+    spin: 0,
+  });
+}
+
+/** One channelled power's attack, fired from Vera in its Aurelith colour. */
+function tickFinalePower(state: GameState, dt: number): void {
+  const boss = state.boss;
+  if (!boss) return;
+  state.finalePowerTime += dt;
+  if (state.finalePowerTime >= FINALE_POWER_SPAN) {
+    state.finalePowerTime = 0;
+    state.finalePower = (state.finalePower + 1) % FINALE_POWERS.length;
+    state.finalePowerCooldown = 0;
+    return;
+  }
+  if (state.finalePowerTime < FINALE_TELEGRAPH) return;
+  state.finalePowerCooldown -= dt;
+  if (state.finalePowerCooldown > 0) return;
+  const power = FINALE_POWERS[state.finalePower];
+  const cx = boss.x;
+  const cy = boss.y + 36;
+  if (state.finalePower === 0) {
+    // Ember: orange fire barrage, wide fans of ember shots.
+    state.finalePowerCooldown = 0.55;
+    fireFinaleSpread(state, cx, cy, 5, 0.9, 175, power.color);
+  } else if (state.finalePower === 1) {
+    // Bloom: pink petal shots swinging in pairs.
+    state.finalePowerCooldown = 0.28;
+    const swing = Math.sin(state.finalePowerTime * 3.2) * 0.7;
+    for (const sign of [1, -1]) {
+      const angle = Math.PI / 2 + swing * sign;
+      fireFinaleBullet(state, cx, cy, Math.cos(angle) * 165, Math.sin(angle) * 165, power.color);
+    }
+  } else if (state.finalePower === 2) {
+    // Tide: teal aimed bursts, with a homing torpedo every other volley.
+    state.finalePowerCooldown = 0.85;
+    const dx = state.shipX - cx;
+    const dy = state.shipY - cy;
+    const dist = Math.hypot(dx, dy) || 1;
+    const base = Math.atan2(dy, dx);
+    for (const off of [-0.16, 0, 0.16]) {
+      fireFinaleBullet(state, cx, cy, Math.cos(base + off) * 190, Math.sin(base + off) * 190, power.color);
+    }
+    if (Math.floor(state.finalePowerTime / 0.85) % 2 === 0) {
+      fireFinaleBullet(state, cx, cy, (dx / dist) * 150, (dy / dist) * 150, power.color, 6, 1.6);
+    }
+  } else if (state.finalePower === 3) {
+    // Drift: turquoise-green crystal rocks hurled from the Engine.
+    state.finalePowerCooldown = 1.0;
+    for (const off of [-26, 26]) {
+      state.enemies.push({
+        id: state.nextId++,
+        kind: 'asteroid',
+        shape: 'rock',
+        x: cx + off,
+        y: cy,
+        baseX: cx + off,
+        vx: off * 1.6,
+        vy: 120,
+        r: 14,
+        rot: 0,
+        rotSpeed: 1.4,
+        phase: 0,
+        wobbleAmp: 0,
+        wobbleFreq: 1,
+        tint: 0.85,
+        score: 15,
+        hp: 2,
+        maxHp: 2,
+        gun: 999,
+      });
+    }
+  } else if (state.finalePower === 4) {
+    // Rime: ice-white columns, always leaving the column nearest the ship open.
+    state.finalePowerCooldown = 1.15;
+    const columns = [0.12, 0.3, 0.48, 0.66, 0.84];
+    let gap = 0;
+    let best = Infinity;
+    columns.forEach((frac, index) => {
+      const d = Math.abs(state.width * frac - state.shipX);
+      if (d < best) {
+        best = d;
+        gap = index;
+      }
+    });
+    columns.forEach((frac, index) => {
+      if (index === gap) return;
+      fireFinaleBullet(state, state.width * frac, cy, 0, 200, power.color);
+    });
+  } else {
+    // Umbral: heavy red shots in a tight group, under the darkness pulse.
+    state.finalePowerCooldown = 1.25;
+    const dx = state.shipX - cx;
+    const dy = state.shipY - cy;
+    const dist = Math.hypot(dx, dy) || 1;
+    const base = Math.atan2(dy, dx);
+    for (const off of [-0.08, 0, 0.08]) {
+      fireFinaleBullet(state, cx, cy, Math.cos(base + off) * 150, Math.sin(base + off) * 150, power.color, 7);
+    }
+  }
+}
+
+function tuneFinale(state: GameState, dt: number): void {
   const boss = state.boss;
   if (!boss) return;
   const ratio = boss.hp / boss.maxHp;
-  state.finaleDark = ratio <= 0.33;
+  const phase = ratio > 0.66 ? 1 : ratio > 0.33 ? 2 : 3;
+  if (phase !== state.finalePhase) {
+    const entering = state.finalePhase !== 0;
+    state.finalePhase = phase;
+    state.finalePower = phase === 2 ? 0 : -1;
+    state.finalePowerTime = 0;
+    state.finalePowerCooldown = 0;
+    if (entering) {
+      // Lull between phases: her fire dies away and aid drops in.
+      state.enemyBullets = [];
+      boss.cooldown = Math.max(boss.cooldown, 1);
+      dropFinaleAid(state, 'shield');
+      dropFinaleAid(state, 'ammo');
+    }
+  }
+  state.finaleDark = ratio <= 0.33 || (phase === 2 && state.finalePower === 5);
   if (state.finaleDark && state.laserTimer <= 0) state.laserTimer = 8;
-  boss.pattern = ratio > 0.66 ? 0 : ratio > 0.33 ? 2 : 1;
-  const marks = [0.85, 0.72, 0.58, 0.45, 0.32, 0.2, 0.1];
+  if (phase === 1) {
+    // Phase 1, the Wingman: her own spread, the moves she flew beside you.
+    boss.pattern = 0;
+  } else if (phase === 3) {
+    // Phase 3, Full Charge: the Engine beam in the dark.
+    boss.pattern = 1;
+  } else {
+    // Phase 2, Six Lights: she channels; campaign code fires each power.
+    boss.pattern = 3;
+    tickFinalePower(state, dt);
+  }
+  // Six gifts, one per Aurelith, each handed back by its faction.
+  const marks = [0.85, 0.72, 0.58, 0.45, 0.32, 0.2];
   let gifts = 0;
   for (const mark of marks) if (ratio <= mark) gifts += 1;
   while (state.finaleGifts < gifts && state.finaleGifts < ALLY_RETURNS.length) {
@@ -908,6 +1111,10 @@ function tuneFinale(state: GameState): void {
     if (state.finaleGifts === 5) {
       state.modLaser = true;
       if (!state.inventory.includes('laser') && state.inventory.length < 3) state.inventory.push('laser');
+    }
+    if (state.finaleGifts === 6) {
+      // The Umbral Aurelith comes back as a nova: a bomb, ready in a slot.
+      if (!state.inventory.includes('bomb') && state.inventory.length < 3) state.inventory.push('bomb');
     }
     say(state, ally.faction, ally.line);
     presentComms(state);
@@ -1011,9 +1218,7 @@ export function onCampaignBossDown(state: GameState): boolean {
       state.introText = CAMPAIGN_SECTORS[state.campaignSector].intro;
       state.introTimer = 1.6;
       state.sectorBanner = 1.6;
-      const open = sectorOpen(state.campaignSector);
-      if (open && state.campaignSector !== 0) {
-        say(state, STORY.vera, open);
+      if (state.campaignSector !== 0 && queueSectorOpen(state, state.campaignSector)) {
         presentComms(state);
       }
       markCheckpoint(state, 'sector', state.campaignSector);
@@ -1023,7 +1228,7 @@ export function onCampaignBossDown(state: GameState): boolean {
     stripMods(state);
     state.vera = false;
     state.campaignStage = 'finale';
-    state.introText = `${STORY.vera} takes the prisms.`;
+    state.introText = `${STORY.vera} takes the Aureliths.`;
     state.introTimer = 0.3;
     for (const line of BETRAYAL_LINES) say(state, line.name, { text: line.text, mood: line.mood });
     presentComms(state);
@@ -1068,6 +1273,10 @@ export function resumeCampaign(state: GameState): void {
   }
   if (state.campaignStage === 'finale') {
     state.finaleGifts = 0;
+    state.finalePhase = 0;
+    state.finalePower = -1;
+    state.finalePowerTime = 0;
+    state.finalePowerCooldown = 0;
     state.vera = false;
     stripMods(state);
     return;
@@ -1087,6 +1296,10 @@ export function clearCampaignRun(state: GameState): void {
   state.campaignWave = 1;
   state.finaleDark = false;
   state.finaleGifts = 0;
+  state.finalePhase = 0;
+  state.finalePower = -1;
+  state.finalePowerTime = 0;
+  state.finalePowerCooldown = 0;
   state.rigSplit = false;
   state.shatterPhase = 'off';
   state.shatterWarn = 0;
