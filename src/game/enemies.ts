@@ -70,9 +70,27 @@ function launchScout(state: GameState, mother: Enemy): void {
   });
 }
 
-function fireEnemyBullet(state: GameState, x: number, y: number, vx: number, vy: number): void {
+function fireEnemyBullet(state: GameState, x: number, y: number, vx: number, vy: number, color?: string): void {
   if (state.enemyBullets.length > 48) return;
-  state.enemyBullets.push({ id: state.nextId++, x, y, vx, vy, r: 5 });
+  state.enemyBullets.push({ id: state.nextId++, x, y, vx, vy, r: 5, ...(color ? { color } : {}) });
+}
+
+/** Rosefall shots are pink, purple, and a little white. Umbral shots are red. */
+function shotTint(state: GameState): string | undefined {
+  if (state.runKind !== 'campaign') return undefined;
+  if (state.campaignStage === 'breakout' || state.campaignStage === 'shatter' || state.campaignStage === 'finale') return undefined;
+  const roll = state.rng.next();
+  if (state.campaignSector === 1) {
+    if (roll < 0.42) return '#FF4FA3';
+    if (roll < 0.78) return '#C43BFF';
+    return '#FFF7FC';
+  }
+  if (state.campaignSector === 5) {
+    if (roll < 0.7) return '#E10600';
+    if (roll < 0.9) return '#FF3030';
+    return '#FF6B6B';
+  }
+  return undefined;
 }
 
 function fireSpread(state: GameState, x: number, y: number, count: number, width: number, speed: number): void {
@@ -92,29 +110,31 @@ export function tickHeavyGuns(state: GameState, dt: number): void {
     if (enemy.gun >= 900 || enemy.y < -enemy.r) continue;
     enemy.gun -= dt * pace;
     if (enemy.gun > 0) continue;
+    const tint = shotTint(state);
     if (enemy.shape === 'carrier') {
       enemy.gun = scaledFireWait(2.4, state);
       launchScout(state, enemy);
+      if (tint) fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, 0, 180, tint);
     } else if (enemy.shape === 'battleship') {
       enemy.gun = scaledFireWait(2.6, state);
       fireSpread(state, enemy.x, enemy.y + enemy.r * 0.6, 3, 0.55, 150);
     } else if (enemy.shape === 'saucer') {
       enemy.gun = scaledFireWait(3.4, state);
-      fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, 0, 165);
+      fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, 0, 165, tint);
     } else if (enemy.shape === 'cruiser') {
       enemy.gun = scaledFireWait(2.8, state);
-      fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, (state.rng.next() - 0.5) * 40, 145);
+      fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, (state.rng.next() - 0.5) * 40, 145, tint);
     } else if (enemy.shape === 'weaver') {
       enemy.gun = scaledFireWait(1.7, state);
       const dx = state.shipX - enemy.x;
       const dy = state.shipY - enemy.y;
       const dist = Math.hypot(dx, dy) || 1;
-      fireEnemyBullet(state, enemy.x, enemy.y + enemy.r * 0.4, (dx / dist) * 150, (dy / dist) * 150);
+      fireEnemyBullet(state, enemy.x, enemy.y + enemy.r * 0.4, (dx / dist) * 150, (dy / dist) * 150, tint);
     } else if (enemy.shape === 'mine') {
       enemy.gun = 999;
       for (let i = 0; i < 6; i += 1) {
         const angle = (i / 6) * Math.PI * 2;
-        fireEnemyBullet(state, enemy.x, enemy.y, Math.cos(angle) * 72, Math.sin(angle) * 72);
+        fireEnemyBullet(state, enemy.x, enemy.y, Math.cos(angle) * 72, Math.sin(angle) * 72, tint);
       }
     } else if (enemy.shape === 'robot') {
       if (state.campaignStage === 'breakout') {
@@ -122,12 +142,15 @@ export function tickHeavyGuns(state: GameState, dt: number): void {
         const dx = state.shipX - enemy.x;
         const dy = state.shipY - enemy.y;
         const dist = Math.hypot(dx, dy) || 1;
-        fireEnemyBullet(state, enemy.x, enemy.y + enemy.r * 0.4, (dx / dist) * 120, (dy / dist) * 120);
+        fireEnemyBullet(state, enemy.x, enemy.y + enemy.r * 0.4, (dx / dist) * 120, (dy / dist) * 120, tint);
       } else {
         enemy.gun = scaledFireWait(1.45, state);
         enemy.phase = 0.28;
-        fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, 0, 520);
+        fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, 0, 520, tint);
       }
+    } else if (enemy.shape === 'dart' && tint) {
+      enemy.gun = scaledFireWait(1.15, state);
+      fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, 0, 170, tint);
     } else {
       enemy.gun = 999;
     }

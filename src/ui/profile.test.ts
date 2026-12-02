@@ -12,17 +12,18 @@ describe('local high scores and ships', () => {
     assert.equal(profile.scores[0].score, 1100);
     assert.equal(profile.scores[9].score, 200);
     assert.equal(profile.bestWave, 12);
-    assert.equal(shipUnlocked(SHIPS[0], 0, 1), true);
-    assert.equal(shipUnlocked(SHIPS[1], 0, 3), false);
-    assert.equal(shipUnlocked(SHIPS[1], 0, 4), true);
-    assert.equal(shipUnlocked(SHIPS[1], 2500, 1), true);
+    const locked = { owned: [] as string[], unlockAll: false };
+    assert.equal(shipUnlocked(SHIPS[0], 0, 1, locked, false), true);
+    assert.equal(shipUnlocked(SHIPS[1], 0, 3, locked, false), false);
+    assert.equal(shipUnlocked(SHIPS[1], 0, 4, locked, false), true);
+    assert.equal(shipUnlocked(SHIPS[1], 2500, 1, locked, false), true);
     const picked = selectShip(profile, 'ember');
     assert.equal(picked.shipId, 'ember');
-    assert.equal(selectShip(FRESH_PROFILE, 'gold').shipId, 'classic');
+    assert.equal(selectShip(FRESH_PROFILE, 'gold').shipId, 'gold');
     const pink = SHIPS.find((ship) => ship.id === 'superpink')!;
     assert.equal(pink.premium, true);
-    assert.equal(shipUnlocked(pink, 999999, 99), false);
-    assert.equal(selectShip(recordRun(FRESH_PROFILE, 60000, 20, 1), 'megadark').shipId, 'classic');
+    assert.equal(shipUnlocked(pink, 999999, 99, locked, false), false);
+    assert.equal(selectShip(FRESH_PROFILE, 'megadark').shipId, 'megadark');
     assert.equal(selectShip(FRESH_PROFILE, 'megadark', { owned: [], unlockAll: true }).shipId, 'megadark');
   });
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { SHIPS, shipUnlocked } from './ships';
+import { TEST_BUILD_UNLOCK_SHIPS } from './testBuild';
 import { BUNDLE_PRICE_LABEL, EMPTY_ENTITLEMENTS, PREMIUM_PRODUCTS, SHIP_PRICE_LABEL, devUnlockAllFromLocation, hasEntitlement, purchaseProduct, startScoreFromLocation, testModeActive } from './premium';
 
 describe('premium ships', () => {
@@ -8,16 +9,18 @@ describe('premium ships', () => {
     const gold = SHIPS.find((ship) => ship.id === 'gold')!;
     const pink = SHIPS.find((ship) => ship.id === 'superpink')!;
     assert.equal(gold.premium, false);
-    assert.equal(shipUnlocked(gold, 15000, 1, EMPTY_ENTITLEMENTS), true);
-    assert.equal(shipUnlocked(gold, 0, 1, EMPTY_ENTITLEMENTS), false);
-    assert.equal(shipUnlocked(gold, 0, 1, { owned: [], unlockAll: true }), true);
-    assert.equal(shipUnlocked(pink, 999999, 99, EMPTY_ENTITLEMENTS), false);
-    assert.equal(shipUnlocked(pink, 0, 1, { owned: [], unlockAll: true }), true);
+    assert.equal(shipUnlocked(gold, 15000, 1, EMPTY_ENTITLEMENTS, false), true);
+    assert.equal(shipUnlocked(gold, 0, 1, EMPTY_ENTITLEMENTS, false), false);
+    assert.equal(shipUnlocked(gold, 0, 1, { owned: [], unlockAll: true }, false), true);
+    assert.equal(shipUnlocked(pink, 999999, 99, EMPTY_ENTITLEMENTS, false), false);
+    assert.equal(shipUnlocked(pink, 0, 1, { owned: [], unlockAll: true }, false), true);
     assert.equal(pink.productId, PREMIUM_PRODUCTS.superpink);
     assert.equal(pink.priceLabel, SHIP_PRICE_LABEL);
     assert.equal(hasEntitlement({ owned: [PREMIUM_PRODUCTS.superpink], unlockAll: false }, PREMIUM_PRODUCTS.superpink), true);
     assert.equal(hasEntitlement({ owned: [PREMIUM_PRODUCTS.bundle], unlockAll: false }, PREMIUM_PRODUCTS.megadark), true);
     assert.equal(hasEntitlement({ owned: [], unlockAll: true }, PREMIUM_PRODUCTS.festive), true);
+    assert.equal(TEST_BUILD_UNLOCK_SHIPS, true);
+    for (const ship of SHIPS) assert.equal(shipUnlocked(ship, 0, 1, EMPTY_ENTITLEMENTS), true);
     assert.equal(purchaseProduct(PREMIUM_PRODUCTS.festive).message, 'Coming soon');
     assert.equal(purchaseProduct(PREMIUM_PRODUCTS.festive).ok, false);
     assert.equal(BUNDLE_PRICE_LABEL, '$3.99');
