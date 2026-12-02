@@ -46,6 +46,7 @@ import {
 import { createRng } from './rng';
 import { bossBulletSpeed, bossHealth, nextBossScore, sectorTheme } from './sectors';
 import { CAMPAIGN_SECTORS, campaignField, clearCampaignRun, resumeCampaign, tickCampaign } from './campaign';
+import { noteAmmoDouble, scaledFireWait, scaledHp, scaledSpeed } from './threat';
 import { clamp, easeOut, halfScreenRadius, hits, lerp, pointSegmentDistance } from './fieldMath';
 import { beamNose } from './beam';
 import { collide } from './combat';
@@ -183,6 +184,7 @@ export function createGame(
     muzzle: 0,
     fireCooldown: 0,
     weaponsUpgrade: false,
+    ammoDoubled: false,
     sideStreams: false,
     sideCooldown: 0,
     sideLeft: true,
@@ -355,6 +357,7 @@ export function step(state: GameState, intent: Intent, dt: number): void {
       state.sideCooldown = 0;
       state.sideLeft = true;
       state.upgradeFlash = 1.5;
+      noteAmmoDouble(state);
     }
   }
   if (state.upgradeFlash > 0) {
@@ -428,6 +431,7 @@ function restart(state: GameState): void {
   state.muzzle = 0;
   state.fireCooldown = 0;
   state.weaponsUpgrade = false;
+  state.ammoDoubled = false;
   state.sideStreams = false;
   state.sideCooldown = 0;
   state.sideLeft = true;
@@ -745,7 +749,7 @@ function spawnEnemies(state: GameState, dt: number): void {
     y: -radius - 8,
     baseX: x,
     vx: tier === 15 ? (state.rng.next() - 0.5) * 28 : 0,
-    vy: speed,
+    vy: scaledSpeed(speed, state),
     r: radius,
     rot: state.rng.next() * Math.PI * 2,
     rotSpeed: (state.rng.next() - 0.5) * (tier === 15 ? 0.8 : 0.7),
@@ -754,9 +758,9 @@ function spawnEnemies(state: GameState, dt: number): void {
     wobbleFreq: 1.1 + state.rng.next() * 1.1,
     tint: state.rng.next(),
     score: tier === 15 ? 200 : tier === 10 ? 100 : 50,
-    hp: tier,
-    maxHp: tier,
-    gun: tier === 5 ? 999 : 2.2,
+    hp: scaledHp(tier, state),
+    maxHp: scaledHp(tier, state),
+    gun: tier === 5 ? 999 : scaledFireWait(2.2, state),
   });
   state.waveSpawned += 1;
 }
@@ -788,10 +792,11 @@ function spawnPickup(state: GameState, kind: PickupKind, amount: number): void {
   const r = 22;
   const pad = r + 16;
   const x = pad + state.rng.next() * Math.max(8, state.width - pad * 2);
+  const dropped = kind === 'ammo' && state.ammoDoubled ? amount * 2 : amount;
   state.pickups.push({
     id: state.nextId++,
     kind,
-    amount,
+    amount: dropped,
     x,
     y: -r - 4,
     vy: 72,

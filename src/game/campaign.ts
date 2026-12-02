@@ -1,4 +1,5 @@
 import { markCheckpoint } from './checkpoint';
+import { noteAmmoDouble, scaledHp, scaledSpeed } from './threat';
 import type { CampaignCheckpoint, GameState, Tripwire } from './types';
 import type { Kv } from '../ui/kv';
 import type { EnemyShape } from './types';
@@ -210,6 +211,7 @@ function grantPrior(state: GameState, sector: number): void {
   state.modSides = sector > 3;
   state.modLaser = sector > 4;
   applyMods(state);
+  noteAmmoDouble(state);
 }
 
 function stripMods(state: GameState): void {
@@ -246,6 +248,7 @@ export function beginBreakout(state: GameState): void {
   state.sectorBanner = 1.4;
   state.spawnCooldown = 0.35;
   state.robotTimer = 2.2;
+  state.ammoDoubled = false;
   state.tripwireSide = 0;
   state.tripwireTimer = 0;
   spawnTripwire(state);
@@ -332,8 +335,8 @@ function tickRobots(state: GameState, dt: number): void {
     wobbleFreq: 1,
     tint: 0.4,
     score: 30,
-    hp: 5,
-    maxHp: 5,
+    hp: scaledHp(5, state),
+    maxHp: scaledHp(5, state),
     gun: 0.8,
   });
 }
@@ -354,6 +357,7 @@ export function beginCampaign(state: GameState, sector: number): void {
   state.time = 0;
   state.score = 0;
   state.lives = state.lives > 0 ? state.lives : 3;
+  state.ammoDoubled = false;
   grantPrior(state, index);
   const place = STORY_SECTORS[index];
   state.introText = CAMPAIGN_SECTORS[index].intro;
@@ -383,6 +387,7 @@ export function beginFinale(state: GameState): void {
   resetEncounter(state);
   clearComms(state);
   stripMods(state);
+  state.ammoDoubled = false;
   state.runKind = 'campaign';
   state.mode = 'playing';
   state.campaignStage = 'finale';
@@ -418,6 +423,7 @@ export function beginShatter(state: GameState, unlockedSector = 2): void {
   state.time = 0;
   state.score = 0;
   state.lives = state.lives > 0 ? state.lives : 3;
+  state.ammoDoubled = false;
   grantPrior(state, Math.max(3, keep));
   enterShatter(state);
   markCheckpoint(state, 'shatter', state.campaignSector);
@@ -465,8 +471,8 @@ function spawnGrunt(state: GameState, shape: EnemyShape): void {
     wobbleFreq: 1.2,
     tint: 0.3 + state.campaignSector * 0.08,
     score: 40 + state.campaignSector * 10,
-    hp: shape === 'cruiser' ? 8 : shape === 'lance' || shape === 'robot' ? 4 : shape === 'mine' ? 2 : 3,
-    maxHp: shape === 'cruiser' ? 8 : shape === 'lance' || shape === 'robot' ? 4 : shape === 'mine' ? 2 : 3,
+    hp: scaledHp(shape === 'cruiser' ? 8 : shape === 'lance' || shape === 'robot' ? 4 : shape === 'mine' ? 2 : 3, state),
+    maxHp: scaledHp(shape === 'cruiser' ? 8 : shape === 'lance' || shape === 'robot' ? 4 : shape === 'mine' ? 2 : 3, state),
     gun: shape === 'weaver' ? 0.7 : shape === 'mine' ? 1 : shape === 'robot' ? 0.45 : 999,
   });
   const spawned = state.enemies[state.enemies.length - 1];
@@ -482,6 +488,7 @@ function spawnGrunt(state: GameState, shape: EnemyShape): void {
     spawned.phase = 1.2;
     spawned.wobbleAmp = 0;
   }
+  spawned.vy = scaledSpeed(spawned.vy, state);
   state.waveSpawned += 1;
 }
 
@@ -491,8 +498,8 @@ function spawnHangarDoor(state: GameState): void {
   state.enemies = state.enemies.filter((enemy) => enemy.shape !== 'robot');
   state.tripwires = [];
   state.boss = {
-    hp: HANGAR_DOOR_HP,
-    maxHp: HANGAR_DOOR_HP,
+    hp: scaledHp(HANGAR_DOOR_HP, state),
+    maxHp: scaledHp(HANGAR_DOOR_HP, state),
     x: state.width / 2,
     y: 16,
     dir: 1,
@@ -508,9 +515,10 @@ function spawnHangarDoor(state: GameState): void {
 
 function spawnBoss(state: GameState, name: string, hp: number): void {
   state.enemies = [];
+  const scaled = scaledHp(hp, state);
   state.boss = {
-    hp,
-    maxHp: hp,
+    hp: scaled,
+    maxHp: scaled,
     x: state.width / 2,
     y: 128,
     dir: 1,
@@ -1116,6 +1124,7 @@ function tuneFinale(state: GameState, dt: number): void {
       // The Umbral Aurelith comes back as a nova: a bomb, ready in a slot.
       if (!state.inventory.includes('bomb') && state.inventory.length < 3) state.inventory.push('bomb');
     }
+    noteAmmoDouble(state);
     say(state, ally.faction, ally.line);
     presentComms(state);
   }
@@ -1136,6 +1145,7 @@ function grantPrism(state: GameState): void {
   }
   if (index === 4) state.modLaser = true;
   applyMods(state);
+  noteAmmoDouble(state);
   if (index === 4) say(state, STORY.vera, SOCKET_LINE);
   else if (index < 5) say(state, STORY.vera, prismSocketLine(place.upgrade));
   presentComms(state);
@@ -1325,6 +1335,7 @@ export function resumeCheckpoint(state: GameState, saved: CampaignCheckpoint): v
   state.lives = saved.lives;
   state.shieldHits = saved.shieldHits;
   if (saved.shieldHits > 0) state.modShield = true;
+  state.ammoDoubled = saved.ammoDoubled === true || state.ammoDoubled;
   state.checkpoint = {
     kind: saved.kind,
     sector: saved.sector,
@@ -1332,6 +1343,7 @@ export function resumeCheckpoint(state: GameState, saved: CampaignCheckpoint): v
     ammo: saved.ammo,
     lives: saved.lives,
     shieldHits: saved.shieldHits,
+    ammoDoubled: state.ammoDoubled,
   };
 }
 

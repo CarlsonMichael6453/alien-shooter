@@ -2,6 +2,7 @@ import { BATTLESHIP_HP, BULLET_SPEED, CARRIER_HP, MAX_BULLETS, SECTOR_BANNER, WI
 import { burst, explode } from './particles';
 import { warpPace } from './pace';
 import { onCampaignBossDown } from './campaign';
+import { scaledFireWait, scaledHp, scaledSpeed, threatScales } from './threat';
 import { bossBulletSpeed, bossHealth, nextBossScore } from './sectors';
 import type { Boss, Enemy, GameState, PowerKind } from './types';
 import { WAVE_BREAK, bossSectorForWave } from './waves';
@@ -18,7 +19,7 @@ export function rollPower(roll: number): PowerKind {
 
 export function spawnHeavy(state: GameState, speed: number): void {
   const carrier = state.rng.next() < 0.5;
-  const hp = carrier ? CARRIER_HP : BATTLESHIP_HP;
+  const hp = scaledHp(carrier ? CARRIER_HP : BATTLESHIP_HP, state);
   const radius = carrier ? 40 : 46;
   const pad = radius + 12;
   const x = pad + state.rng.next() * Math.max(8, state.width - pad * 2);
@@ -30,7 +31,7 @@ export function spawnHeavy(state: GameState, speed: number): void {
     y: -radius - 10,
     baseX: x,
     vx: (state.rng.next() - 0.5) * 22,
-    vy: speed * (carrier ? 0.42 : 0.34),
+    vy: scaledSpeed(speed * (carrier ? 0.42 : 0.34), state),
     r: radius,
     rot: 0,
     rotSpeed: 0,
@@ -54,7 +55,7 @@ function launchScout(state: GameState, mother: Enemy): void {
     y: mother.y + mother.r * 0.4,
     baseX: mother.x,
     vx: 0,
-    vy: Math.max(140, mother.vy * 2.1),
+    vy: scaledSpeed(Math.max(140, mother.vy * 2.1), state),
     r: 13,
     rot: 0,
     rotSpeed: 0.4,
@@ -63,8 +64,8 @@ function launchScout(state: GameState, mother: Enemy): void {
     wobbleFreq: 1.6,
     tint: mother.tint,
     score: 50,
-    hp: 5,
-    maxHp: 5,
+    hp: scaledHp(5, state),
+    maxHp: scaledHp(5, state),
     gun: 999,
   });
 }
@@ -92,19 +93,19 @@ export function tickHeavyGuns(state: GameState, dt: number): void {
     enemy.gun -= dt * pace;
     if (enemy.gun > 0) continue;
     if (enemy.shape === 'carrier') {
-      enemy.gun = 2.4;
+      enemy.gun = scaledFireWait(2.4, state);
       launchScout(state, enemy);
     } else if (enemy.shape === 'battleship') {
-      enemy.gun = 2.6;
+      enemy.gun = scaledFireWait(2.6, state);
       fireSpread(state, enemy.x, enemy.y + enemy.r * 0.6, 3, 0.55, 150);
     } else if (enemy.shape === 'saucer') {
-      enemy.gun = 3.4;
+      enemy.gun = scaledFireWait(3.4, state);
       fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, 0, 165);
     } else if (enemy.shape === 'cruiser') {
-      enemy.gun = 2.8;
+      enemy.gun = scaledFireWait(2.8, state);
       fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, (state.rng.next() - 0.5) * 40, 145);
     } else if (enemy.shape === 'weaver') {
-      enemy.gun = 1.7;
+      enemy.gun = scaledFireWait(1.7, state);
       const dx = state.shipX - enemy.x;
       const dy = state.shipY - enemy.y;
       const dist = Math.hypot(dx, dy) || 1;
@@ -117,13 +118,13 @@ export function tickHeavyGuns(state: GameState, dt: number): void {
       }
     } else if (enemy.shape === 'robot') {
       if (state.campaignStage === 'breakout') {
-        enemy.gun = 2.1;
+        enemy.gun = scaledFireWait(2.1, state);
         const dx = state.shipX - enemy.x;
         const dy = state.shipY - enemy.y;
         const dist = Math.hypot(dx, dy) || 1;
         fireEnemyBullet(state, enemy.x, enemy.y + enemy.r * 0.4, (dx / dist) * 120, (dy / dist) * 120);
       } else {
-        enemy.gun = 1.45;
+        enemy.gun = scaledFireWait(1.45, state);
         enemy.phase = 0.28;
         fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, 0, 520);
       }
@@ -179,7 +180,7 @@ export function startBoss(state: GameState): void {
   if (state.mode !== 'playing' || state.boss) return;
   state.sector = bossSectorForWave(state.wave);
   state.bossScore = nextBossScore(state.sector);
-  const hp = bossHealth(state.sector);
+  const hp = scaledHp(bossHealth(state.sector), state);
   state.waveSpawned = 1;
   state.enemies = [];
   state.boss = {
@@ -214,7 +215,8 @@ export function tickBoss(state: GameState, dt: number): void {
   const stepDt = dt * pace;
   boss.age += stepDt;
   boss.patternTime += stepDt;
-  const speed = 36 + state.sector * 7;
+  const scales = threatScales(state);
+  const speed = scaledSpeed(36 + state.sector * 7, state);
   boss.x += boss.dir * speed * stepDt;
   if (boss.x < 70) {
     boss.x = 70;
@@ -234,9 +236,9 @@ export function tickBoss(state: GameState, dt: number): void {
     boss.beam = 0;
   }
   boss.cooldown -= stepDt;
-  const bulletSpeed = bossBulletSpeed(state.sector);
+  const bulletSpeed = bossBulletSpeed(state.sector) * scales.speed;
   if (boss.pattern === 0 && boss.cooldown <= 0) {
-    boss.cooldown = 0.62;
+    boss.cooldown = scaledFireWait(0.62, state);
     fireSpread(state, boss.x, boss.y + 36, 5 + Math.min(state.sector, 3), 0.9, bulletSpeed);
   } else if (boss.pattern === 1) {
     boss.beam += stepDt * (0.9 + state.sector * 0.05);
