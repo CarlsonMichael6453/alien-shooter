@@ -148,6 +148,8 @@ export interface CampaignCheckpoint {
   ammo: number;
   lives: number;
   shieldHits: number;
+  /** Set once the run's second fire-rate increase lands. Ammo drops stay doubled. */
+  ammoDoubled?: boolean;
 }
 
 export interface GameState {
@@ -224,6 +226,8 @@ export interface GameState {
   fireCooldown: number;
   /** Endless only. Set the first time this run reaches 10,000 points. */
   weaponsUpgrade: boolean;
+  /** Ammo boxes pay double after the run's second fire-rate increase. */
+  ammoDoubled: boolean;
   /** Endless only. Set the first time this run reaches 20,000 points. */
   sideStreams: boolean;
   /** Cooldown for the alternating side streams. */

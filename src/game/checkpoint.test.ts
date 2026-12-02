@@ -10,7 +10,10 @@ describe('campaign checkpoints', () => {
     const saved = { kind: 'finale' as const, sector: 5, score: 12840, ammo: 86, lives: 2, shieldHits: 1 };
     const store = memoryStore();
     await saveCheckpoint(store, saved);
-    assert.deepEqual(await loadCheckpoint(store), saved);
+    assert.equal((await loadCheckpoint(store))?.ammoDoubled, false);
+    assert.equal((await loadCheckpoint(store))?.score, 12840);
+    await saveCheckpoint(store, { ...saved, ammoDoubled: true });
+    assert.equal((await loadCheckpoint(store))?.ammoDoubled, true);
     assert.equal(checkpointLabel(saved), 'Vera · 12,840');
     assert.equal(parseCheckpoint('nope'), null);
     assert.equal(parseCheckpoint('{"kind":"sector","sector":9,"score":1,"ammo":1,"lives":1,"shieldHits":0}'), null);
@@ -28,7 +31,8 @@ describe('campaign checkpoints', () => {
     state.shieldHits = 0;
     assert.equal(onCampaignBossDown(state), false);
     assert.equal(state.campaignSector, 1);
-    assert.deepEqual(state.checkpoint, { kind: 'sector', sector: 1, score: 2400, ammo: 150, lives: 2, shieldHits: 0 });
+    assert.equal(state.ammoDoubled, false);
+    assert.deepEqual(state.checkpoint, { kind: 'sector', sector: 1, score: 2400, ammo: 150, lives: 2, shieldHits: 0, ammoDoubled: false });
   });
 
   it('snapshots the finale before the fight strips the shield', () => {
@@ -43,14 +47,15 @@ describe('campaign checkpoints', () => {
     assert.equal(onCampaignBossDown(state), false);
     assert.equal(state.campaignStage, 'finale');
     assert.equal(state.shieldHits, 0);
-    assert.deepEqual(state.checkpoint, { kind: 'finale', sector: 5, score: 12840, ammo: 86, lives: 2, shieldHits: 1 });
+    assert.equal(state.ammoDoubled, true);
+    assert.deepEqual(state.checkpoint, { kind: 'finale', sector: 5, score: 12840, ammo: 86, lives: 2, shieldHits: 1, ammoDoubled: true });
   });
 
   it('resumes a finale checkpoint with the saved score, ammo, lives, and shields', () => {
     const state = createGame(390, 700);
     state.ammo = 10;
     state.lives = 1;
-    resumeCheckpoint(state, { kind: 'finale', sector: 5, score: 12840, ammo: 86, lives: 2, shieldHits: 1 });
+    resumeCheckpoint(state, { kind: 'finale', sector: 5, score: 12840, ammo: 86, lives: 2, shieldHits: 1, ammoDoubled: true });
     assert.equal(state.campaignStage, 'finale');
     assert.equal(state.runKind, 'campaign');
     assert.equal(state.score, 12840);
@@ -59,6 +64,8 @@ describe('campaign checkpoints', () => {
     assert.equal(state.shieldHits, 1);
     assert.equal(state.modShield, true);
     assert.equal(state.checkpoint?.kind, 'finale');
+    assert.equal(state.ammoDoubled, true);
+    assert.equal(state.modSides, false);
   });
 
   it('writes a sector checkpoint when breakout opens Cinder Reach', () => {
@@ -73,6 +80,6 @@ describe('campaign checkpoints', () => {
     state.shieldHits = 0;
     tickCampaign(state, 0.016);
     assert.equal(state.campaignStage, 'waves');
-    assert.deepEqual(state.checkpoint, { kind: 'sector', sector: 0, score: 640, ammo: 180, lives: 3, shieldHits: 0 });
+    assert.deepEqual(state.checkpoint, { kind: 'sector', sector: 0, score: 640, ammo: 180, lives: 3, shieldHits: 0, ammoDoubled: false });
   });
 });
