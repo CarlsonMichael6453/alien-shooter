@@ -173,13 +173,13 @@ describe('level complete break', () => {
 describe('every enemy ship fires', () => {
   const shapes: EnemyShape[] = ['saucer', 'dart', 'cruiser', 'battleship', 'carrier', 'weaver', 'mine', 'lance', 'robot', 'turret'];
 
-  it('spawns every campaign grunt with a live gun, rocks aside', () => {
+  it('spawns every campaign grunt with a live gun, rocks aside (urchin pods and vein chunks spit)', () => {
     for (let sector = 0; sector < 6; sector += 1) {
       for (let wave = 1; wave <= 10; wave += 1) {
         for (let n = 0; n < 12; n += 1) {
           const shape = shapesFor(sector, n, wave);
           const gun = openingGun(sector, shape);
-          if (shape === 'rock') assert.equal(gun, 999);
+          if (shape === 'rock' && sector !== 2 && sector !== 3) assert.equal(gun, 999);
           else assert.ok(gun < 5, `sector ${sector + 1} ${shape} gun ${gun}`);
         }
       }

@@ -76,7 +76,10 @@ function fireEnemyBullet(state: GameState, x: number, y: number, vx: number, vy:
   state.enemyBullets.push({ id: state.nextId++, x, y, vx, vy, r: 5, ...(color ? { color } : {}) });
 }
 
-/** Rosefall shots are pink, purple, and a little white. Umbral shots are red. */
+/**
+ * Campaign shot colours by sector. Rosefall is pink, purple and a little white. Tidehollow is teal and
+ * cyan, Hollow Drift is teal crystal, Rime is white and pale blue, and Umbral is red.
+ */
 function shotTint(state: GameState): string | undefined {
   if (state.runKind !== 'campaign') return undefined;
   if (state.campaignStage === 'breakout' || state.campaignStage === 'shatter' || state.campaignStage === 'finale') return undefined;
@@ -86,12 +89,41 @@ function shotTint(state: GameState): string | undefined {
     if (roll < 0.78) return '#C43BFF';
     return '#FFF7FC';
   }
+  if (state.campaignSector === 2) {
+    if (roll < 0.5) return '#3FF0FF';
+    if (roll < 0.85) return '#1EE0C8';
+    return '#9FFBFF';
+  }
+  if (state.campaignSector === 3) {
+    if (roll < 0.6) return '#3FE0C8';
+    return '#7FFFE0';
+  }
+  if (state.campaignSector === 4) {
+    if (roll < 0.5) return '#FFFFFF';
+    if (roll < 0.85) return '#BFE9FF';
+    return '#8CCBFF';
+  }
   if (state.campaignSector === 5) {
     if (roll < 0.7) return '#E10600';
     if (roll < 0.9) return '#FF3030';
     return '#FF6B6B';
   }
   return undefined;
+}
+
+/** True while the campaign sector's darts and ships are the quick-firing kind. */
+function quickGuns(state: GameState): boolean {
+  return state.runKind === 'campaign' && (state.campaignSector === 1 || state.campaignSector === 5);
+}
+
+/** Tidehollow and Rime lances shoot as they dive, a little faster than the rest. */
+function seaOrIceLance(state: GameState): boolean {
+  return state.runKind === 'campaign' && (state.campaignSector === 2 || state.campaignSector === 4);
+}
+
+/** Tidehollow urchin pods and Hollow Drift vein chunks spit from their underside. */
+export function rockSpits(state: Pick<GameState, 'runKind' | 'campaignStage' | 'campaignSector'>): boolean {
+  return state.runKind === 'campaign' && state.campaignStage === 'waves' && (state.campaignSector === 2 || state.campaignSector === 3);
 }
 
 /** Shots per turret burst, the gap inside a burst, and the rest between bursts. */
@@ -174,15 +206,29 @@ export function tickHeavyGuns(state: GameState, dt: number): void {
       }
     } else if (enemy.shape === 'dart') {
       // Rosefall and Umbral darts are the quick ones; the rest fire at a gentler pace.
-      enemy.gun = scaledFireWait(tint ? 1.15 : 2.4, state);
-      fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, 0, 170, tint);
+      // Tidehollow needlefins fire quick cyan needles, and Rime needles fire thin white ones.
+      const sea = state.runKind === 'campaign' && state.campaignSector === 2;
+      const ice = state.runKind === 'campaign' && state.campaignSector === 4;
+      enemy.gun = scaledFireWait(quickGuns(state) ? 1.15 : sea ? 1.6 : ice ? 2 : 2.4, state);
+      fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, 0, sea ? 200 : ice ? 185 : 170, tint);
     } else if (enemy.shape === 'lance') {
-      enemy.gun = scaledFireWait(2.2, state);
-      fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, 0, 190, tint);
+      enemy.gun = scaledFireWait(seaOrIceLance(state) ? 2 : 2.2, state);
+      fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, 0, seaOrIceLance(state) ? 250 : 190, tint);
     } else if (enemy.shape === 'turret') {
       fireTurret(state, enemy);
+    } else if (enemy.shape === 'rock' && rockSpits(state)) {
+      // Urchin pods spit an aimed spine. Vein chunks drop a crystal shard with a little drift.
+      enemy.gun = scaledFireWait(3, state);
+      if (state.campaignSector === 2) {
+        const dx = state.shipX - enemy.x;
+        const dy = state.shipY - enemy.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        fireEnemyBullet(state, enemy.x, enemy.y + enemy.r * 0.8, (dx / dist) * 125, (dy / dist) * 125, tint);
+      } else {
+        fireEnemyBullet(state, enemy.x, enemy.y + enemy.r * 0.8, (state.rng.next() - 0.5) * 50, 150, tint);
+      }
     } else {
-      // Rocks are asteroids, not ships: they never shoot.
+      // Other rocks are asteroids, not ships: they never shoot.
       enemy.gun = 999;
     }
   }
