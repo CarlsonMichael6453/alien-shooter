@@ -196,6 +196,7 @@ function resetEncounter(state: GameState): void {
   state.waveNoted = false;
   state.shatterPhase = 'off';
   state.shatterWarn = 0;
+  state.shatterQuiet = 0;
 }
 
 function applyMods(state: GameState): void {
@@ -433,6 +434,7 @@ function enterShatter(state: GameState): void {
   state.campaignStage = 'shatter';
   state.shatterPhase = 'transit';
   state.shatterWarn = 0;
+  state.shatterQuiet = 0;
   state.campaignWave = 1;
   state.waveSpawned = 0;
   state.waveNoted = false;
@@ -608,6 +610,11 @@ function spawnGiant(state: GameState): void {
   };
 }
 
+/** Warning flash that already followed the quiet line. */
+export const SHATTER_QUIET_WARN = 0.7;
+/** Extra empty time after that line, before any rocks or hazards. */
+export const SHATTER_QUIET_EXTRA = 3;
+
 function tickShatter(state: GameState, dt: number): void {
   if (state.shatterPhase === 'transit') {
     if (state.waveSpawned < 12) {
@@ -620,11 +627,16 @@ function tickShatter(state: GameState, dt: number): void {
     if (state.enemies.length > 0) return;
     if (!state.waveNoted) {
       state.waveNoted = true;
+      state.shatterQuiet = SHATTER_QUIET_EXTRA;
       say(state, STORY.vera, SHATTER_LINES.before);
     }
     if (presentComms(state)) return;
+    if (state.shatterQuiet > 0) {
+      state.shatterQuiet = Math.max(0, state.shatterQuiet - dt);
+      if (state.shatterQuiet > 0) return;
+    }
     state.shatterPhase = 'warn';
-    state.shatterWarn = 0.7;
+    state.shatterWarn = SHATTER_QUIET_WARN;
     state.shake = 1;
     return;
   }
@@ -1220,6 +1232,7 @@ export function onCampaignBossDown(state: GameState): boolean {
       state.campaignStage = 'shatter';
       state.shatterPhase = 'transit';
       state.shatterWarn = 0;
+      state.shatterQuiet = 0;
       state.campaignWave = 1;
       state.waveSpawned = 0;
       state.waveNoted = false;
@@ -1287,6 +1300,7 @@ export function resumeCampaign(state: GameState): void {
   state.rigSplit = false;
   state.waveSpawned = 0;
   state.shatterWarn = 0;
+  state.shatterQuiet = 0;
   if (state.campaignStage === 'shatter') {
     state.shatterPhase = 'transit';
     state.waveNoted = false;
@@ -1325,6 +1339,7 @@ export function clearCampaignRun(state: GameState): void {
   state.rigSplit = false;
   state.shatterPhase = 'off';
   state.shatterWarn = 0;
+  state.shatterQuiet = 0;
   state.beltCleared = false;
   state.commsName = '';
   state.commsText = '';

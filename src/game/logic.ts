@@ -135,6 +135,7 @@ export function createGame(
     campaignStage: 'waves',
     shatterPhase: 'off',
     shatterWarn: 0,
+    shatterQuiet: 0,
     beltCleared: false,
     breakoutBoss: false,
     breakoutCleared: false,
