@@ -615,11 +615,12 @@ function enterShatter(state: GameState): void {
 }
 
 /**
- * Seconds until a fresh grunt's first shot. Every ship fires; only rocks (asteroids,
- * not ships) stay silent. Rosefall and Umbral ships open fire a little sooner.
+ * Seconds until a fresh grunt's first shot. Every ship fires. Rocks are asteroids and stay silent,
+ * except Tidehollow's urchin pods and Hollow Drift's vein chunks, which spit. Rosefall and Umbral
+ * ships open fire a little sooner.
  */
 export function openingGun(sector: number, shape: EnemyShape): number {
-  if (shape === 'rock') return 999;
+  if (shape === 'rock') return sector === 2 || sector === 3 ? 1.6 : 999;
   if (sector === 1 && (shape === 'saucer' || shape === 'dart' || shape === 'cruiser')) return 0.85;
   if (sector === 5 && (shape === 'cruiser' || shape === 'carrier')) return 1.05;
   if (shape === 'weaver') return 0.7;
@@ -898,12 +899,14 @@ function waveGoal(state: GameState): number {
 export function shapesFor(sector: number, index: number, wave = 1): EnemyShape {
   // The second half leads with the next shape in the mix so it is not a copy of the first half.
   const n = wave > SECTOR_MINIBOSS_WAVE ? index + 1 : index;
-  if (sector === 0) return n % 3 === 0 ? 'weaver' : n % 3 === 1 ? 'dart' : 'saucer';
+  // Cinder Reach brings in an Ember Brute from wave 2 on, so the first wave stays gentle.
+  if (sector === 0) return wave >= 2 && n % 4 === 3 ? 'cruiser' : n % 3 === 0 ? 'weaver' : n % 3 === 1 ? 'dart' : 'saucer';
   if (sector === 1) return n % 3 === 0 ? 'saucer' : n % 3 === 1 ? 'dart' : 'cruiser';
   if (sector === 2) return n % 4 === 0 ? 'lance' : n % 3 === 0 ? 'rock' : n % 3 === 1 ? 'dart' : 'saucer';
   if (sector === 3) return n % 3 === 0 ? 'mine' : n % 2 === 0 ? 'rock' : 'cruiser';
   if (sector === 4) return n % 3 === 0 ? 'lance' : n % 2 === 0 ? 'cruiser' : 'dart';
-  if (sector === 5) return n % 3 === 0 ? 'robot' : n % 3 === 1 ? 'cruiser' : 'carrier';
+  // Umbral Deep sends a Gloom Lancer diver among the walkers from wave 2 on.
+  if (sector === 5) return wave >= 2 && n % 4 === 3 ? 'lance' : n % 3 === 0 ? 'robot' : n % 3 === 1 ? 'cruiser' : 'carrier';
   return n % 2 === 0 ? 'dart' : 'saucer';
 }
 
