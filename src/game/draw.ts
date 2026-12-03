@@ -8,6 +8,7 @@ import { shipTheme, type ShipTheme } from './shipTheme';
 import { beamNose } from './logic';
 import { sectorTheme } from './sectors';
 import type { Boss, Enemy, EnemyBullet, GameState, Pickup } from './types';
+import { ENEMY_ART_SIZE, ENEMY_DRAW_SIZE, enemyArtId, enemyArtKey, enemyArtSector } from './enemyArt';
 import { BOSS_ART_SIZE, BOSS_DRAW_SIZE, bossArtKey, bossEnraged, bossFrame, campaignBossId, type BossId } from './bossArt';
 import { BOSS_COLORS, DOOR_BAND } from './bossAttacks';
 import { TURRET_BURST, TURRET_TELL } from './enemies';
@@ -57,8 +58,9 @@ export function paintGame(painter: Painter, state: GameState): void {
 
   const ordered = state.enemies.slice().sort((a, b) => b.r - a.r);
   const look = sectorLook(state);
+  const artSector = enemyArtSector(state);
   for (const enemy of ordered) {
-    drawEnemy(painter, enemy, state.runKind === 'campaign' && state.campaignStage === 'shatter', look);
+    drawEnemy(painter, enemy, state.runKind === 'campaign' && state.campaignStage === 'shatter', look, artSector);
     drawHealth(painter, enemy);
   }
   if (state.boss) {
@@ -855,11 +857,24 @@ function sectorLook(state: GameState): SectorLook {
   return 'plain';
 }
 
-function drawEnemy(painter: Painter, enemy: Enemy, comet: boolean, look: SectorLook = 'plain'): void {
+/** Painted grunt for this sector and shape. Returns false until its sprite has loaded. */
+function drawEnemyArt(painter: Painter, enemy: Enemy, sector: number): boolean {
+  if (!painter.drawImage) return false;
+  const id = enemyArtId(sector, enemy.shape);
+  if (!id) return false;
+  const [aw, ah] = ENEMY_ART_SIZE[id];
+  const scale = ENEMY_DRAW_SIZE[id] / Math.max(aw, ah);
+  const w = aw * scale;
+  const h = ah * scale;
+  return painter.drawImage(enemyArtKey(id), enemy.x - w / 2, enemy.y - h / 2, w, h);
+}
+
+function drawEnemy(painter: Painter, enemy: Enemy, comet: boolean, look: SectorLook = 'plain', artSector: number | null = null): void {
   if (enemy.shape === 'turret') {
     drawTurret(painter, enemy);
     return;
   }
+  if (artSector != null && drawEnemyArt(painter, enemy, artSector)) return;
   if (look === 'rose') {
     drawRoseEnemy(painter, enemy);
     return;

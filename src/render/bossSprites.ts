@@ -1,4 +1,5 @@
 import { Asset } from 'expo-asset';
+import { ENEMY_SPRITES } from './enemySprites';
 
 /** Painted boss and mini-boss frames, keyed `<boss>-<idle|attack|hurt>` (see src/game/bossArt.ts). */
 export const BOSS_SPRITES: Record<string, number> = {
@@ -46,11 +47,11 @@ export const BOSS_SPRITES: Record<string, number> = {
   'spire-hurt': require('../../assets/minibosses/spire-hurt.webp'),
 };
 
-/** Resolve every boss frame to a URI the platform loader can fetch. */
+/** Resolve every boss and grunt frame to a URI the platform loader can fetch. */
 export async function bossSpriteUris(local: boolean): Promise<Array<[string, string]>> {
   const out: Array<[string, string]> = [];
   await Promise.all(
-    Object.entries(BOSS_SPRITES).map(async ([key, mod]) => {
+    Object.entries({ ...BOSS_SPRITES, ...ENEMY_SPRITES }).map(async ([key, mod]) => {
       try {
         const asset = Asset.fromModule(mod);
         if (local) await asset.downloadAsync();
