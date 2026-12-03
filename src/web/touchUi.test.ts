@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { Controls } from '../game/controls';
-import { classifyTouch, resolveTouchSurface } from './touchUi';
+import { classifyTouch, liveTrackIds, pointerKey, resolveTouchSurface } from './touchUi';
 
 describe('touch controls over buttons', () => {
   it('keeps a settings tap from steering and from cancelling the button click', () => {
@@ -130,5 +130,42 @@ describe('fire button with the laser stick present', () => {
       'laser',
     );
     assert.equal(resolveTouchSurface({ target: 'fire', onFireButton: false, laserArmed: true, onLaserStick: false }), 'fire');
+  });
+});
+
+describe('steering through a power-up tap', () => {
+  it('namespaces pointer ids so they never collide with touch identifiers', () => {
+    assert.notEqual(pointerKey(2), 2);
+    assert.deepEqual(liveTrackIds([0, 1], [2, 3]), [0, 1, pointerKey(2), pointerKey(3)]);
+  });
+
+  it('keeps pointer-claimed steering alive when touch events report different ids', () => {
+    const controls = new Controls();
+    controls.setScheme('drag');
+    controls.setActionRects(null, { x: 302, y: 536, w: 80, h: 80 });
+    // Chrome numbers this finger pointerId 2 but Touch.identifier 0.
+    controls.pointerDown(pointerKey(2), 120, 450, 180, 500);
+    assert.equal(controls.moveId, pointerKey(2));
+    // A second finger lands on the fire button, then a third taps a power-up slot and lifts.
+    controls.claimFire(1, 340, 570, 180, 500);
+    controls.claimPower(pointerKey(4), 1);
+    controls.syncTouches(liveTrackIds([0, 1, 2], [2, 3, 4]));
+    controls.syncTouches(liveTrackIds([0, 1], [2, 3]));
+    controls.pointerUp(pointerKey(4));
+    const frame = controls.frame();
+    assert.equal(controls.moveId, pointerKey(2));
+    assert.equal(controls.fireId, 1);
+    assert.equal(frame.moveActive, true);
+    assert.equal(frame.firing, true);
+  });
+
+  it('does not release the trigger when another finger lifts and its pointer id equals the trigger touch id', () => {
+    const controls = new Controls();
+    controls.setScheme('drag');
+    controls.claimFire(5, 340, 570, 180, 500);
+    // The slot finger's pointerup arrives as pointerKey(5); the touch-keyed trigger (5) is untouched.
+    controls.pointerUp(pointerKey(5));
+    assert.equal(controls.fireId, 5);
+    assert.equal(controls.frame().firing, true);
   });
 });

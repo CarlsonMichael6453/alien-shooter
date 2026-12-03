@@ -517,7 +517,7 @@ function exclusivePowerActive(state: GameState): boolean {
     state.laserTimer > 0 ||
     state.wingmanTimer > 0 ||
     state.missileLeft > 0 ||
-    state.missiles.length > 0 ||
+    state.missiles.some((missile) => !missile.earned) ||
     state.bomb != null ||
     state.blast != null
   );
@@ -527,7 +527,9 @@ function activatePower(state: GameState, intent: Intent): void {
   if (intent.activateSlot == null) return;
   const kind = state.inventory[intent.activateSlot];
   if (!kind) return;
-  if (kind === 'shield' && state.shieldHits > 0) return;
+  // A power-up shield adds one hit on top of the earned Rosefall shield (two at most), and never replaces it.
+  const shieldCap = state.runKind === 'campaign' && state.modShield ? 2 : 1;
+  if (kind === 'shield' && state.shieldHits >= shieldCap) return;
   const stacks = kind === 'shield' || kind === 'warp';
   if (!stacks && exclusivePowerActive(state)) return;
   state.inventory.splice(intent.activateSlot, 1);
@@ -541,7 +543,7 @@ function activatePower(state: GameState, intent: Intent): void {
     return;
   }
   if (kind === 'shield') {
-    state.shieldHits = 1;
+    state.shieldHits = Math.min(shieldCap, state.shieldHits + 1);
     return;
   }
   if (kind === 'wingman') {

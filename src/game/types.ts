@@ -79,6 +79,8 @@ export interface Missile {
   smoke: number;
   /** Seconds since launch. A missile that never hits or leaves is dropped so it cannot block the next power. */
   age: number;
+  /** Fired by the earned Tidehollow torpedo upgrade, not a power-up. It never blocks a power-up from starting. */
+  earned?: boolean;
 }
 
 export interface EnemyBullet {

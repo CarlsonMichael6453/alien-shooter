@@ -864,6 +864,7 @@ export function tickCampaign(state: GameState, dt: number): void {
         boss: false,
         smoke: 0.05,
         age: 0,
+        earned: true,
       });
     }
   }
@@ -1198,7 +1199,8 @@ function grantPrism(state: GameState): void {
   if (index === 0) state.modFire = true;
   if (index === 1) {
     state.modShield = true;
-    state.shieldHits = 1;
+    // Never wipe a power-up shield the pilot is already holding.
+    state.shieldHits = Math.max(1, state.shieldHits);
   }
   if (index === 2) state.modTorpedo = true;
   if (index === 3) {
@@ -1365,11 +1367,11 @@ export function resumeCampaign(state: GameState): void {
     stripMods(state);
     return;
   }
-  if (!state.vera) {
-    stripMods(state);
-    return;
-  }
-  applyMods(state);
+  // Upgrades follow sector progress, never whether Vera is on the wing. Breakout has none, and the
+  // Shatter Belt comes after the Tidehollow prism, so it keeps the first three.
+  const earned = state.campaignStage === 'breakout' ? 0 : state.campaignStage === 'shatter' ? Math.max(3, state.campaignSector) : state.campaignSector;
+  state.ammoDoubled = false;
+  grantPrior(state, earned);
 }
 
 export function clearCampaignRun(state: GameState): void {
@@ -1408,8 +1410,14 @@ export function resumeCheckpoint(state: GameState, saved: CampaignCheckpoint): v
   state.score = saved.score;
   state.ammo = saved.ammo;
   state.lives = saved.lives;
-  state.shieldHits = saved.shieldHits;
-  if (saved.shieldHits > 0) state.modShield = true;
+  // The earned shield comes back with the sector's upgrades. A held power-up shield carries over
+  // and is never turned into a permanent upgrade.
+  if (saved.kind === 'finale') {
+    state.shieldHits = saved.shieldHits;
+    if (saved.shieldHits > 0) state.modShield = true;
+  } else {
+    state.shieldHits = Math.min(state.modShield ? 2 : 1, Math.max(saved.shieldHits, state.modShield ? 1 : 0));
+  }
   if (saved.kind === 'sector' && saved.wave != null && saved.wave > 1) state.campaignWave = saved.wave;
   state.ammoDoubled = saved.ammoDoubled === true || state.ammoDoubled;
   state.checkpoint = {

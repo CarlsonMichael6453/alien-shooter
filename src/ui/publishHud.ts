@@ -25,7 +25,7 @@ export function publishHud(
     state.laserTimer > 0 ||
     state.wingmanTimer > 0 ||
     state.missileLeft > 0 ||
-    state.missiles.length > 0 ||
+    state.missiles.some((missile) => !missile.earned) ||
     state.bomb != null ||
     state.blast != null;
   const sectorName =
