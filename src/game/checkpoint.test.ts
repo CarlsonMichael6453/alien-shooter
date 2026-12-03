@@ -62,7 +62,8 @@ describe('campaign checkpoints', () => {
     assert.equal(state.ammo, 86);
     assert.equal(state.lives, 2);
     assert.equal(state.shieldHits, 1);
-    assert.equal(state.modShield, true);
+    // Stage 1 is bare: the held shield carries over but is not an upgrade.
+    assert.equal(state.modShield, false);
     assert.equal(state.checkpoint?.kind, 'finale');
     assert.equal(state.ammoDoubled, true);
     assert.equal(state.modSides, false);

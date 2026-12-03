@@ -33,6 +33,7 @@ import {
   STORY_SECTORS,
   VERA_JOIN,
   VERA_LEAVES,
+  VERA_STAGE_FALLS,
   type VeraLine,
   type VeraMood,
 } from './story';
@@ -221,6 +222,8 @@ function resetEncounter(state: GameState): void {
   state.levelDone = '';
   state.levelNext = '';
   state.finaleDarkNoted = false;
+  state.finaleStage = 0;
+  state.novaFlash = 0;
 }
 
 /** Quiet time after a level ends, before the next level's opening lines. */
@@ -250,6 +253,15 @@ function openNextLevel(state: GameState): void {
     state.spawnCooldown = 0.45;
     say(state, STORY.vera, SHATTER_LINES.open);
     presentComms(state);
+    return;
+  }
+  if (next === 'stage') {
+    // The next finale stage: one returning pilot joins and hands back their upgrade.
+    setFinaleStage(state, state.finaleStage + 1, true);
+    return;
+  }
+  if (next === 'ending') {
+    finishFinale(state);
     return;
   }
   if (next === 'finale') {
@@ -288,6 +300,8 @@ function stripMods(state: GameState): void {
   state.modTorpedo = false;
   state.modSides = false;
   state.modLaser = false;
+  state.modNova = false;
+  state.novaTimer = 0;
   state.sideStreams = false;
   state.shieldHits = 0;
   state.laserTimer = 0;
@@ -460,7 +474,72 @@ function sectorOpenLines(index: number): VeraLine[] {
   return [];
 }
 
-export function beginFinale(state: GameState): void {
+/** The finale is seven stages against the Prism Engine. */
+export const FINALE_STAGES = 7;
+/** Prism Engine HP per stage (before threat scaling). Stage 1 is a bare ship, so it is the softest. */
+export const FINALE_STAGE_HP = [54, 58, 62, 66, 70, 74, 96] as const;
+/** Short quiet beat between finale stages, after Vera's line and the pilot's exit. */
+export const FINALE_STAGE_BREAK = 1.2;
+/** Seconds between Red Nova bursts. */
+export const NOVA_WAIT = 5.5;
+
+/** The Aurelith power the Engine leans on in a stage. Stage 1 is Vera's own spread; stage 7 cycles all six. */
+export function finaleStagePower(stage: number): number {
+  if (stage <= 1) return -1;
+  return Math.min(FINALE_POWERS.length - 1, stage - 2);
+}
+
+/**
+ * Enter a finale stage. Every stage keeps the upgrades handed back before it, and stage n
+ * (2 to 7) brings the pilot of sector n-1 onto your wing with that sector's upgrade.
+ */
+function setFinaleStage(state: GameState, stage: number, join: boolean): void {
+  const at = Math.max(1, Math.min(FINALE_STAGES, Math.floor(stage)));
+  state.finaleStage = at;
+  state.campaignWave = at;
+  // Prism Engine frames: calm in stage 1, attack poses in 2 to 6, cracked in the last stage.
+  state.finalePhase = at <= 1 ? 1 : at >= FINALE_STAGES ? 3 : 2;
+  state.finalePower = finaleStagePower(at);
+  state.finalePowerTime = 0;
+  state.finalePowerCooldown = 0;
+  state.finaleGifts = at - 1;
+  state.finaleDark = false;
+  state.boss = null;
+  state.enemies = [];
+  state.enemyBullets = [];
+  grantPrior(state, Math.min(5, at - 1));
+  state.modNova = at >= FINALE_STAGES;
+  state.novaTimer = 2.5;
+  state.veraLeaving = false;
+  if (at >= 2) {
+    placeVera(state);
+    if (join) {
+      const ally = ALLY_RETURNS[at - 2];
+      sayAs(state, STORY_SECTORS[at - 2].bossVoice, ally.line);
+      presentComms(state);
+    }
+    markCheckpoint(state, 'finale', state.campaignSector);
+  } else state.vera = false;
+}
+
+/** The returning pilot on your wing this stage, as a sector index, or -1. */
+export function finaleAlly(state: GameState): number {
+  if (state.campaignStage !== 'finale' || !state.vera || state.finaleStage < 2) return -1;
+  return state.finaleStage - 2;
+}
+
+function finishFinale(state: GameState): void {
+  state.campaignCleared = true;
+  state.finaleDark = false;
+  state.vera = false;
+  state.veraLeaving = false;
+  state.mode = 'over';
+  state.introText = ENDING_LINES.join(' ');
+  state.introTimer = 0;
+  clearComms(state);
+}
+
+export function beginFinale(state: GameState, stage = 1): void {
   resetEncounter(state);
   clearComms(state);
   stripMods(state);
@@ -479,9 +558,16 @@ export function beginFinale(state: GameState): void {
   state.introTimer = 0.4;
   state.sectorBanner = 0.4;
   state.spawnCooldown = 0.4;
-  for (const line of BETRAYAL_LINES) say(state, line.name, { text: line.text, mood: line.mood });
-  presentComms(state);
-  markCheckpoint(state, 'finale', state.campaignSector);
+  state.finaleStage = 1;
+  state.campaignWave = 1;
+  if (stage <= 1) {
+    for (const line of BETRAYAL_LINES) say(state, line.name, { text: line.text, mood: line.mood });
+    presentComms(state);
+    markCheckpoint(state, 'finale', state.campaignSector);
+    return;
+  }
+  // Resuming mid-fight: skip the betrayal and rejoin the saved stage with its pilot.
+  setFinaleStage(state, stage, true);
 }
 
 /** Jump into the belt from the sector list or `?sector=asteroids`. */
@@ -906,8 +992,10 @@ function tickVera(state: GameState, dt: number): void {
   }
   if (!found) return;
   const angle = Math.atan2(targetY - state.veraY, targetX - state.veraX);
-  state.veraCooldown = 0.7;
+  const ally = finaleAlly(state);
+  state.veraCooldown = ally >= 0 ? 0.95 : 0.7;
   state.bullets.push({
+    ...(ally >= 0 ? { tint: ALLY_COLORS[ally] } : {}),
     id: state.nextId++,
     x: state.veraX + Math.cos(angle) * 18,
     y: state.veraY + Math.sin(angle) * 18,
@@ -915,6 +1003,25 @@ function tickVera(state: GameState, dt: number): void {
     vy: Math.sin(angle) * 620,
     r: 5,
   });
+}
+
+/** Shot colours for the returning pilots, in sector order. */
+export const ALLY_COLORS = ['#FF8A3D', '#FF6FB5', '#3FD0EE', '#4FE3A8', '#DDF4FF', '#FF2A2A'] as const;
+
+/** Marshal Nox's Red Nova: a ring of red shots from the ship that also wipes nearby enemy fire. */
+function tickNova(state: GameState, dt: number): void {
+  state.novaFlash = Math.max(0, state.novaFlash - dt);
+  if (!state.modNova || !state.boss) return;
+  state.novaTimer -= dt;
+  if (state.novaTimer > 0) return;
+  state.novaTimer = NOVA_WAIT;
+  state.novaFlash = 0.5;
+  const count = 12;
+  for (let i = 0; i < count; i += 1) {
+    const angle = (i / count) * Math.PI * 2 - Math.PI / 2;
+    state.bullets.push({ id: state.nextId++, x: state.shipX, y: state.shipY, vx: Math.cos(angle) * 520, vy: Math.sin(angle) * 520, r: 5, tint: ALLY_COLORS[5] });
+  }
+  state.enemyBullets = state.enemyBullets.filter((shot) => Math.hypot(shot.x - state.shipX, shot.y - state.shipY) > 110);
 }
 
 /** Vera's exit after the first Aurelith: she climbs off the top of the screen, then the next sector's briefing plays. */
@@ -962,7 +1069,8 @@ export function tickCampaign(state: GameState, dt: number): void {
     return;
   }
   if (state.vera) tickVera(state, dt);
-  if (state.modTorpedo && state.campaignStage !== 'finale') {
+  if (state.campaignStage === 'finale') tickNova(state, dt);
+  if (state.modTorpedo && (state.campaignStage !== 'finale' || state.boss)) {
     state.torpedoCooldown -= dt;
     if (state.torpedoCooldown <= 0) {
       state.torpedoCooldown = 1.35;
@@ -1018,7 +1126,9 @@ export function tickCampaign(state: GameState, dt: number): void {
   }
   if (state.campaignStage === 'finale') {
     if (presentComms(state)) return;
-    spawnBoss(state, STORY.vera, 180);
+    const stage = Math.max(1, state.finaleStage);
+    spawnBoss(state, STORY.vera, FINALE_STAGE_HP[stage - 1]);
+    state.introText = `${STORY.engine} · stage ${stage} of ${FINALE_STAGES}`;
     return;
   }
   if (state.campaignStage === 'breakout') tickRobots(state, dt);
@@ -1154,7 +1264,8 @@ function tickFinalePower(state: GameState, dt: number): void {
   state.finalePowerTime += dt;
   if (state.finalePowerTime >= FINALE_POWER_SPAN) {
     state.finalePowerTime = 0;
-    state.finalePower = (state.finalePower + 1) % FINALE_POWERS.length;
+    // Each stage leans on one power; the last stage cycles all six.
+    state.finalePower = state.finaleStage >= FINALE_STAGES ? (state.finalePower + 1) % FINALE_POWERS.length : finaleStagePower(state.finaleStage);
     state.finalePowerCooldown = 0;
     return;
   }
@@ -1248,71 +1359,24 @@ function tickFinalePower(state: GameState, dt: number): void {
 function tuneFinale(state: GameState, dt: number): void {
   const boss = state.boss;
   if (!boss) return;
-  const ratio = boss.hp / boss.maxHp;
-  const phase = ratio > 0.66 ? 1 : ratio > 0.33 ? 2 : 3;
-  if (phase !== state.finalePhase) {
-    const entering = state.finalePhase !== 0;
-    state.finalePhase = phase;
-    state.finalePower = phase === 2 ? 0 : -1;
-    state.finalePowerTime = 0;
-    state.finalePowerCooldown = 0;
-    if (entering) {
-      // Lull between phases: her fire dies away and aid drops in.
-      state.enemyBullets = [];
-      boss.cooldown = Math.max(boss.cooldown, 1);
-      dropFinaleAid(state, 'shield');
-      dropFinaleAid(state, 'ammo');
-    }
-  }
-  state.finaleDark = ratio <= 0.33 || (phase === 2 && state.finalePower === 5);
+  const stage = Math.max(1, state.finaleStage);
+  state.finalePhase = stage <= 1 ? 1 : stage >= FINALE_STAGES ? 3 : 2;
+  // The last stage is fought in the dark, with the laser lit.
+  state.finaleDark = stage >= FINALE_STAGES;
   if (state.finaleDark && state.laserTimer <= 0) state.laserTimer = 8;
   if (state.finaleDark && !state.finaleDarkNoted) {
     state.finaleDarkNoted = true;
     say(state, STORY.vera, FINALE_DARK);
     presentComms(state);
   }
-  if (phase === 1) {
-    // Phase 1, the Wingman: her own spread, the moves she flew beside you.
+  if (stage <= 1) {
+    // Stage 1, the Wingman: her own spread, the moves she flew beside you.
     boss.pattern = 0;
-  } else if (phase === 3) {
-    // Phase 3, Full Charge: the Engine beam in the dark.
-    boss.pattern = 1;
-  } else {
-    // Phase 2, Six Lights: she channels; campaign code fires each power.
-    boss.pattern = 3;
-    tickFinalePower(state, dt);
+    return;
   }
-  // Six gifts, one per Aurelith, each handed back by its faction.
-  const marks = [0.85, 0.72, 0.58, 0.45, 0.32, 0.2];
-  let gifts = 0;
-  for (const mark of marks) if (ratio <= mark) gifts += 1;
-  while (state.finaleGifts < gifts && state.finaleGifts < ALLY_RETURNS.length) {
-    const ally = ALLY_RETURNS[state.finaleGifts];
-    state.finaleGifts += 1;
-    if (state.finaleGifts === 1) state.modFire = true;
-    if (state.finaleGifts === 2) {
-      state.modShield = true;
-      state.shieldHits = 1;
-    }
-    if (state.finaleGifts === 3) state.modTorpedo = true;
-    if (state.finaleGifts === 4) {
-      state.modSides = true;
-      state.sideStreams = true;
-    }
-    if (state.finaleGifts === 5) {
-      state.modLaser = true;
-      if (!state.inventory.includes('laser') && state.inventory.length < 3) state.inventory.push('laser');
-    }
-    if (state.finaleGifts === 6) {
-      // The Umbral Aurelith comes back as a nova: a bomb, ready in a slot.
-      if (!state.inventory.includes('bomb') && state.inventory.length < 3) state.inventory.push('bomb');
-    }
-    noteAmmoDouble(state);
-    const home = STORY_SECTORS.find((sector) => sector.faction === ally.faction);
-    if (home) sayAs(state, home.bossVoice, ally.line);
-    else say(state, ally.faction, ally.line);
-    presentComms(state);
-  }
+  // Stages 2 to 7: she channels a stolen power; campaign code fires it.
+  boss.pattern = 3;
+  tickFinalePower(state, dt);
 }
 
 function grantPrism(state: GameState): void {
@@ -1421,21 +1485,35 @@ export function onCampaignBossDown(state: GameState): boolean {
       startLevelBreak(state, finished, 'sector');
       return false;
     }
+    state.campaignWave = 1;
     markCheckpoint(state, 'finale', state.campaignSector);
     stripMods(state);
     state.vera = false;
     state.campaignStage = 'finale';
+    state.finaleStage = 1;
     startLevelBreak(state, finished, 'finale');
     return false;
   }
   if (state.campaignStage === 'finale') {
-    state.campaignCleared = true;
+    const stage = Math.max(1, state.finaleStage);
+    state.enemies = [];
+    state.enemyBullets = [];
     state.finaleDark = false;
-    state.mode = 'over';
-    state.introText = ENDING_LINES.join(' ');
-    state.introTimer = 0;
-    clearComms(state);
-    return true;
+    state.finalePower = -1;
+    say(state, STORY.vera, VERA_STAGE_FALLS[stage - 1]);
+    presentComms(state);
+    // This stage's pilot heads home once Vera's line is read.
+    if (state.vera) state.veraLeaving = true;
+    if (stage >= FINALE_STAGES) {
+      state.campaignCleared = true;
+      startLevelBreak(state, STORY.engine, 'ending');
+      state.levelDone = `${STORY.engine} down`;
+      state.levelBreak = FINALE_STAGE_BREAK;
+      return true;
+    }
+    startLevelBreak(state, `Stage ${stage}`, 'stage');
+    state.levelBreak = FINALE_STAGE_BREAK;
+    return false;
   }
   return false;
 }
@@ -1472,13 +1550,13 @@ export function resumeCampaign(state: GameState): void {
     state.boss = null;
   }
   if (state.campaignStage === 'finale') {
-    state.finaleGifts = 0;
-    state.finalePhase = 0;
-    state.finalePower = -1;
-    state.finalePowerTime = 0;
-    state.finalePowerCooldown = 0;
-    state.vera = false;
+    // Death mid-finale: restart the current stage with its upgrades and its pilot.
+    state.levelNext = '';
+    state.levelDone = '';
+    state.levelBreak = 0;
+    state.finaleDarkNoted = false;
     stripMods(state);
+    setFinaleStage(state, Math.max(1, state.finaleStage), false);
     return;
   }
   // Upgrades follow sector progress, never whether Vera is on the wing. Breakout has none, and the
@@ -1496,6 +1574,7 @@ export function clearCampaignRun(state: GameState): void {
   state.campaignWave = 1;
   state.finaleDark = false;
   state.finaleGifts = 0;
+  state.finaleStage = 0;
   state.finalePhase = 0;
   state.finalePower = -1;
   state.finalePowerTime = 0;
@@ -1517,7 +1596,7 @@ export function clearCampaignRun(state: GameState): void {
 
 /** Start the saved sector, belt, or finale, then put the checkpoint stats back. */
 export function resumeCheckpoint(state: GameState, saved: CampaignCheckpoint): void {
-  if (saved.kind === 'finale') beginFinale(state);
+  if (saved.kind === 'finale') beginFinale(state, saved.wave ?? 1);
   else if (saved.kind === 'breakout') beginBreakout(state);
   else if (saved.kind === 'shatter') beginShatter(state, saved.sector);
   else beginCampaign(state, saved.sector);
@@ -1527,8 +1606,8 @@ export function resumeCheckpoint(state: GameState, saved: CampaignCheckpoint): v
   // The earned shield comes back with the sector's upgrades. A held power-up shield carries over
   // and is never turned into a permanent upgrade.
   if (saved.kind === 'finale') {
-    state.shieldHits = saved.shieldHits;
-    if (saved.shieldHits > 0) state.modShield = true;
+    // A held shield carries over. Only Mother Peony's stage and later make it an upgrade.
+    state.shieldHits = Math.max(saved.shieldHits, state.modShield ? 1 : 0);
   } else {
     state.shieldHits = Math.min(state.modShield ? 2 : 1, Math.max(saved.shieldHits, state.modShield ? 1 : 0));
   }

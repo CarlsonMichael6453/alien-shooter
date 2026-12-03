@@ -100,6 +100,7 @@ const INITIAL_HUD: HudModel = {
   commsName: '',
   commsText: '',
   commsMood: '',
+  veraForm: 0,
   commsPortrait: '',
   levelDone: '',
   bossName: '',

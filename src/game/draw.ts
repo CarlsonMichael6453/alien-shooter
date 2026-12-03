@@ -11,6 +11,7 @@ import type { Boss, Enemy, EnemyBullet, GameState, Pickup } from './types';
 import { BOSS_ART_SIZE, BOSS_DRAW_SIZE, bossArtKey, bossEnraged, bossFrame, campaignBossId, type BossId } from './bossArt';
 import { BOSS_COLORS, DOOR_BAND } from './bossAttacks';
 import { TURRET_BURST, TURRET_TELL } from './enemies';
+import { drawAlly, drawNova } from './allyArt';
 import type { Painter } from '../render/painter';
 
 export function paintGame(painter: Painter, state: GameState): void {
@@ -112,11 +113,21 @@ export function paintGame(painter: Painter, state: GameState): void {
     painter.fillCircle(bullet.x, bullet.y, bullet.r * 0.7, '#FFE0B0');
   }
   for (const missile of state.missiles) drawMissile(painter, missile, pack);
-  for (const bullet of state.bullets) drawBullet(painter, bullet, pack);
+  for (const bullet of state.bullets) {
+    if (bullet.tint) {
+      // Returning pilots' shots and the Red Nova wear their faction colour.
+      painter.fillCircle(bullet.x, bullet.y, bullet.r + 2.5, rgba(bullet.tint, 0.35));
+      painter.fillCircle(bullet.x, bullet.y, bullet.r * 0.7, bullet.tint);
+      continue;
+    }
+    drawBullet(painter, bullet, pack);
+  }
 
   if (state.wingmanTimer > 0) drawWingmen(painter, state, pack);
   for (const wire of state.tripwires) drawTripwire(painter, state, wire);
   if (state.vera && state.campaignStage !== 'finale') drawVera(painter, state);
+  else if (state.vera && state.campaignStage === 'finale' && state.finaleStage >= 2) drawAlly(painter, state, state.finaleStage - 2);
+  if (state.novaFlash > 0) drawNova(painter, state);
   drawShip(painter, state);
   if (state.shieldHits > 0) drawShield(painter, state, pack);
   painter.restore();
