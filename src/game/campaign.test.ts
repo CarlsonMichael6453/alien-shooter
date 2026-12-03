@@ -5,7 +5,7 @@ import { tickHeavyGuns } from './enemies';
 import { createGame, idleIntent, makeEnemy, step } from './logic';
 import { shipUnlocked } from './ships';
 import { EMPTY_ENTITLEMENTS } from './premium';
-import { ALLY_RETURNS, BETRAYAL_LINES, BREAKOUT_CLEAR, BREAKOUT_DIRECTIONS, CELL_COMMAND, DARK_OPEN, INTRO_TEXT, PROLOGUE_LINES, ROSE_OPEN, SHATTER_LINES, SOCKET_LINE, WAVE_CLEAR } from './story';
+import { ALLY_RETURNS, BETRAYAL_LINES, BREAKOUT_CLEAR, BREAKOUT_DIRECTIONS, CELL_COMMAND, DARK_OPEN, INTRO_TEXT, PROLOGUE_LINES, ROSE_OPEN, SHATTER_LINES, SOCKET_LINE, VERA_JOIN, VERA_LEAVES, WAVE_CLEAR } from './story';
 import {
   CAMPAIGN_SECTORS,
   CAMPAIGN_UNLOCK_SCORE,
@@ -29,6 +29,7 @@ import {
   menuBestLabel,
   onCampaignBossDown,
   parseCampaign,
+  resumeCampaign,
   resumeCheckpoint,
   tickCampaign,
 } from './campaign';
@@ -246,7 +247,7 @@ describe('campaign mode', () => {
     state.waveSpawned = 20;
     state.enemies = [makeEnemy({ x: 40, y: 80 })];
     tickCampaign(state, 0.2);
-    assert.equal(state.vera, false);
+    assert.equal(state.vera, true, 'Vera flies the wing through Cinder Reach');
     assert.equal(state.bullets.length, 0);
     assert.equal(state.commsText, '');
     assert.equal(state.hold, false);
@@ -510,11 +511,13 @@ describe('campaign mode', () => {
     assert.equal(state.vera, true);
     assert.equal(state.veraLeaving, false);
     advanceComms(state);
+    assert.equal(state.commsText, VERA_JOIN.text);
+    advanceComms(state);
     state.hold = false;
     tickCampaign(state, 0.2);
     assert.equal(state.campaignStage, 'waves');
     assert.equal(state.campaignSector, 0);
-    assert.equal(state.vera, false);
+    assert.equal(state.vera, true, 'Vera stays on the wing into Cinder Reach');
     state.commsText = '';
     state.commsQueue = [];
     state.hold = false;
@@ -523,6 +526,9 @@ describe('campaign mode', () => {
     assert.equal(onCampaignBossDown(state), false);
     assert.equal(state.modFire, true);
     assert.equal(state.campaignSector, 1);
+    assert.equal(state.veraLeaving, true, 'Vera heads back to base with the first Aurelith');
+    state.veraLeaving = false;
+    state.vera = false;
     state.campaignSector = 4;
     state.campaignStage = 'boss';
     state.commsText = '';
@@ -585,5 +591,104 @@ describe('campaign mode', () => {
     assert.equal(state.modSides, true);
     assert.equal(state.modLaser, true);
     assert.ok(state.inventory.includes('bomb'));
+  });
+
+  describe("Vera's wing through Cinder Reach", () => {
+    function quietly(state: ReturnType<typeof createGame>): void {
+      state.commsText = '';
+      state.commsQueue = [];
+      state.hold = false;
+      state.introTimer = 0;
+    }
+
+    it('says her goodbye word for word, then flies off-screen before Rosefall begins', () => {
+      assert.equal(
+        VERA_LEAVES.text,
+        "One Aurelith down! Good work, scout. I'm headed back to base to prep the Aurelith sockets. You stay here and keep up the good work!",
+      );
+      const state = createGame(390, 700);
+      beginCampaign(state, 0);
+      quietly(state);
+      assert.equal(state.vera, true);
+      state.campaignStage = 'boss';
+      assert.equal(onCampaignBossDown(state), false);
+      assert.equal(state.commsName, 'Vera');
+      assert.equal(state.commsText, VERA_LEAVES.text);
+      assert.equal(state.veraLeaving, true);
+      assert.equal(state.vera, true, 'still on screen while she talks');
+      assert.equal(state.campaignSector, 1);
+      assert.equal(state.commsQueue.some((line) => line.text === ROSE_OPEN.text), false, 'Rosefall briefing waits until she is gone');
+      assert.equal(state.checkpoint?.sector, 1);
+      advanceComms(state);
+      state.hold = false;
+      const wasWave = state.campaignWave;
+      let guard = 0;
+      while (state.vera && guard < 400) {
+        tickCampaign(state, 0.05);
+        guard += 1;
+      }
+      assert.equal(state.vera, false);
+      assert.equal(state.veraLeaving, false);
+      assert.ok(state.veraY < -30, 'she left through the top');
+      assert.equal(state.campaignWave, wasWave);
+      assert.equal(state.commsText, ROSE_OPEN.text, 'then the Rosefall briefing plays');
+    });
+
+    it('flies beside the pilot and fires modest shots at enemies, and cannot be hit', () => {
+      const state = createGame(390, 700);
+      beginCampaign(state, 0);
+      quietly(state);
+      state.enemies = [makeEnemy({ x: 200, y: 200, hp: 99, maxHp: 99 })];
+      const lives = state.lives;
+      let shots = 0;
+      for (let i = 0; i < 100; i += 1) {
+        const before = state.bullets.length;
+        state.enemies[0].y = 200;
+        state.enemyBullets = [];
+        tickCampaign(state, 0.05);
+        shots += Math.max(0, state.bullets.length - before);
+        state.bullets = [];
+      }
+      assert.ok(shots >= 5 && shots <= 9, `Vera fired ${shots} shots in 5s`);
+      assert.ok(Math.abs(state.veraX - state.shipX) < 130);
+      assert.equal(state.lives, lives);
+    });
+
+    it('is there when Cinder Reach resumes from a checkpoint, and gone after the first Aurelith', () => {
+      const state = createGame(390, 700);
+      beginCampaign(state, 0);
+      resumeCheckpoint(state, { kind: 'sector', sector: 0, score: 900, ammo: 120, lives: 2, shieldHits: 0, ammoDoubled: false, wave: 4 });
+      assert.equal(state.vera, true);
+      assert.equal(state.veraLeaving, false);
+      assert.equal(state.campaignWave, 4);
+      resumeCheckpoint(state, { kind: 'sector', sector: 1, score: 5000, ammo: 120, lives: 3, shieldHits: 0, ammoDoubled: false, wave: 1 });
+      assert.equal(state.vera, false);
+      resumeCheckpoint(state, { kind: 'breakout', sector: 0, score: 0, ammo: 200, lives: 3, shieldHits: 0, ammoDoubled: false, wave: 1 });
+      assert.equal(state.vera, false, 'not yet joined during the escape');
+    });
+
+    it('stays with the pilot after a death restart in Cinder Reach, and not in Rosefall', () => {
+      const state = createGame(390, 700);
+      beginCampaign(state, 0);
+      state.veraX = 10;
+      resumeCampaign(state);
+      assert.equal(state.vera, true);
+      state.campaignSector = 1;
+      resumeCampaign(state);
+      assert.equal(state.vera, false);
+      state.campaignSector = 0;
+      state.campaignStage = 'boss';
+      state.vera = true;
+      state.veraLeaving = true;
+      state.campaignSector = 1;
+      resumeCampaign(state);
+      assert.equal(state.veraLeaving, false);
+    });
+
+    it('does not put Vera in endless', () => {
+      const state = createGame(390, 700);
+      assert.equal(state.runKind, 'endless');
+      assert.equal(state.vera, false);
+    });
   });
 });

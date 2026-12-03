@@ -123,6 +123,18 @@ export const BREAKOUT_CLEAR: VeraLine = {
   mood: 'smiling',
 };
 
+/** Vera's second line when she arrives: she flies the pilot's wing through Cinder Reach. */
+export const VERA_JOIN: VeraLine = {
+  text: "I'll fly your wing through Cinder Reach. Stay close.",
+  mood: 'smiling',
+};
+
+/** Vera's goodbye when the first Aurelith is taken. She flies off-screen after it. */
+export const VERA_LEAVES: VeraLine = {
+  text: "One Aurelith down! Good work, scout. I'm headed back to base to prep the Aurelith sockets. You stay here and keep up the good work!",
+  mood: 'smiling',
+};
+
 /** Spoken once, in the quiet after the first wave of a sector. */
 export const WAVE_CLEAR: VeraLine = { text: 'That wave is down. Stay with me.', mood: 'smiling' };
 

@@ -22,6 +22,8 @@ import {
   WAVE_CLEAR,
   STORY,
   STORY_SECTORS,
+  VERA_JOIN,
+  VERA_LEAVES,
   type VeraLine,
   type VeraMood,
 } from './story';
@@ -352,8 +354,12 @@ export function beginCampaign(state: GameState, sector: number): void {
   state.campaignSector = index;
   state.sector = index;
   state.campaignCleared = false;
-  state.vera = false;
-  state.veraLeaving = false;
+  // Vera flies the pilot's wing through Cinder Reach, until the first Aurelith is taken.
+  if (index === 0) placeVera(state);
+  else {
+    state.vera = false;
+    state.veraLeaving = false;
+  }
   state.breakoutBoss = false;
   state.time = 0;
   state.score = 0;
@@ -707,6 +713,22 @@ function shapesFor(sector: number, index: number, wave = 1): EnemyShape {
   return n % 2 === 0 ? 'dart' : 'saucer';
 }
 
+/** Vera joins the pilot's wing: beside the ship, quiet for a moment before she fires. */
+function placeVera(state: GameState): void {
+  state.vera = true;
+  state.veraLeaving = false;
+  state.veraX = state.shipX + 72;
+  state.veraY = state.shipY - 36;
+  state.veraVx = 0;
+  state.veraVy = 0;
+  state.veraCooldown = 0.6;
+}
+
+/** Vera is on the pilot's wing from the escape until the first Aurelith. */
+function veraFliesWith(state: GameState): boolean {
+  return state.runKind === 'campaign' && state.campaignSector === 0 && (state.campaignStage === 'waves' || state.campaignStage === 'miniboss' || state.campaignStage === 'boss');
+}
+
 function clampVera(state: GameState, x: number, y: number): { x: number; y: number } {
   const margin = 28;
   return {
@@ -776,7 +798,7 @@ function tickVera(state: GameState, dt: number): void {
   }
   if (!found) return;
   const angle = Math.atan2(targetY - state.veraY, targetX - state.veraX);
-  state.veraCooldown = 0.52;
+  state.veraCooldown = 0.7;
   state.bullets.push({
     id: state.nextId++,
     x: state.veraX + Math.cos(angle) * 18,
@@ -787,25 +809,19 @@ function tickVera(state: GameState, dt: number): void {
   });
 }
 
+/** Vera's exit after the first Aurelith: she climbs off the top of the screen, then the next sector's briefing plays. */
 function flyVeraOut(state: GameState, dt: number): void {
-  state.veraVy = -340;
+  state.veraVy = Math.max(-460, state.veraVy - 900 * dt);
   state.veraVx *= 0.9;
   state.veraX += state.veraVx * dt;
   state.veraY += state.veraVy * dt;
   if (state.veraY > -36) return;
   state.vera = false;
   state.veraLeaving = false;
-  state.campaignStage = 'waves';
-  state.campaignSector = 0;
-  state.sector = 0;
-  state.campaignWave = 1;
-  state.waveSpawned = 0;
-  state.waveNoted = false;
-  state.introText = CAMPAIGN_SECTORS[0].intro;
+  state.introText = CAMPAIGN_SECTORS[state.campaignSector].intro;
   state.introTimer = 1.6;
   state.sectorBanner = 1.6;
-  queueSectorOpen(state, 0);
-  presentComms(state);
+  if (queueSectorOpen(state, state.campaignSector)) presentComms(state);
 }
 
 export function tickCampaign(state: GameState, dt: number): void {
@@ -820,7 +836,7 @@ export function tickCampaign(state: GameState, dt: number): void {
     return;
   }
   if (state.breakoutCleared && state.campaignStage === 'breakout') {
-    state.vera = false;
+    // Vera stays: she flies the pilot's wing through Cinder Reach.
     state.campaignStage = 'waves';
     state.campaignSector = 0;
     state.sector = 0;
@@ -1192,7 +1208,11 @@ function grantPrism(state: GameState): void {
   if (index === 4) state.modLaser = true;
   applyMods(state);
   noteAmmoDouble(state);
-  if (index === 4) say(state, STORY.vera, SOCKET_LINE);
+  if (index === 0 && state.vera) {
+    // The first Aurelith: Vera heads back to base. She flies off once the line is read.
+    say(state, STORY.vera, VERA_LEAVES);
+    state.veraLeaving = true;
+  } else if (index === 4) say(state, STORY.vera, SOCKET_LINE);
   else if (index < 5) say(state, STORY.vera, prismSocketLine(place.upgrade));
   presentComms(state);
 }
@@ -1202,18 +1222,13 @@ export function onCampaignBossDown(state: GameState): boolean {
   if (state.breakoutBoss) {
     state.breakoutBoss = false;
     state.breakoutCleared = true;
-    state.vera = true;
-    state.veraLeaving = false;
-    state.veraX = state.shipX + 72;
-    state.veraY = state.shipY - 36;
-    state.veraVx = 0;
-    state.veraVy = 0;
-    state.veraCooldown = 0.6;
+    placeVera(state);
     state.campaignStage = 'breakout';
     state.enemies = [];
     state.enemyBullets = [];
     state.boss = null;
     say(state, STORY.vera, BREAKOUT_CLEAR);
+    say(state, STORY.vera, VERA_JOIN);
     presentComms(state);
     return false;
   }
@@ -1281,7 +1296,7 @@ export function onCampaignBossDown(state: GameState): boolean {
       state.introText = CAMPAIGN_SECTORS[state.campaignSector].intro;
       state.introTimer = 1.6;
       state.sectorBanner = 1.6;
-      if (state.campaignSector !== 0 && queueSectorOpen(state, state.campaignSector)) {
+      if (state.campaignSector !== 0 && !state.veraLeaving && queueSectorOpen(state, state.campaignSector)) {
         presentComms(state);
       }
       markCheckpoint(state, 'sector', state.campaignSector);
@@ -1324,6 +1339,11 @@ export function resumeCampaign(state: GameState): void {
   state.commsMood = '';
   state.commsQueue = [];
   state.hold = false;
+  if (veraFliesWith(state)) placeVera(state);
+  else if (state.campaignStage !== 'finale') {
+    state.vera = false;
+    state.veraLeaving = false;
+  }
   state.finaleDark = false;
   state.rigSplit = false;
   state.waveSpawned = 0;
