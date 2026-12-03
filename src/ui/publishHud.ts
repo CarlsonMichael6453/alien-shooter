@@ -1,3 +1,4 @@
+import { bossName } from '../game/bossNames';
 import { CAMPAIGN_SECTORS } from '../game/campaign';
 import { SHATTER, STORY } from '../game/story';
 import { sectorTheme } from '../game/sectors';
@@ -39,6 +40,9 @@ export function publishHud(
           : (CAMPAIGN_SECTORS[state.campaignSector]?.name ?? 'Campaign')
       : sectorTheme(state.sector).name;
   const story = state.introTimer > 0 || state.campaignCleared ? state.introText : '';
+  // The "<level> complete" banner shows once the end-of-level lines are done.
+  const levelDone = state.levelNext && !state.commsText && !state.veraLeaving ? state.levelDone : '';
+  const bossLabel = bossName(state);
   const hint =
     state.mode !== 'playing'
       ? null
@@ -74,6 +78,9 @@ export function publishHud(
     prev.commsName === state.commsName &&
     prev.commsText === state.commsText &&
     prev.commsMood === state.commsMood &&
+    prev.commsPortrait === state.commsPortrait &&
+    prev.levelDone === levelDone &&
+    prev.bossName === bossLabel &&
     prev.bossHp === (state.boss?.hp ?? 0) &&
     Math.abs(prev.stickX - stickX) < 0.02 &&
     Math.abs(prev.stickY - stickY) < 0.02 &&
@@ -106,6 +113,9 @@ export function publishHud(
     commsName: state.commsName,
     commsText: state.commsText,
     commsMood: state.commsMood,
+    commsPortrait: state.commsPortrait,
+    levelDone,
+    bossName: bossLabel,
     sectorBanner: state.sectorBanner,
     upgradeFlash: state.upgradeFlash,
     bossHp: state.campaignStage === 'shatter' && state.shatterPhase === 'giant' ? 0 : (state.boss?.hp ?? 0),

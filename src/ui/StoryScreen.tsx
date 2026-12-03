@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SHATTER, STORY, STORY_SECTORS, INTRO_TEXT, PROLOGUE_LINES, TRANSMISSION_LINE } from '../game/story';
 import { TypedBlock, useTypedLine } from './typedLine';
+import { skipAction, useSkipKeys } from './skip';
 import { veraPortrait } from './veraPortrait';
 
 function Starfield() {
@@ -43,12 +44,13 @@ function markUi(node: unknown): void {
 export function IntroScreen({ onDone }: { onDone: () => void }) {
   const line = useTypedLine(INTRO_TEXT);
   const skip = () => {
-    if (!line.done) {
+    if (skipAction(true, line.done) === 'finish') {
       line.finish();
       return;
     }
     onDone();
   };
+  useSkipKeys(skip);
   return (
     <Pressable ref={markUi} accessibilityRole="button" accessibilityLabel="Skip intro" onPress={skip} style={styles.intro}>
       <Starfield />
@@ -88,19 +90,21 @@ export function PrologueScreen({ onDone }: { onDone: () => void }) {
   const typing = beat.name === 'Vera';
   const line = useTypedLine(beat.text, typing);
   const bodyStyle = [styles.body, beat.name === 'Vera' ? styles.veraLine : null, beat.name === 'Narration' ? styles.narration : null];
+  const skip = () => {
+    if (skipAction(typing, line.done) === 'finish') {
+      line.finish();
+      return;
+    }
+    if (index < PROLOGUE_LINES.length - 1) setIndex(index + 1);
+    else onDone();
+  };
+  useSkipKeys(skip);
   return (
     <Pressable
       ref={markUi}
       accessibilityRole="button"
       accessibilityLabel="Continue"
-      onPress={() => {
-        if (typing && !line.done) {
-          line.finish();
-          return;
-        }
-        if (index < PROLOGUE_LINES.length - 1) setIndex(index + 1);
-        else onDone();
-      }}
+      onPress={skip}
       style={styles.intro}
     >
       <Starfield />
@@ -112,7 +116,7 @@ export function PrologueScreen({ onDone }: { onDone: () => void }) {
         )}
         <Text style={[styles.name, beat.name === 'Vera' ? styles.veraLine : null, beat.name === 'Narration' ? styles.narration : null]}>{beat.name}</Text>
         {typing ? <TypedBlock text={beat.text} count={line.count} textStyle={bodyStyle} /> : <Text style={bodyStyle}>{beat.text}</Text>}
-        <Text style={styles.hint}>{index < PROLOGUE_LINES.length - 1 ? 'Tap' : 'To the ship'}</Text>
+        <Text style={styles.hint}>{index < PROLOGUE_LINES.length - 1 ? 'Tap to skip' : 'To the ship'}</Text>
       </View>
     </Pressable>
   );

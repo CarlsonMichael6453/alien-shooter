@@ -19,6 +19,27 @@ export interface VeraLine {
   mood: VeraMood;
 }
 
+export type PortraitId =
+  | 'warden'
+  | 'brann'
+  | 'tilla'
+  | 'peony'
+  | 'briar'
+  | 'murrow'
+  | 'glimmer'
+  | 'grist'
+  | 'moss'
+  | 'solenne'
+  | 'brin'
+  | 'nox'
+  | 'kest';
+
+/** The pilot or creature who speaks for a boss or mini-boss. The unit keeps its own name. */
+export interface Speaker {
+  name: string;
+  portrait: PortraitId;
+}
+
 export interface StorySector {
   name: string;
   world: string;
@@ -29,6 +50,14 @@ export interface StorySector {
   /** Flat tint drawn over the playfield. */
   tint: string;
   taunt: string;
+  /** Speaks the boss taunt. */
+  bossVoice: Speaker;
+  /** Speaks the mini-boss line. */
+  miniVoice: Speaker;
+  /** The mini-boss pilot's line as it appears. */
+  miniLine: string;
+  /** The mini-boss pilot's line as it goes down. */
+  miniDefeat: string;
 }
 
 export const STORY_SECTORS: readonly StorySector[] = [
@@ -38,6 +67,10 @@ export const STORY_SECTORS: readonly StorySector[] = [
     faction: 'Cinderfolk',
     boss: 'Forgewarden',
     mini: 'Ember Smith',
+    bossVoice: { name: 'Brann Ashforge', portrait: 'brann' },
+    miniVoice: { name: 'Tilla Sparks', portrait: 'tilla' },
+    miniLine: 'Forge is closed, outsider. Turn back before I hammer you flat.',
+    miniDefeat: 'Ow! Fine, fine. Brann will melt you down himself.',
     upgrade: 'Fire rate',
     tint: 'rgba(180, 50, 16, 0.22)',
     taunt: 'Take it, thief. You have no idea what you have done.',
@@ -48,6 +81,10 @@ export const STORY_SECTORS: readonly StorySector[] = [
     faction: 'SuperPink',
     boss: 'Bloom Matriarch',
     mini: 'Thornbow',
+    bossVoice: { name: 'Mother Peony', portrait: 'peony' },
+    miniVoice: { name: 'Briar', portrait: 'briar' },
+    miniLine: 'Every petal out here is loaded. Smile for the thorns!',
+    miniDefeat: 'My bow! Mother Peony is going to be so mad at you.',
     upgrade: 'Shield',
     tint: 'rgba(180, 40, 110, 0.2)',
     taunt: 'Get off our claim, raider!',
@@ -58,6 +95,10 @@ export const STORY_SECTORS: readonly StorySector[] = [
     faction: 'Tidekin',
     boss: 'Deepmaw',
     mini: 'Lure Herald',
+    bossVoice: { name: 'Old Murrow', portrait: 'murrow' },
+    miniVoice: { name: 'Glimmer', portrait: 'glimmer' },
+    miniLine: 'Follow the little light, surface thing. Deeper. Deeper.',
+    miniDefeat: "Light's out for me... but Old Murrow is still awake.",
     upgrade: 'Homing torpedoes',
     tint: 'rgba(10, 80, 110, 0.28)',
     taunt: 'The Tide Aurelith is not yours to surface.',
@@ -68,6 +109,10 @@ export const STORY_SECTORS: readonly StorySector[] = [
     faction: 'Drift Miners',
     boss: 'Hollow Rig',
     mini: 'Borehound',
+    bossVoice: { name: 'Foreman Grist', portrait: 'grist' },
+    miniVoice: { name: 'Digger Moss', portrait: 'moss' },
+    miniLine: 'Claim jumper on the line! Borehound, dig in!',
+    miniDefeat: "Borehound's stuck! Foreman, they're coming your way!",
     upgrade: 'Side streams',
     tint: 'rgba(90, 70, 40, 0.2)',
     taunt: 'That rock was marked. Leave the Aurelith in the shaft.',
@@ -78,6 +123,10 @@ export const STORY_SECTORS: readonly StorySector[] = [
     faction: 'Rime Choir',
     boss: 'Rime Choir',
     mini: 'Chime Cantor',
+    bossVoice: { name: 'First Voice Solenne', portrait: 'solenne' },
+    miniVoice: { name: 'Brin', portrait: 'brin' },
+    miniLine: 'Hear that ring? That is the ice telling you to go home.',
+    miniDefeat: 'The ring fades... the First Voice will finish my song.',
     upgrade: 'Laser',
     tint: 'rgba(170, 210, 230, 0.16)',
     taunt: 'You slow. The ice keeps what you came to steal.',
@@ -88,11 +137,19 @@ export const STORY_SECTORS: readonly StorySector[] = [
     faction: 'MegaDark',
     boss: 'Night Bastion',
     mini: 'Watch Spire',
+    bossVoice: { name: 'Marshal Nox', portrait: 'nox' },
+    miniVoice: { name: 'Sentry Kest', portrait: 'kest' },
+    miniLine: 'Watch Spire sees you, pilot. The Marshal will hear of this.',
+    miniDefeat: 'Spire down. Marshal, the outsider is through.',
     upgrade: 'None',
     tint: 'rgba(0, 0, 0, 0.2)',
     taunt: 'Turn the ship around. The dark is keeping the last light safe.',
   },
 ];
+
+/** The Azhurel warden behind the Breakout's hangar door. */
+export const HANGAR_VOICE: Speaker = { name: 'Warden Ozren', portrait: 'warden' };
+export const HANGAR_TAUNT = 'Cell block breach. Turn around, prisoner. These doors do not open for you.';
 
 export const INTRO_TEXT =
   "You were sent on an exploratory mission to map the Veil Routes, hidden jump paths to worlds not yet reached. They're the only known way to cross the dark unseen.\n\nAmong your travels, your path was interrupted by an obscure race called the Azhurel, who captured you shortly afterward with intent to extract the mapped data from your ship's memory core.\n\nYou wake in a cell inside their ship.";
@@ -144,8 +201,44 @@ export const ROSE_OPEN: VeraLine = {
 };
 
 export const DARK_OPEN: VeraLine = {
-  text: 'These enemies are from the planet MegaDark. Black ships and red fire.',
+  text: 'These enemies are from the planet MegaDark. Black ships and red fire. Their walkers shoot fast and straight down, so never sit right under one.',
   mood: 'worried',
+};
+
+/** Breakout opener: the red tripwires that sweep the corridors. */
+export const BREAKOUT_WIRES: VeraLine = {
+  text: 'See those red tripwires? Each one covers half the corridor and climbs up the screen. Slide into the open half and let it pass.',
+  mood: 'worried',
+};
+
+/** Tidehollow opener: the current pushes the ship side to side. */
+export const TIDE_OPEN: VeraLine = {
+  text: 'Feel that? Tidehollow has a current. It pushes you side to side, so steer against the drift and keep your eyes up.',
+  mood: 'neutral',
+};
+
+/** Before Deepmaw: its whirlpool drags the ship. */
+export const DEEPMAW_PULL: VeraLine = {
+  text: 'Careful, Deepmaw makes whirlpools. When one opens it drags you toward it. Fly away from the swirl until it lets go.',
+  mood: 'worried',
+};
+
+/** Hollow Drift opener: loose rock and mines. */
+export const DRIFT_OPEN: VeraLine = {
+  text: 'Hollow Drift is all loose rock and old mines. A mine pops a ring of shots soon after it shows up, so give it room or shoot it first.',
+  mood: 'worried',
+};
+
+/** Rime Expanse opener: the cold slows the ship. */
+export const RIME_OPEN: VeraLine = {
+  text: 'Brr. The cold out here slows your thrusters, so the ship lags behind your steering. Start your dodges early.',
+  mood: 'neutral',
+};
+
+/** Finale: Vera kills the lights. */
+export const FINALE_DARK: VeraLine = {
+  text: 'Lights out, sweet pilot. Follow your laser and my glow. That is all you get now.',
+  mood: 'neutral',
 };
 
 /** Transit between Tidehollow and Hollow Drift. The name is a placeholder. */
@@ -155,10 +248,12 @@ export const SHATTER = {
 } as const;
 
 export const SHATTER_LINES = {
-  open: { text: 'Clear lane. I will keep the channel open.', mood: 'neutral' },
+  open: { text: 'Clear lane through the Shatter Belt. I will keep the channel open.', mood: 'neutral' },
   before: { text: 'Quiet out here. I like this stretch.', mood: 'smiling' },
+  /** Plays as the screen starts shaking, right before the meteor shower. */
+  warn: { text: 'Feel that rumble? Meteor shower incoming! Keep moving, and the big rocks split when you shoot them.', mood: 'worried' },
   after: { text: 'You alright? That came out of nowhere.', mood: 'worried' },
-  giant: { text: 'Hold on. That one is not drifting past.', mood: 'worried' },
+  giant: { text: 'Hold on. That one is not drifting past. It is as wide as the lane, so stay out from under it and keep shooting.', mood: 'worried' },
   done: { text: 'We are through. Hollow Drift is the next jump.', mood: 'smiling' },
 } as const satisfies Record<string, VeraLine>;
 

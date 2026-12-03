@@ -67,7 +67,7 @@ function launchScout(state: GameState, mother: Enemy): void {
     score: 50,
     hp: scaledHp(5, state),
     maxHp: scaledHp(5, state),
-    gun: 999,
+    gun: 1.4,
   });
 }
 
@@ -92,6 +92,29 @@ function shotTint(state: GameState): string | undefined {
     return '#FF6B6B';
   }
   return undefined;
+}
+
+/** Shots per turret burst, the gap inside a burst, and the rest between bursts. */
+export const TURRET_BURST = 3;
+const TURRET_GAP = 0.2;
+const TURRET_REST = 3.6;
+/** A turret glows this long before a burst. Drawn in draw.ts. */
+export const TURRET_TELL = 0.6;
+
+function fireTurret(state: GameState, enemy: Enemy): void {
+  const left = enemy.burst ?? TURRET_BURST;
+  const dx = state.shipX - enemy.x;
+  const dy = state.shipY - enemy.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  fireEnemyBullet(state, enemy.x + (dx / dist) * enemy.r, enemy.y + (dy / dist) * enemy.r, (dx / dist) * 150, (dy / dist) * 150, '#FF3B30');
+  enemy.rot = Math.atan2(dy, dx);
+  if (left > 1) {
+    enemy.burst = left - 1;
+    enemy.gun = TURRET_GAP;
+    return;
+  }
+  enemy.burst = TURRET_BURST;
+  enemy.gun = scaledFireWait(TURRET_REST, state);
 }
 
 function fireSpread(state: GameState, x: number, y: number, count: number, width: number, speed: number): void {
@@ -149,10 +172,17 @@ export function tickHeavyGuns(state: GameState, dt: number): void {
         enemy.phase = 0.28;
         fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, 0, 520, tint);
       }
-    } else if (enemy.shape === 'dart' && tint) {
-      enemy.gun = scaledFireWait(1.15, state);
+    } else if (enemy.shape === 'dart') {
+      // Rosefall and Umbral darts are the quick ones; the rest fire at a gentler pace.
+      enemy.gun = scaledFireWait(tint ? 1.15 : 2.4, state);
       fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, 0, 170, tint);
+    } else if (enemy.shape === 'lance') {
+      enemy.gun = scaledFireWait(2.2, state);
+      fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, 0, 190, tint);
+    } else if (enemy.shape === 'turret') {
+      fireTurret(state, enemy);
     } else {
+      // Rocks are asteroids, not ships: they never shoot.
       enemy.gun = 999;
     }
   }

@@ -2,7 +2,7 @@ export type Mode = 'ready' | 'playing' | 'over';
 
 export type EnemyKind = 'alien' | 'asteroid';
 
-export type EnemyShape = 'saucer' | 'dart' | 'rock' | 'cruiser' | 'battleship' | 'carrier' | 'weaver' | 'mine' | 'lance' | 'robot';
+export type EnemyShape = 'saucer' | 'dart' | 'rock' | 'cruiser' | 'battleship' | 'carrier' | 'weaver' | 'mine' | 'lance' | 'robot' | 'turret';
 
 /** A solid red escape beam. It covers one half of the screen, drifts up, then leaves. */
 export interface Tripwire {
@@ -38,6 +38,8 @@ export interface Enemy {
   maxHp: number;
   /** Seconds until this ship fires or launches a scout. A large value means it never does. */
   gun: number;
+  /** Wall turrets: shots left in the current burst. */
+  burst?: number;
 }
 
 export interface Bullet {
@@ -232,6 +234,8 @@ export interface GameState {
   modLaser: boolean;
   torpedoCooldown: number;
   finaleDark: boolean;
+  /** Vera's lights-out line has played this fight. */
+  finaleDarkNoted: boolean;
   finaleGifts: number;
   /** Finale phase: 1 Wingman, 2 Six Lights (aurelith cycle), 3 Full Charge. 0 = not in the finale. */
   finalePhase: number;
@@ -256,7 +260,15 @@ export interface GameState {
   commsName: string;
   commsText: string;
   commsMood: '' | 'neutral' | 'smiling' | 'worried';
-  commsQueue: { name: string; text: string; hold: boolean; mood: '' | 'neutral' | 'smiling' | 'worried' }[];
+  commsQueue: { name: string; text: string; hold: boolean; mood: '' | 'neutral' | 'smiling' | 'worried'; portrait?: string }[];
+  /** Boss or mini-boss portrait for the line on screen, '' for none. */
+  commsPortrait: string;
+  /** Seconds left in the quiet break after a level ends. No waves and no comms while it runs. */
+  levelBreak: number;
+  /** "<Level> complete", shown during the break. */
+  levelDone: string;
+  /** What starts once the break ends. */
+  levelNext: '' | 'sector' | 'shatter' | 'finale';
   /** Latest campaign checkpoint. Null until a sector, the belt, or the finale starts. */
   checkpoint: CampaignCheckpoint | null;
   width: number;

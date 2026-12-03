@@ -158,6 +158,7 @@ export function createGame(
     modLaser: false,
     torpedoCooldown: 0,
     finaleDark: false,
+    finaleDarkNoted: false,
     finaleGifts: 0,
     finalePhase: 0,
     finalePower: -1,
@@ -175,6 +176,10 @@ export function createGame(
     commsText: '',
     commsMood: '',
     commsQueue: [],
+    commsPortrait: '',
+    levelBreak: 0,
+    levelDone: '',
+    levelNext: '',
     checkpoint: null,
     width,
     height,
@@ -770,7 +775,7 @@ function spawnEnemies(state: GameState, dt: number): void {
     score: tier === 15 ? 200 : tier === 10 ? 100 : 50,
     hp: scaledHp(tier, state),
     maxHp: scaledHp(tier, state),
-    gun: tier === 5 ? 999 : scaledFireWait(2.2, state),
+    gun: scaledFireWait(tier === 5 ? 2.8 : 2.2, state),
   });
   state.waveSpawned += 1;
 }
@@ -856,6 +861,12 @@ function moveEnemies(state: GameState, dt: number): void {
       enemy.x += enemy.vx * dt;
       continue;
     }
+    if (enemy.shape === 'turret') {
+      // Bolted to the wall. The sliding hangar door crushes it when it reaches it.
+      const door = state.breakoutBoss && state.boss ? state.boss.y + 78 : -1;
+      if (door >= enemy.y - enemy.r) enemy.hp = 0;
+      continue;
+    }
     if (enemy.shape === 'lance') {
       enemy.phase -= dt;
       if (enemy.phase <= 0) {
@@ -884,6 +895,7 @@ function moveEnemies(state: GameState, dt: number): void {
   }
   state.enemies = state.enemies.filter((enemy) => {
     if (enemy.shape === 'robot' && (enemy.x < -48 || enemy.x > state.width + 48)) return false;
+    if (enemy.shape === 'turret' && enemy.hp <= 0) return false;
     return enemy.y < state.height + enemy.r + 36;
   });
 }
