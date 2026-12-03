@@ -100,6 +100,8 @@ export interface TutorialFrame {
   inventory: number;
   inventoryBefore: number;
   frozen: boolean;
+  /** Campaign runs skip the opening prompts. The saved tutorial is left alone. */
+  campaign?: boolean;
 }
 
 export function advanceTutorial(
@@ -107,6 +109,7 @@ export function advanceTutorial(
   session: TutorialSession,
   frame: TutorialFrame,
 ): { progress: TutorialProgress; session: TutorialSession; cue: TutorialCue } {
+  if (frame.campaign) return { progress, session, cue: null };
   if (frame.mode !== 'playing') {
     return { progress, session: { ...session, inRun: false }, cue: null };
   }

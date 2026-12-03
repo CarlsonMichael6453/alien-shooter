@@ -33,6 +33,21 @@ const field = (overrides: Partial<TutorialFrame> = {}): TutorialFrame => ({
 });
 
 describe('tutorial prompts', () => {
+  it('leaves the saved tutorial untouched during a campaign run', () => {
+    const partial: TutorialProgress = { moved: true, fired: false, ammo: false, power: false };
+    const session = freshSession();
+    const campaign = advanceTutorial(
+      partial,
+      session,
+      field({ campaign: true, moveInput: true, shipX: 40, shotsFired: 4, shotsBefore: 0, ammo: 260, ammoBefore: 200, inventory: 1 }),
+    );
+    assert.equal(campaign.cue, null);
+    assert.deepEqual(campaign.progress, partial);
+    assert.equal(campaign.session, session);
+    const endless = advanceTutorial(FRESH_TUTORIAL, freshSession(), field());
+    assert.equal(endless.cue, 'move');
+  });
+
   it('starts a run on the move prompt and switches after the ship actually moves', () => {
     const started = advanceTutorial(FRESH_TUTORIAL, freshSession(), field());
     assert.equal(started.cue, 'move');

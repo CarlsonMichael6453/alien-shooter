@@ -46,7 +46,7 @@ export function publishHud(
         ? 'Out of ammo — fly into a box'
             : state.laserTimer > 0 && finePointer
               ? 'Point the mouse to aim the laser'
-              : state.shotsFired === 0 && state.time < 8
+              : state.runKind !== 'campaign' && state.shotsFired === 0 && state.time < 8
             ? finePointer
               ? 'Hold Space or the fire button'
               : 'Hold the fire button'

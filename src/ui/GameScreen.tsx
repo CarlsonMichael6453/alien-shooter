@@ -471,6 +471,7 @@ export function GameScreen() {
           ratingRef.current = next;
           void saveRatingMemory(storeRef.current, next);
         }
+        const campaignRun = state.runKind === 'campaign';
         const tutorial = advanceTutorial(tutorialRef.current, sessionRef.current, {
           mode: state.mode,
           dt,
@@ -484,12 +485,13 @@ export function GameScreen() {
           inventory: state.inventory.length,
           inventoryBefore,
           frozen,
+          campaign: campaignRun,
         });
         let session = tutorial.session;
-        if (!frozen && state.mode === 'playing' && tutorial.cue === 'ammo') {
+        if (!campaignRun && !frozen && state.mode === 'playing' && tutorial.cue === 'ammo') {
           session = { ...session, ammoDropId: ensureTutorialDrop(state, 'ammo', session.ammoDropId) };
         }
-        if (!frozen && state.mode === 'playing' && tutorial.cue === 'pickup' && session.powerDropWait >= TUTORIAL_POWER_DELAY) {
+        if (!campaignRun && !frozen && state.mode === 'playing' && tutorial.cue === 'pickup' && session.powerDropWait >= TUTORIAL_POWER_DELAY) {
           session = { ...session, powerDropId: ensureTutorialDrop(state, 'power', session.powerDropId) };
         }
         sessionRef.current = session;
@@ -635,8 +637,12 @@ export function GameScreen() {
               openUiRef.current(back);
             }}
             onReplayTutorial={() => {
-              tutorialRef.current = { ...FRESH_TUTORIAL };
               const current = stateRef.current;
+              if (current?.runKind === 'campaign') {
+                openUiRef.current('none');
+                return;
+              }
+              tutorialRef.current = { ...FRESH_TUTORIAL };
               sessionRef.current = {
                 ...freshSession(),
                 inRun: current?.mode === 'playing',
