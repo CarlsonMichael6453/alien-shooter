@@ -1,4 +1,4 @@
-import { bossEnraged, campaignBossId, type BossId } from './bossArt';
+import { bossEnraged, campaignBossId, isMiniBossId, type BossId } from './bossArt';
 import { scaledFireWait, threatScales } from './threat';
 import type { Boss, EnemyBullet, GameState, ShotStyle } from './types';
 
@@ -20,7 +20,18 @@ export const BOSS_COLORS = {
   rime: { ring: '#F4FBFF', icicle: '#CFF4FF', shuriken: '#E7F7FF' },
   bastion: { bolt: '#E10600', shard: '#B0102A', missile: '#FF3030' },
   hangar: { spark: '#FF3B30', piston: '#C8D2DC' },
+  ember: { fire: '#FF7A1A', ember: '#FFB347', white: '#FFF1C8' },
+  thornbow: { pink: '#FF4FA3', purple: '#C43BFF', seed: '#FFF7FC' },
+  lure: { shot: '#3FF0FF', ink: '#7A3FD0' },
+  borehound: { spark: '#FFC24A', shard: '#3FE0D0' },
+  chime: { ring: '#F4FBFF', icicle: '#CFF4FF' },
+  spire: { bolt: '#E10600', beam: '#FF3030' },
 } as const;
+
+/** Mini-bosses cycle two patterns over a slightly shorter span than the sector bosses. */
+export const MINI_PATTERN_SPAN = 3.2;
+/** Seconds of the Watch Spire's pattern the eye beam stays lit before it shuts and the Spire pauses. */
+export const SPIRE_BEAM_TIME = 2.35;
 
 /** Whirlpool pull speed (px/s) and the furthest it drags the ship off the finger. */
 export const WHIRL_PULL = 72;
@@ -64,8 +75,8 @@ function wait(state: GameState, base: number, enraged: boolean): number {
   return scaledFireWait(base, state) * (enraged ? 0.82 : 1);
 }
 
-function nextPattern(boss: Boss): void {
-  boss.pattern = (boss.pattern + 1) % 3;
+function nextPattern(boss: Boss, count: number): void {
+  boss.pattern = (boss.pattern + 1) % count;
   boss.patternTime = 0;
   boss.cooldown = 0;
   boss.beam = 0;
@@ -81,7 +92,8 @@ export function tickSignatureBoss(state: GameState, boss: Boss, dt: number): boo
   if (!id || id === 'prism' || id === 'hangar') return false;
   boss.pose = Math.max(0, (boss.pose ?? 0) - dt);
   if (boss.tell == null) boss.tell = BOSS_TELL;
-  if (boss.patternTime > BOSS_PATTERN_SPAN) nextPattern(boss);
+  const mini = isMiniBossId(id);
+  if (boss.patternTime > (mini ? MINI_PATTERN_SPAN : BOSS_PATTERN_SPAN)) nextPattern(boss, mini ? 2 : 3);
   if (boss.tell > 0) {
     boss.tell = Math.max(0, boss.tell - dt);
     return true;
@@ -284,7 +296,144 @@ const bastion: Attack = (state, boss, dt, enraged, speed) => {
   }
 };
 
+/** Ember Smith: a molten forge smith. Hammer-thrown fireballs, then a flame-wave fan. */
+const ember: Attack = (state, boss, _dt, enraged, speed) => {
+  if (boss.cooldown > 0) return;
+  const c = BOSS_COLORS.ember;
+  const hot = enraged ? c.white : c.fire;
+  const mouth = { x: boss.x, y: boss.y + 34 };
+  boss.pose = 0.25;
+  if (boss.pattern === 0) {
+    // Three ember bolts at the ship, the middle one heavy.
+    boss.cooldown = wait(state, 0.85, enraged);
+    const a = aimAngle(state, mouth.x, mouth.y);
+    shoot(state, mouth.x, mouth.y, Math.cos(a) * 160 * speed, Math.sin(a) * 160 * speed, hot, 'fireball', { r: 8 });
+    for (const off of [-0.3, 0.3]) {
+      shoot(state, mouth.x, mouth.y, Math.cos(a + off) * 140 * speed, Math.sin(a + off) * 140 * speed, c.ember, 'fireball', { r: 5 });
+    }
+  } else {
+    // A downward fan of flame waves, drifting side to side.
+    boss.cooldown = wait(state, 1.1, enraged);
+    const sweep = Math.sin(boss.patternTime * 1.6) * 0.3;
+    fan(state, mouth.x, mouth.y, Math.PI / 2 + sweep, 6, 0.85, 145 * speed, () => (enraged ? c.white : c.ember), 'wave');
+  }
+};
+
+/** Thornbow: a pink bud with a vine bow. Arrow volleys, then it bursts open in thorn darts. */
+const thornbow: Attack = (state, boss, _dt, enraged, speed) => {
+  if (boss.cooldown > 0) return;
+  const c = BOSS_COLORS.thornbow;
+  const cx = boss.x;
+  const cy = boss.y + 20;
+  boss.pose = 0.25;
+  if (boss.pattern === 0) {
+    // Pink and purple arrows from the vine bow, three at a time.
+    boss.cooldown = wait(state, 0.8, enraged);
+    const bowX = cx + 34;
+    fan(state, bowX, cy, aimAngle(state, bowX, cy), 3, 0.3, 190 * speed, (i) => (i === 1 ? c.purple : c.pink), 'arrow');
+  } else {
+    // The bud bursts open: a ring of thorn darts, mostly purple and pink with the odd white seed.
+    boss.cooldown = wait(state, 1.4, enraged);
+    boss.pose = 0.35;
+    ring(state, cx, cy, 12, 112 * speed, boss.patternTime * 0.9, (i) => (i % 5 === 0 ? c.seed : i % 2 ? c.purple : c.pink), 'thorn', { r: 4 });
+  }
+};
+
+/** Lure Herald: a small cyber-octopus angler. Tentacle gun shots, then drifting ink puffs. */
+const lure: Attack = (state, boss, _dt, enraged, speed) => {
+  if (boss.cooldown > 0) return;
+  const c = BOSS_COLORS.lure;
+  if (boss.pattern === 0) {
+    // The tentacle gun fires aimed pairs, with a little wobble.
+    boss.cooldown = wait(state, 0.38, enraged);
+    boss.pose = 0.2;
+    const x = boss.x - 40;
+    const y = boss.y + 30;
+    const a = aimAngle(state, x, y);
+    for (const off of [-0.1, 0.1]) {
+      shoot(state, x, y, Math.cos(a + off) * 170 * speed, Math.sin(a + off) * 170 * speed, c.shot, 'spark', { r: 4 });
+    }
+  } else {
+    // Ink puffs drift down, sit, then burst into a small ring.
+    boss.cooldown = wait(state, 1.5, enraged);
+    boss.pose = 0.3;
+    for (const side of [-1, 1]) {
+      const landY = state.height * (0.4 + state.rng.next() * 0.26);
+      shoot(state, boss.x + side * 30, boss.y + 34, side * (10 + state.rng.next() * 30), 90 * speed, c.ink, 'ink', { r: 8, stopY: landY, life: 1.5, burst: 5 });
+    }
+  }
+};
+
+/** Borehound: a mining rover with a drill nose. Crystal sparks off the drill, then flung shards. */
+const borehound: Attack = (state, boss, _dt, enraged, speed) => {
+  const c = BOSS_COLORS.borehound;
+  if (boss.cooldown > 0) return;
+  if (boss.pattern === 0) {
+    // The drill spins and sprays crystal sparks in a sweeping arc.
+    boss.cooldown = wait(state, 0.15, enraged);
+    boss.pose = 0.2;
+    const a = Math.PI / 2 + Math.sin(boss.patternTime * 4) * 0.95;
+    shoot(state, boss.x, boss.y + 60, Math.cos(a) * 190 * speed, Math.sin(a) * 190 * speed, c.spark, 'spark', { r: 3.5 });
+  } else {
+    // The claw arm flings a fan of crystal shards at the ship.
+    boss.cooldown = wait(state, 1.1, enraged);
+    boss.pose = 0.3;
+    const x = boss.x + 44;
+    const y = boss.y + 10;
+    fan(state, x, y, aimAngle(state, x, y), 5, 0.7, 180 * speed, () => c.shard, 'shard');
+  }
+};
+
+/** Chime Cantor: an ice bell. White sound rings, then icicle shards falling in columns. */
+const chime: Attack = (state, boss, _dt, enraged, speed) => {
+  if (boss.cooldown > 0) return;
+  const c = BOSS_COLORS.chime;
+  if (boss.pattern === 0) {
+    // The bell rings: a slow expanding ring of sound.
+    boss.cooldown = wait(state, 1.6, enraged);
+    boss.pose = 0.35;
+    ring(state, boss.x, boss.y + 30, 10, 88 * speed, boss.patternTime * 0.7, () => c.ring, 'ring', { r: 5 });
+  } else {
+    // Icicle shards fall in columns. The column under the ship and one more always stay open.
+    boss.cooldown = wait(state, 1.0, enraged);
+    boss.pose = 0.25;
+    const columns = [0.1, 0.26, 0.42, 0.58, 0.74, 0.9];
+    let near = 0;
+    columns.forEach((frac, i) => {
+      if (Math.abs(state.width * frac - state.shipX) < Math.abs(state.width * columns[near] - state.shipX)) near = i;
+    });
+    const spare = (near + 2 + Math.floor(state.rng.next() * 3)) % columns.length;
+    columns.forEach((frac, i) => {
+      if (i === near || i === spare) return;
+      shoot(state, state.width * frac, boss.y + 20, 0, (enraged ? 250 : 225) * speed, c.icicle, 'icicle', { r: 4 });
+    });
+  }
+};
+
+/** Watch Spire: a black tower with one red slit eye. Red bolts, then a short sweep of the eye beam. */
+const spire: Attack = (state, boss, dt, enraged, speed) => {
+  const c = BOSS_COLORS.spire;
+  if (boss.pattern === 1) {
+    // The shared beam check in combat.ts does the hitting. The beam goes dark after SPIRE_BEAM_TIME.
+    boss.pose = 0.2;
+    boss.beam = boss.patternTime < SPIRE_BEAM_TIME ? boss.beam + dt * (enraged ? 1.15 : 1) : 0;
+    return;
+  }
+  if (boss.cooldown > 0) return;
+  // Red bolts only: the Umbral Deep fires nothing but red.
+  boss.cooldown = wait(state, 0.75, enraged);
+  boss.pose = 0.25;
+  const y = boss.y + 38;
+  fan(state, boss.x, y, aimAngle(state, boss.x, y), 3, 0.45, 170 * speed, () => c.bolt, 'bolt');
+};
+
 const SIGNATURE: Record<Exclude<BossId, 'prism' | 'hangar'>, Attack> = {
+  ember,
+  thornbow,
+  lure,
+  borehound,
+  chime,
+  spire,
   forgewarden,
   bloom,
   deepmaw,

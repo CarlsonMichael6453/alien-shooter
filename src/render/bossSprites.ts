@@ -1,6 +1,6 @@
 import { Asset } from 'expo-asset';
 
-/** Painted boss frames, keyed `<boss>-<idle|attack|hurt>` (see src/game/bossArt.ts). */
+/** Painted boss and mini-boss frames, keyed `<boss>-<idle|attack|hurt>` (see src/game/bossArt.ts). */
 export const BOSS_SPRITES: Record<string, number> = {
   'hangar-idle': require('../../assets/bosses/hangar-idle.webp'),
   'hangar-attack': require('../../assets/bosses/hangar-attack.webp'),
@@ -26,6 +26,24 @@ export const BOSS_SPRITES: Record<string, number> = {
   'prism-idle': require('../../assets/bosses/prism-idle.webp'),
   'prism-attack': require('../../assets/bosses/prism-attack.webp'),
   'prism-hurt': require('../../assets/bosses/prism-hurt.webp'),
+  'ember-idle': require('../../assets/minibosses/ember-idle.webp'),
+  'ember-attack': require('../../assets/minibosses/ember-attack.webp'),
+  'ember-hurt': require('../../assets/minibosses/ember-hurt.webp'),
+  'thornbow-idle': require('../../assets/minibosses/thornbow-idle.webp'),
+  'thornbow-attack': require('../../assets/minibosses/thornbow-attack.webp'),
+  'thornbow-hurt': require('../../assets/minibosses/thornbow-hurt.webp'),
+  'lure-idle': require('../../assets/minibosses/lure-idle.webp'),
+  'lure-attack': require('../../assets/minibosses/lure-attack.webp'),
+  'lure-hurt': require('../../assets/minibosses/lure-hurt.webp'),
+  'borehound-idle': require('../../assets/minibosses/borehound-idle.webp'),
+  'borehound-attack': require('../../assets/minibosses/borehound-attack.webp'),
+  'borehound-hurt': require('../../assets/minibosses/borehound-hurt.webp'),
+  'chime-idle': require('../../assets/minibosses/chime-idle.webp'),
+  'chime-attack': require('../../assets/minibosses/chime-attack.webp'),
+  'chime-hurt': require('../../assets/minibosses/chime-hurt.webp'),
+  'spire-idle': require('../../assets/minibosses/spire-idle.webp'),
+  'spire-attack': require('../../assets/minibosses/spire-attack.webp'),
+  'spire-hurt': require('../../assets/minibosses/spire-hurt.webp'),
 };
 
 /** Resolve every boss frame to a URI the platform loader can fetch. */

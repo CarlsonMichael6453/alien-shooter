@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { BOSS_TELL, WHIRL_MAX, settleBossShots } from './bossAttacks';
-import { HURT_AT, SECTOR_BOSSES, bossArtKey, bossFrame, campaignBossId } from './bossArt';
+import { BOSS_TELL, MINI_PATTERN_SPAN, SPIRE_BEAM_TIME, WHIRL_MAX, settleBossShots } from './bossAttacks';
+import { HURT_AT, SECTOR_BOSSES, SECTOR_MINIBOSSES, bossArtKey, bossFrame, campaignBossId } from './bossArt';
+import { STORY_SECTORS } from './story';
 import { beginBreakout, beginCampaign, beginFinale, tickCampaign } from './campaign';
 import { moveEnemyBullets, tickBoss } from './enemies';
 import { createGame, idleIntent, step } from './logic';
@@ -29,6 +30,23 @@ function bossFight(sector: number): GameState {
     tickCampaign(state, 0.1);
   }
   assert.ok(state.boss, `sector ${sector} boss spawned`);
+  return state;
+}
+
+function miniFight(sector: number): GameState {
+  const state = createGame(390, 700, createRng(21 + sector));
+  beginCampaign(state, sector);
+  state.mode = 'playing';
+  quiet(state);
+  state.campaignStage = 'miniboss';
+  state.campaignWave = 5;
+  state.campaignBriefed = true;
+  state.enemies = [];
+  for (let i = 0; i < 10 && !state.boss; i += 1) {
+    quiet(state);
+    tickCampaign(state, 0.1);
+  }
+  assert.ok(state.boss, `sector ${sector} mini-boss spawned`);
   return state;
 }
 
@@ -62,7 +80,7 @@ describe('painted campaign bosses', () => {
     });
     const mini = bossFight(2);
     mini.campaignStage = 'miniboss';
-    assert.equal(campaignBossId(mini), null);
+    assert.equal(campaignBossId(mini), 'lure');
     const endless = createGame(390, 700);
     endless.boss = mini.boss;
     assert.equal(campaignBossId(endless), null);
@@ -259,5 +277,115 @@ describe('painted campaign bosses', () => {
       return shots;
     };
     assert.ok(count(true) > count(false));
+  });
+
+  describe('painted mini-bosses', () => {
+    it('puts each themed mini-boss in its sector, with its new name', () => {
+      assert.deepEqual(SECTOR_MINIBOSSES, ['ember', 'thornbow', 'lure', 'borehound', 'chime', 'spire']);
+      assert.deepEqual(
+        STORY_SECTORS.map((sector) => sector.mini),
+        ['Ember Smith', 'Thornbow', 'Lure Herald', 'Borehound', 'Chime Cantor', 'Watch Spire'],
+      );
+      SECTOR_MINIBOSSES.forEach((id, sector) => {
+        const state = miniFight(sector);
+        assert.equal(campaignBossId(state), id);
+        assert.equal(state.introText, STORY_SECTORS[sector].mini);
+        assert.equal(bossFrame(state), 'attack');
+        state.boss!.tell = 0;
+        state.boss!.pose = 0;
+        assert.equal(bossFrame(state), 'idle');
+        state.boss!.hp = state.boss!.maxHp * (HURT_AT[id] - 0.01);
+        assert.equal(bossFrame(state), 'hurt');
+      });
+    });
+
+    it('keeps the sector boss as the boss, not the mini-boss', () => {
+      const state = miniFight(0);
+      state.boss = null;
+      state.campaignStage = 'boss';
+      state.campaignBriefed = true;
+      for (let i = 0; i < 10 && !state.boss; i += 1) {
+        quiet(state);
+        tickCampaign(state, 0.1);
+      }
+      assert.equal(campaignBossId(state), 'forgewarden');
+    });
+
+    it('gives each mini-boss its themed attacks', () => {
+      const ember = shotsOver(miniFight(0), 8);
+      for (const style of ['fireball', 'wave'] as const) assert.ok(ember.styles.has(style), `Ember Smith ${style}`);
+
+      const thorn = shotsOver(miniFight(1), 8);
+      for (const style of ['arrow', 'thorn'] as const) assert.ok(thorn.styles.has(style), `Thornbow ${style}`);
+      for (const color of ['#FF4FA3', '#C43BFF']) assert.ok(thorn.colors.has(color), `Thornbow ${color}`);
+
+      const lure = shotsOver(miniFight(2), 8);
+      for (const style of ['spark', 'ink'] as const) assert.ok(lure.styles.has(style), `Lure Herald ${style}`);
+
+      const hound = shotsOver(miniFight(3), 8);
+      for (const style of ['spark', 'shard'] as const) assert.ok(hound.styles.has(style), `Borehound ${style}`);
+
+      const chime = shotsOver(miniFight(4), 8);
+      for (const style of ['ring', 'icicle'] as const) assert.ok(chime.styles.has(style), `Chime Cantor ${style}`);
+
+      const spire = shotsOver(miniFight(5), 8);
+      assert.ok(spire.styles.has('bolt'), 'Watch Spire bolts');
+      assert.ok(spire.beam, 'Watch Spire lights its eye beam');
+      assert.ok([...spire.colors].every((color) => color != null && color === '#E10600'), 'Umbral fires only red');
+    });
+
+    it('cycles two patterns and winds up before each', () => {
+      const state = miniFight(0);
+      const boss = state.boss!;
+      boss.tell = 0;
+      boss.patternTime = MINI_PATTERN_SPAN - 0.02;
+      const seen = new Set<number>([boss.pattern]);
+      for (let t = 0; t < 7; t += 0.05) {
+        quiet(state);
+        tickBoss(state, 0.05);
+        seen.add(boss.pattern);
+        state.enemyBullets = [];
+      }
+      assert.deepEqual([...seen].sort(), [0, 1]);
+    });
+
+    it('shuts the Watch Spire beam off after a short sweep', () => {
+      const state = miniFight(5);
+      const boss = state.boss!;
+      boss.pattern = 1;
+      boss.patternTime = 0;
+      boss.beam = 0;
+      boss.tell = 0;
+      let lit = 0;
+      for (let t = 0; t < MINI_PATTERN_SPAN - 0.1; t += 0.05) {
+        quiet(state);
+        tickBoss(state, 0.05);
+        if (boss.beam > 0.25) lit += 0.05;
+      }
+      assert.ok(lit > 0.8 && lit < SPIRE_BEAM_TIME, `beam lit ${lit}s`);
+      assert.equal(boss.beam, 0);
+    });
+
+    it('always leaves the column under the ship open when the Chime Cantor drops icicles', () => {
+      const state = miniFight(4);
+      const boss = state.boss!;
+      boss.pattern = 1;
+      boss.patternTime = 0;
+      boss.tell = 0;
+      boss.cooldown = 0;
+      state.shipX = state.width * 0.58;
+      tickBoss(state, 0.01);
+      const icicles = state.enemyBullets.filter((bullet) => bullet.style === 'icicle');
+      assert.equal(icicles.length, 4);
+      assert.ok(icicles.every((bullet) => Math.abs(bullet.x - state.shipX) > 20));
+    });
+
+    it('keeps the mini-boss pool the same size as before', () => {
+      SECTOR_MINIBOSSES.forEach((_, sector) => {
+        const state = miniFight(sector);
+        assert.equal(state.boss!.maxHp, Math.round(state.boss!.maxHp));
+        assert.ok(state.boss!.maxHp >= 42 + sector * 6);
+      });
+    });
   });
 });

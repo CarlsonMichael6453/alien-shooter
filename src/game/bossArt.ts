@@ -2,12 +2,21 @@ import { FINALE_TELEGRAPH } from './campaign';
 import type { GameState } from './types';
 
 /** One painted boss per campaign slot. The ids match the files in assets/bosses/. */
-export type BossId = 'hangar' | 'forgewarden' | 'bloom' | 'deepmaw' | 'rig' | 'rime' | 'bastion' | 'prism';
+export type MiniBossId = 'ember' | 'thornbow' | 'lure' | 'borehound' | 'chime' | 'spire';
+/** Boss ids, plus the six sector mini-bosses (their frames live in assets/minibosses/). */
+export type BossId = 'hangar' | 'forgewarden' | 'bloom' | 'deepmaw' | 'rig' | 'rime' | 'bastion' | 'prism' | MiniBossId;
 
 export type BossFrame = 'idle' | 'attack' | 'hurt';
 
 /** Story sector index (STORY_SECTORS) to its boss. */
 export const SECTOR_BOSSES: readonly BossId[] = ['forgewarden', 'bloom', 'deepmaw', 'rig', 'rime', 'bastion'];
+
+/** Story sector index to its mid-sector mini-boss. */
+export const SECTOR_MINIBOSSES: readonly MiniBossId[] = ['ember', 'thornbow', 'lure', 'borehound', 'chime', 'spire'];
+
+export function isMiniBossId(id: BossId): id is MiniBossId {
+  return (SECTOR_MINIBOSSES as readonly string[]).includes(id);
+}
 
 /** Painted size of each sprite file, in pixels. Frames of one boss share a size. */
 export const BOSS_ART_SIZE: Record<BossId, readonly [number, number]> = {
@@ -19,6 +28,12 @@ export const BOSS_ART_SIZE: Record<BossId, readonly [number, number]> = {
   rime: [320, 297],
   bastion: [239, 320],
   prism: [320, 320],
+  ember: [182, 288],
+  thornbow: [285, 288],
+  lure: [288, 255],
+  borehound: [256, 288],
+  chime: [286, 288],
+  spire: [190, 288],
 };
 
 /** On-screen size (longest side) for each boss. The hit circle stays 54. */
@@ -31,6 +46,12 @@ export const BOSS_DRAW_SIZE: Record<BossId, number> = {
   rime: 184,
   bastion: 176,
   prism: 188,
+  ember: 164,
+  thornbow: 150,
+  lure: 146,
+  borehound: 160,
+  chime: 150,
+  spire: 164,
 };
 
 /** HP fraction at which the damaged / enraged / split / cracked frame takes over. */
@@ -43,13 +64,20 @@ export const HURT_AT: Record<BossId, number> = {
   rime: 0.34,
   bastion: 0.5,
   prism: 0.33,
+  ember: 0.5,
+  thornbow: 0.5,
+  lure: 0.5,
+  borehound: 0.5,
+  chime: 0.5,
+  spire: 0.5,
 };
 
-/** Which painted boss is on the field right now, or null for mini-bosses, the belt, and endless. */
+/** Which painted boss or mini-boss is on the field right now, or null for the belt and endless. */
 export function campaignBossId(state: Pick<GameState, 'runKind' | 'campaignStage' | 'campaignSector' | 'breakoutBoss' | 'boss'>): BossId | null {
   if (state.runKind !== 'campaign' || !state.boss) return null;
   if (state.breakoutBoss && state.campaignStage === 'boss') return 'hangar';
   if (state.campaignStage === 'finale') return 'prism';
+  if (state.campaignStage === 'miniboss') return SECTOR_MINIBOSSES[state.campaignSector] ?? null;
   if (state.campaignStage !== 'boss') return null;
   return SECTOR_BOSSES[state.campaignSector] ?? null;
 }
