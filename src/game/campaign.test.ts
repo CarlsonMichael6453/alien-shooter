@@ -14,6 +14,8 @@ import {
   beginCampaign,
   beginFinale,
   beginShatter,
+  SHATTER_QUIET_EXTRA,
+  SHATTER_QUIET_WARN,
   campaignCountLabel,
   campaignField,
   campaignProgress,
@@ -23,6 +25,7 @@ import {
   menuBestLabel,
   onCampaignBossDown,
   parseCampaign,
+  resumeCheckpoint,
   tickCampaign,
 } from './campaign';
 
@@ -383,6 +386,44 @@ describe('campaign mode', () => {
     const chunks = state.enemies.filter((enemy) => enemy.shape === 'rock');
     assert.equal(chunks.length, 2);
     assert.ok(chunks.every((chunk) => chunk.r < 20));
+  });
+
+  it('holds three extra seconds after Vera says it is quiet, including a checkpoint resume', () => {
+    assert.equal(SHATTER_LINES.before.text, 'Quiet out here. I like this stretch.');
+    assert.equal(SHATTER_QUIET_WARN, 0.7);
+    assert.equal(SHATTER_QUIET_EXTRA, 3);
+    const reachQuiet = (state: ReturnType<typeof createGame>) => {
+      advanceComms(state);
+      state.hold = false;
+      state.commsText = '';
+      state.commsQueue = [];
+      state.introTimer = 0;
+      state.shatterPhase = 'transit';
+      state.waveSpawned = 12;
+      state.enemies = [];
+      state.waveNoted = false;
+      tickCampaign(state, 0.016);
+      assert.equal(state.commsText, SHATTER_LINES.before.text);
+      advanceComms(state);
+      state.hold = false;
+    };
+    const fresh = createGame(390, 700);
+    beginShatter(fresh, 2);
+    reachQuiet(fresh);
+    tickCampaign(fresh, 2.9);
+    assert.equal(fresh.shatterPhase, 'transit');
+    assert.equal(fresh.enemies.length, 0);
+    assert.equal(fresh.boss, null);
+    tickCampaign(fresh, 0.2);
+    assert.equal(fresh.shatterPhase, 'warn');
+    tickCampaign(fresh, SHATTER_QUIET_WARN);
+    assert.equal(fresh.shatterPhase, 'shower');
+    const resumed = createGame(390, 700);
+    resumeCheckpoint(resumed, { kind: 'shatter', sector: 2, score: 40, ammo: 20, lives: 3, shieldHits: 0, ammoDoubled: false });
+    reachQuiet(resumed);
+    tickCampaign(resumed, SHATTER_QUIET_EXTRA - 0.05);
+    assert.equal(resumed.shatterPhase, 'transit');
+    assert.equal(resumed.enemies.length, 0);
   });
 
   it('warns, then fills the belt with angled rocks', () => {

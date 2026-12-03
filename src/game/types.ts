@@ -199,6 +199,8 @@ export interface GameState {
   campaignStage: 'breakout' | 'waves' | 'miniboss' | 'boss' | 'finale' | 'shatter';
   shatterPhase: 'off' | 'transit' | 'warn' | 'shower' | 'giant';
   shatterWarn: number;
+  /** Seconds of empty space after Vera's quiet line, before the belt warning. */
+  shatterQuiet: number;
   /** Tidehollow is beaten, so The Shatter Belt can be selected. */
   beltCleared: boolean;
   /** The hangar door is the end of Breakout. */
