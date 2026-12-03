@@ -51,6 +51,8 @@ export interface HudModel {
   commsName: string;
   commsText: string;
   commsMood: '' | 'neutral' | 'smiling' | 'worried';
+  /** Vera's finale form (stage 1 to 7), 0 outside the finale. */
+  veraForm: number;
   /** Boss or mini-boss pilot portrait id, '' for none. */
   commsPortrait: string;
   /** "<Level> complete" during the break between levels. */
@@ -349,7 +351,7 @@ export function Overlay({
           onDone={onDoneEditing}
         />
       ) : null}
-      <VeraCutout mood={model.commsMood || 'neutral'} active={model.commsName === 'Vera' && !!model.commsMood && !!model.commsText} />
+      <VeraCutout mood={model.commsMood || 'neutral'} form={model.veraForm} active={model.commsName === 'Vera' && !!model.commsMood && !!model.commsText} />
       <BossCutout portrait={model.commsPortrait} active={!!model.commsPortrait && !!model.commsText} />
       {model.commsText ? (
         <CommsLine
@@ -457,13 +459,17 @@ function BossCutout({ portrait, active }: { portrait: string; active: boolean })
   );
 }
 
-function VeraCutout({ mood, active }: { mood: VeraMood; active: boolean }) {
+function VeraCutout({ mood, form, active }: { mood: VeraMood; form: number; active: boolean }) {
   const slide = useRef(new Animated.Value(-420)).current;
   const [mounted, setMounted] = useState(active);
   const [face, setFace] = useState(mood);
+  const [shape, setShape] = useState(form);
   useEffect(() => {
-    if (active) setFace(mood);
-  }, [active, mood]);
+    if (active) {
+      setFace(mood);
+      setShape(form);
+    }
+  }, [active, mood, form]);
   useEffect(() => {
     if (active) {
       setMounted(true);
@@ -490,7 +496,7 @@ function VeraCutout({ mood, active }: { mood: VeraMood; active: boolean }) {
   if (!mounted) return null;
   return (
     <Animated.View pointerEvents="none" style={[styles.veraCutout, { transform: [{ translateX: slide }] }]}>
-      <Image source={veraPortrait(face)} style={styles.veraCutoutImage} resizeMode="contain" accessibilityIgnoresInvertColors />
+      <Image source={veraPortrait(face, shape)} style={styles.veraCutoutImage} resizeMode="contain" accessibilityIgnoresInvertColors />
     </Animated.View>
   );
 }

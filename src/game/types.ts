@@ -49,6 +49,8 @@ export interface Bullet {
   vx: number;
   vy: number;
   r: number;
+  /** Colour for ally gifts such as Marshal Nox's Red Nova. Absent = the ship's own shot. */
+  tint?: string;
 }
 
 export interface Pickup {
@@ -237,6 +239,13 @@ export interface GameState {
   /** Vera's lights-out line has played this fight. */
   finaleDarkNoted: boolean;
   finaleGifts: number;
+  /** Finale stage, 1 to 7. Stage 1 is bare; each later stage brings one returning pilot. 0 = not in the finale. */
+  finaleStage: number;
+  /** Marshal Nox's Red Nova, returned in the last stage. */
+  modNova: boolean;
+  novaTimer: number;
+  /** Seconds left on the Red Nova ring drawn around the ship. */
+  novaFlash: number;
   /** Finale phase: 1 Wingman, 2 Six Lights (aurelith cycle), 3 Full Charge. 0 = not in the finale. */
   finalePhase: number;
   /** Index into FINALE_POWERS for the aurelith Vera is channelling, or -1. */
@@ -268,7 +277,7 @@ export interface GameState {
   /** "<Level> complete", shown during the break. */
   levelDone: string;
   /** What starts once the break ends. */
-  levelNext: '' | 'sector' | 'shatter' | 'finale';
+  levelNext: '' | 'sector' | 'shatter' | 'finale' | 'stage' | 'ending';
   /** Latest campaign checkpoint. Null until a sector, the belt, or the finale starts. */
   checkpoint: CampaignCheckpoint | null;
   width: number;

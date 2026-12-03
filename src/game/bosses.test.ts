@@ -183,16 +183,19 @@ describe('painted campaign bosses', () => {
     tickCampaign(state, 0.1);
     assert.equal(state.finalePhase, 1);
     assert.equal(bossFrame(state), 'idle');
-    boss.hp = boss.maxHp * 0.55;
-    for (let i = 0; i < 40 && state.finalePowerTime < 0.95; i += 1) {
+    assert.ok(boss);
+    beginFinale(state, 2);
+    for (let i = 0; i < 60 && !(state.boss && state.finalePowerTime >= 0.95); i += 1) {
       quiet(state);
       tickCampaign(state, 0.1);
     }
     assert.equal(state.finalePhase, 2);
     assert.equal(bossFrame(state), 'attack');
-    boss.hp = boss.maxHp * 0.2;
-    quiet(state);
-    tickCampaign(state, 0.1);
+    beginFinale(state, 7);
+    for (let i = 0; i < 20 && !state.boss; i += 1) {
+      quiet(state);
+      tickCampaign(state, 0.1);
+    }
     assert.equal(state.finalePhase, 3);
     assert.equal(bossFrame(state), 'hurt');
   });

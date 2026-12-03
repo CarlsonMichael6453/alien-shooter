@@ -574,8 +574,17 @@ describe('campaign mode', () => {
     state.hold = false;
     tickCampaign(state, LEVEL_BREAK + 0.01);
     assert.equal(state.commsQueue.some((line) => line.text.includes('prison ship')), true);
+    // The finale is seven stages; the last one ends the story after Vera's line.
+    state.commsText = '';
+    state.commsQueue = [];
+    state.finaleStage = 7;
     assert.equal(onCampaignBossDown(state), true);
     assert.equal(state.campaignCleared, true);
+    state.commsText = '';
+    state.commsQueue = [];
+    state.veraLeaving = false;
+    state.hold = false;
+    tickCampaign(state, 1.3);
     assert.equal(state.mode, 'over');
     beginFinale(state);
     assert.equal(state.campaignStage, 'finale');
@@ -590,7 +599,7 @@ describe('campaign mode', () => {
     assert.ok(BETRAYAL_LINES.some((line) => line.text.includes('I am Azhurel, sweet pilot. I always was.')));
     assert.ok(BETRAYAL_LINES.some((line) => line.text.includes('defending their Aureliths')));
     assert.equal(BETRAYAL_LINES.some((line) => /left with the plans|trying to stop me/.test(line.text)), false);
-    assert.equal(ALLY_RETURNS[5].line, 'We told you, pilot. We were only ever defending our light. Now — let\'s take it back.');
+    assert.ok(ALLY_RETURNS[5].line.includes('We told you, pilot. We were only ever defending our light.'));
   });
 
   it('cycles Vera\'s Aurelith powers in colour and hands back exactly six gifts', () => {
@@ -605,22 +614,21 @@ describe('campaign mode', () => {
     for (let i = 0; i < 10 && !state.boss; i += 1) tick();
     assert.ok(state.boss);
     const boss = state.boss;
-    boss.hp = boss.maxHp * 0.55;
-    // The boss banner burns ~1.2s before tuneFinale runs; the Ember power
-    // then needs its 0.9s telegraph before the first orange fan fires.
+    // Stage 2 (Brann): the Ember power, after its banner and 0.9s telegraph.
+    beginFinale(state, 2);
     for (let i = 0; i < 80 && !state.enemyBullets.some((bullet) => bullet.color === '#E25822'); i += 1) tick();
     assert.equal(state.finalePhase, 2);
-    assert.ok(state.finalePower >= 0);
+    assert.equal(state.finalePower, 0);
     assert.ok(state.enemyBullets.some((bullet) => bullet.color === '#E25822'));
-    boss.hp = boss.maxHp * 0.15;
-    tick();
+    beginFinale(state, 7);
+    for (let i = 0; i < 10 && !state.boss; i += 1) tick();
     assert.equal(state.finaleGifts, 6);
     assert.equal(state.modFire, true);
     assert.equal(state.modShield, true);
     assert.equal(state.modTorpedo, true);
     assert.equal(state.modSides, true);
     assert.equal(state.modLaser, true);
-    assert.ok(state.inventory.includes('bomb'));
+    assert.equal(state.modNova, true);
   });
 
   describe("Vera's wing through Cinder Reach", () => {

@@ -309,16 +309,29 @@ export const ENDING_LINES = [
   'The Veil Routes are just roads again.',
 ];
 
+/** Marshal Nox's gift in the last finale stage: a red nova that bursts from the ship. */
+export const RED_NOVA = 'Red Nova';
+
 /**
- * The six raided factions — and only they — return in the finale, each
- * handing back the upgrade its Aurelith powered. No Azhurel help: the only
- * Azhurel hull in the finale is Vera's.
+ * The six raided factions, and only they, come back in the finale. One pilot flies
+ * each stage beside you, in the order you met them, and hands back their upgrade.
  */
 export const ALLY_RETURNS = [
-  { faction: 'Cinderfolk', line: 'Forgewarden sends the fire rate back. Burn her engine, not our sky.' },
-  { faction: 'SuperPink', line: 'Bloom Matriarch returns your shield. Hold.' },
-  { faction: 'Tidekin', line: 'Deepmaw gives the torpedoes back. They will hunt her.' },
-  { faction: 'Drift Miners', line: 'Hollow Rig unlocks the side streams.' },
-  { faction: 'Rime Choir', line: 'The Choir returns the laser. Cut the dark.' },
-  { faction: 'MegaDark', line: ALLY_CONFIRM_LINE },
+  { faction: 'Cinderfolk', upgrade: 'Fire rate', line: 'Brann Ashforge, back from the forge. Your fire rate is yours again. Burn her engine, not our sky.' },
+  { faction: 'SuperPink', upgrade: 'Shield', line: 'Mother Peony is here, dear. Your shield is back. Stay close to the petals.' },
+  { faction: 'Tidekin', upgrade: 'Homing torpedoes', line: 'Old Murrow rises. The torpedoes are yours again. Let them hunt her.' },
+  { faction: 'Drift Miners', upgrade: 'Side streams', line: 'Foreman Grist on the line. Side streams unlocked. Let us dig her out.' },
+  { faction: 'Rime Choir', upgrade: 'Laser', line: 'The First Voice returns. Take back your laser and cut through her light.' },
+  { faction: 'MegaDark', upgrade: RED_NOVA, line: `Marshal Nox. ${ALLY_CONFIRM_LINE} Take the Red Nova.` },
+];
+
+/** Vera after each finale stage falls. The last one plays at her defeat, before the ending. */
+export const VERA_STAGE_FALLS: VeraLine[] = [
+  { text: 'No. That was my own wing you just beat. You were never supposed to be this good.', mood: 'worried' },
+  { text: 'The Ember light is slipping out of me! Brann, that fire is not yours anymore!', mood: 'worried' },
+  { text: 'My petals are wilting. Why do they keep coming back for you?', mood: 'worried' },
+  { text: 'The tide is draining out of the Engine. I can feel it pulling away. Stop!', mood: 'worried' },
+  { text: 'Get out of my engine! Those streams were mine. Mine!', mood: 'worried' },
+  { text: 'So cold. The Choir took its light back. I cannot see the lanes anymore.', mood: 'worried' },
+  { text: 'Azhurel promised... The light is leaving me, sweet pilot. All of it.', mood: 'worried' },
 ];

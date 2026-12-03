@@ -43,6 +43,7 @@ export function publishHud(
   // The "<level> complete" banner shows once the end-of-level lines are done.
   const levelDone = state.levelNext && !state.commsText && !state.veraLeaving ? state.levelDone : '';
   const bossLabel = bossName(state);
+  const veraForm = state.runKind === 'campaign' && state.campaignStage === 'finale' ? Math.max(1, state.finaleStage) : 0;
   const hint =
     state.mode !== 'playing'
       ? null
@@ -78,6 +79,7 @@ export function publishHud(
     prev.commsName === state.commsName &&
     prev.commsText === state.commsText &&
     prev.commsMood === state.commsMood &&
+    prev.veraForm === veraForm &&
     prev.commsPortrait === state.commsPortrait &&
     prev.levelDone === levelDone &&
     prev.bossName === bossLabel &&
@@ -113,6 +115,7 @@ export function publishHud(
     commsName: state.commsName,
     commsText: state.commsText,
     commsMood: state.commsMood,
+    veraForm,
     commsPortrait: state.commsPortrait,
     levelDone,
     bossName: bossLabel,
