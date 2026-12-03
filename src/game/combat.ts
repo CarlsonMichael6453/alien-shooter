@@ -114,7 +114,7 @@ export function collide(state: GameState, dt: number): void {
     if (state.invuln > 0 || hitPlayer || state.mode !== 'playing') return;
     hitPlayer = true;
     if (state.shieldHits > 0) {
-      state.shieldHits = 0;
+      state.shieldHits -= 1;
       state.invuln = 0.6;
       state.hitFlash = 0.16;
       burst(state, state.shipX, state.shipY, '#9DEBFF', 12);

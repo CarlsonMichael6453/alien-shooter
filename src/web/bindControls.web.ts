@@ -1,5 +1,5 @@
 import type { Controls } from '../game/controls';
-import { classifyTouch, resolveTouchSurface } from './touchUi';
+import { classifyTouch, liveTrackIds, pointerKey, resolveTouchSurface } from './touchUi';
 
 const GAME_KEYS = new Set([
   'ArrowLeft',
@@ -208,7 +208,7 @@ export function bindControls(
   const touchPointers = new Set<number>();
   fireReleaseHandler = (id, fromCancel = false) => {
     // iOS cancels the touch event while the pointer is still held down.
-    if (fromCancel && touchPointers.has(id)) return;
+    if (fromCancel && touchPointers.size > 0) return;
     controls.pointerUp(id);
     syncPressed();
     rememberTouch(`released id=${id} fireId=${controls.fireId ?? 'none'} firing=${controls.frame().firing}`);
@@ -234,7 +234,9 @@ export function bindControls(
         if (!ids.includes(touch.identifier)) ids.push(touch.identifier);
       }
     }
-    controls.syncTouches(ids);
+    // Pointer-event fingers are stored under pointerKey ids. Pruning by touch identifiers alone would
+    // drop a steering finger the moment any other finger touches down or lifts.
+    controls.syncTouches(liveTrackIds(ids, touchPointers));
   };
 
   const contactDown = (id: number, clientX: number, clientY: number, target: EventTarget | null): boolean => {
@@ -322,6 +324,9 @@ export function bindControls(
     for (const touch of Array.from(event.changedTouches)) {
       rememberTouch(`${event.type} id=${touch.identifier} ${describe(touch.target, touch.clientX, touch.clientY)}`);
     }
+    // A finger whose button vanished under it (a used power-up slot) never reports its pointerup to the
+    // window. With nothing left on the screen, forget it so the touch path is not shut off for good.
+    if (event.touches.length === 0) touchPointers.clear();
     const endsFire = Array.from(event.changedTouches).some((touch) => controls.fireId === touch.identifier);
     if (touchPointers.size > 0 && !endsFire) return;
     // Cancelling touchend suppresses the click mobile browsers send to a button.
@@ -354,15 +359,23 @@ export function bindControls(
       // the fire button never hears the finger. Window listeners already follow it.
       if (insideFire(event.clientX, event.clientY) || fireZone(event.target)) {
         const point = local(event.clientX, event.clientY);
-        claimFireTouch(event.pointerId, point.x, point.y);
+        claimFireTouch(pointerKey(event.pointerId), point.x, point.y);
         return;
       }
-      if (contactDown(event.pointerId, event.clientX, event.clientY, event.target)) {
+      const where = local(event.clientX, event.clientY);
+      const slotTap = !controls.onFireButton(where.x, where.y) && slotIndex(event.target) != null;
+      if (contactDown(pointerKey(event.pointerId), event.clientX, event.clientY, event.target)) {
         try {
           onPress();
         } catch {
           // Keep the finger if audio setup throws.
         }
+      }
+      if (slotTap) {
+        // Using the power-up removes its slot from the page, so this finger's pointerup is never heard.
+        // Keep it long enough to hide the matching touchstart, then forget it.
+        const pointerId = event.pointerId;
+        window.setTimeout(() => touchPointers.delete(pointerId), 350);
       }
       return;
     }
@@ -406,7 +419,7 @@ export function bindControls(
       if (isUiOpen()) return;
       if (event.cancelable) event.preventDefault();
       const point = local(event.clientX, event.clientY);
-      controls.pointerMove(event.pointerId, point.x, point.y);
+      controls.pointerMove(pointerKey(event.pointerId), point.x, point.y);
       return;
     }
     if (event.pointerType !== 'mouse' || isUiOpen()) return;
@@ -421,11 +434,10 @@ export function bindControls(
       touchPointers.delete(event.pointerId);
       // The touch event took over the trigger with its own id. This pointerup
       // belongs to the other id and must not release the shot.
-      if (controls.fireId != null && controls.fireId !== event.pointerId) {
-        syncPressed();
-        return;
-      }
-      controls.pointerUp(event.pointerId);
+      // Every pointer-event claim lives under pointerKey, so a pointerup releases only its own finger.
+      // A trigger the touch path took over is keyed by the touch identifier and ends with its touchend,
+      // however the two id numbers happen to line up with another finger's.
+      controls.pointerUp(pointerKey(event.pointerId));
       syncPressed();
       return;
     }

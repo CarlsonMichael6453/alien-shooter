@@ -1,0 +1,115 @@
+/**
+ * Moving and firing through a power-up tap, with real multi-touch in Chrome.
+ *
+ *   npm run export:web && PORT=4175 node scripts/preview-web.js &
+ *   POWER_URL=http://127.0.0.1:4175/alien-shooter/?debug=1 node scripts/power-touch-check.cjs
+ *
+ * One finger steers, a second holds the fire button, a third taps a power-up slot.
+ * The steering finger must keep moving the ship, and the trigger must stay held,
+ * before, during and after the tap. Fails otherwise.
+ */
+const { chromium, devices } = require('playwright-core');
+
+const base = process.env.POWER_URL || 'http://127.0.0.1:4175/alien-shooter/?debug=1';
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+async function touch(client, type, points) {
+  await client.send('Input.dispatchTouchEvent', {
+    type,
+    modifiers: 0,
+    touchPoints: points.map((point) => ({ x: point.x, y: point.y, id: point.id, radiusX: 2, radiusY: 2, force: 0.8 })),
+  });
+}
+
+async function main() {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH || '/opt/google/chrome/chrome',
+    headless: true,
+    args: ['--use-gl=angle', '--ignore-gpu-blocklist'],
+  });
+  const page = await browser.newPage({ ...devices['iPhone 13'] });
+  const client = await page.context().newCDPSession(page);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(String(error)));
+  const snap = () => page.evaluate(() => window.__ALIEN__.snapshot());
+  try {
+    await page.goto(base, { waitUntil: 'networkidle' });
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.__ALIEN__ && window.__ALIEN__.snapshot().width > 0);
+    await page.waitForTimeout(250);
+    // Start an endless run, stock the bag and keep the field quiet.
+    await page.evaluate(() => window.__ALIEN__.apply((state) => { state.mode = 'playing'; state.time = 0; }));
+    await page.waitForTimeout(200);
+    await page.evaluate(() => {
+      window.__ALIEN__.apply((state) => {
+        state.inventory = ['rapid', 'shield', 'warp'];
+        state.lives = 99;
+        state.enemies = [];
+        state.spawnCooldown = 999;
+      });
+    });
+    await page.waitForTimeout(300);
+    const slots = [];
+    for (let i = 0; i < 3; i += 1) {
+      const box = await page.locator(`[data-alien-slot="${i}"]`).first().boundingBox();
+      assert(box, `power slot ${i} is not on screen`);
+      slots.push({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    }
+    const fireBox = await page.locator('[data-alien-fire]').first().boundingBox();
+    assert(fireBox, 'fire button missing');
+    const fire = { x: fireBox.x + fireBox.width / 2, y: fireBox.y + fireBox.height / 2 };
+
+    let move = { id: 3, x: 120, y: 520 };
+    const drag = async (dx, dy, extra) => {
+      move = { ...move, x: move.x + dx, y: move.y + dy };
+      await touch(client, 'touchMove', [move, ...extra]);
+      await page.waitForTimeout(120);
+    };
+    const fingers = { id: 5, ...fire };
+    await touch(client, 'touchStart', [move]);
+    await page.waitForTimeout(60);
+    await touch(client, 'touchStart', [fingers]);
+    await page.waitForTimeout(150);
+    const before = await snap();
+    assert(before.moveId != null && before.fireId != null, `fingers were not claimed (move=${before.moveId} fire=${before.fireId})`);
+    await drag(20, 0, [fingers]);
+    const steady = await snap();
+    assert(steady.shipX > before.shipX + 3, 'the ship did not follow the steering finger before the power-up tap');
+
+    const results = [];
+    for (const [index, slot] of slots.entries()) {
+      const tapper = { id: 7 + index, ...slot };
+      await touch(client, 'touchStart', [tapper]);
+      await page.waitForTimeout(80);
+      const during = await snap();
+      await touch(client, 'touchEnd', [tapper]);
+      await page.waitForTimeout(80);
+      const afterTap = await snap();
+      const x0 = afterTap.shipX;
+      await drag(24, 0, [fingers]);
+      await drag(24, 0, [fingers]);
+      const moved = await snap();
+      results.push({ index, moveDuring: during.moveId, fireDuring: during.fireId, moveAfter: afterTap.moveId, fireAfter: afterTap.fireId, dx: moved.shipX - x0, firing: moved.firing });
+      assert(during.moveId != null, `slot ${index}: steering finger dropped while the power-up finger landed`);
+      assert(afterTap.moveId != null, `slot ${index}: steering finger dropped when the power-up finger lifted`);
+      assert(afterTap.fireId != null && moved.firing, `slot ${index}: the trigger was released by the power-up tap`);
+      assert(moved.shipX - x0 > 10, `slot ${index}: the ship froze after the power-up tap (moved ${(moved.shipX - x0).toFixed(1)})`);
+      await drag(-48, 0, [fingers]);
+    }
+    const end = await snap();
+    assert(end.inventory === 0, `power-ups were not all used (left ${end.inventory})`);
+    console.log('power-up touch check passed', JSON.stringify(results));
+    assert(errors.length === 0, `page errors: ${errors.join('\n')}`);
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

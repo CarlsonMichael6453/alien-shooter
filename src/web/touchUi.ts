@@ -39,3 +39,21 @@ export function resolveTouchSurface(input: {
   if (input.laserArmed && (input.target === 'laser' || input.onLaserStick)) return 'laser';
   return 'other';
 }
+
+/**
+ * Pointer events and touch events number the same finger differently: a
+ * pointerId counts up from 2 while Touch.identifier counts from 0 (or is a
+ * large number on iOS). Steering and power-up claims made from pointer events
+ * are stored under `pointerKey(pointerId)` so they can never collide with, or
+ * be pruned as, a touch identifier.
+ */
+export const POINTER_KEY_BASE = 100000;
+
+export function pointerKey(pointerId: number): number {
+  return POINTER_KEY_BASE + pointerId;
+}
+
+/** Every finger that is still down, in the ids Controls stores them under. */
+export function liveTrackIds(touchIds: Iterable<number>, pointerIds: Iterable<number>): number[] {
+  return [...touchIds, ...Array.from(pointerIds, pointerKey)];
+}
