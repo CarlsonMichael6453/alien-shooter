@@ -1,8 +1,8 @@
 /**
  * Painted boss check. Export the web build, then
  * `PORT=4173 node scripts/preview-web.js` and `node scripts/boss-art-check.cjs`.
- * Freezes each campaign boss in each frame and saves a screenshot to boss-shots/.
- * Fails if any boss frame image does not load.
+ * Freezes each campaign boss and each sector mini-boss in each frame and saves
+ * a screenshot to boss-shots/. Fails if any boss or mini-boss frame image does not load.
  */
 const { chromium } = require('playwright-core');
 const fs = require('fs');
@@ -21,6 +21,8 @@ const CASES = [
   { name: 'bastion', sector: 5 },
   { name: 'prism', setup: { finale: true } },
 ];
+const MINIS = ['ember', 'thornbow', 'lure', 'borehound', 'chime', 'spire'];
+MINIS.forEach((name, sector) => CASES.push({ name, sector, mini: true }));
 const FRAMES = ['idle', 'attack', 'hurt'];
 
 async function main() {
@@ -35,7 +37,7 @@ async function main() {
   const loaded = new Set();
   page.on('pageerror', (error) => errors.push(String(error)));
   page.on('response', (response) => {
-    const match = /bosses\/([a-z]+-(idle|attack|hurt))\./.exec(response.url());
+    const match = /(?:bosses|minibosses)\/([a-z]+-(idle|attack|hurt))\./.exec(response.url());
     if (match && response.ok()) loaded.add(match[1]);
   });
   await page.goto(base, { waitUntil: 'networkidle' });
@@ -59,7 +61,7 @@ async function main() {
             state.vera = false;
             state.finaleDark = false;
             state.breakoutBoss = !!(item.setup && item.setup.breakout);
-            state.campaignStage = item.setup && item.setup.breakout ? 'boss' : item.setup && item.setup.finale ? 'finale' : 'boss';
+            state.campaignStage = item.mini ? 'miniboss' : item.setup && item.setup.breakout ? 'boss' : item.setup && item.setup.finale ? 'finale' : 'boss';
             state.campaignSector = item.sector ?? 0;
             state.sector = state.campaignSector;
             const door = state.breakoutBoss;
@@ -101,8 +103,8 @@ async function main() {
   await browser.close();
   const missing = CASES.flatMap((item) => FRAMES.map((frame) => `${item.name}-${frame}`)).filter((key) => !loaded.has(key));
   if (errors.length) throw new Error(`Page errors: ${errors.join('\n')}`);
-  if (missing.length) throw new Error(`Boss frames not loaded: ${missing.join(', ')}`);
-  console.log(`${loaded.size} boss frames loaded. Screenshots in ${out}`);
+  if (missing.length) throw new Error(`Boss or mini-boss frames not loaded: ${missing.join(', ')}`);
+  console.log(`${loaded.size} boss and mini-boss frames loaded. Screenshots in ${out}`);
 }
 
 main().catch((error) => {

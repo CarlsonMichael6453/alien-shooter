@@ -1475,7 +1475,7 @@ function drawBossArt(painter: Painter, state: GameState, boss: Boss, id: BossId)
     painter.fillCircle(cx, cy + 10, 60 + t * 18, rgba(glow, 0.12 + t * 0.14));
   }
   if (id === 'deepmaw' && state.vortex > 0) drawWhirlpool(painter, state.vortexX, state.vortexY, state.time);
-  if (id === 'bastion' && boss.pattern === 1 && boss.beam > 0) drawBossBeam(painter, boss, boss.beam > 0.25 ? 'rgba(225, 6, 0, 0.5)' : 'rgba(225, 6, 0, 0.16)', '#FF6B6B', boss.y + 20);
+  if ((id === 'bastion' || id === 'spire') && boss.pattern === 1 && boss.beam > 0) drawBossBeam(painter, boss, boss.beam > 0.25 ? 'rgba(225, 6, 0, 0.5)' : 'rgba(225, 6, 0, 0.16)', '#FF6B6B', boss.y + 20);
   if (id === 'prism' && boss.pattern === 1 && boss.beam > 0.25) drawBossBeam(painter, boss, 'rgba(196, 120, 255, 0.45)', '#FFF4FF', boss.y + 20);
   if (!painter.drawImage(key, cx - w / 2, cy - h / 2, w, h)) return false;
   if (enraged) drawEnragedFx(painter, state, id, cx, cy);
@@ -1488,7 +1488,12 @@ function bossGlow(id: BossId, enraged: boolean): string {
   if (id === 'deepmaw') return '#1EE0C8';
   if (id === 'rig') return '#3FE0D0';
   if (id === 'rime') return '#E7F7FF';
-  if (id === 'bastion') return '#E10600';
+  if (id === 'bastion' || id === 'spire') return '#E10600';
+  if (id === 'ember') return enraged ? '#FFF1C8' : '#FF7A1A';
+  if (id === 'thornbow') return '#FF4FA3';
+  if (id === 'lure') return '#3FF0FF';
+  if (id === 'borehound') return '#FFC24A';
+  if (id === 'chime') return '#CFF4FF';
   if (id === 'prism') return '#B46BFF';
   return '#FF3B30';
 }
