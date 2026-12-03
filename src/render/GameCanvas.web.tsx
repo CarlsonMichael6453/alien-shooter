@@ -4,6 +4,7 @@ import { paintGame } from '../game/draw';
 import type { GameState } from '../game/types';
 import { createCanvasPainter } from './canvasPainter';
 import type { GameCanvasHandle } from './types';
+import { loadWebSprites } from './webSprites';
 
 interface Props {
   width: number;
@@ -14,6 +15,10 @@ export const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanva
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sizeRef = useRef({ width, height });
   sizeRef.current = { width, height };
+
+  useEffect(() => {
+    loadWebSprites();
+  }, []);
 
   useEffect(() => {
     const host = document.getElementById('alien-shooter-canvas');

@@ -7,7 +7,9 @@ import { shipStyle } from './ships';
 import { shipTheme, type ShipTheme } from './shipTheme';
 import { beamNose } from './logic';
 import { sectorTheme } from './sectors';
-import type { Boss, Enemy, GameState, Pickup } from './types';
+import type { Boss, Enemy, EnemyBullet, GameState, Pickup } from './types';
+import { BOSS_ART_SIZE, BOSS_DRAW_SIZE, bossArtKey, bossEnraged, bossFrame, campaignBossId, type BossId } from './bossArt';
+import { BOSS_COLORS, DOOR_BAND } from './bossAttacks';
 import type { Painter } from '../render/painter';
 
 export function paintGame(painter: Painter, state: GameState): void {
@@ -59,10 +61,14 @@ export function paintGame(painter: Painter, state: GameState): void {
     drawHealth(painter, enemy);
   }
   if (state.boss) {
-    if (state.runKind === 'campaign' && state.campaignStage === 'shatter') drawGiantAsteroid(painter, state);
+    const art = campaignBossId(state);
+    const painted = art != null && drawBossArt(painter, state, state.boss, art);
+    if (painted) {
+      // Painted boss drawn above.
+    } else if (state.runKind === 'campaign' && state.campaignStage === 'shatter') drawGiantAsteroid(painter, state);
     else if (state.breakoutBoss) drawHangarDoor(painter, state);
     else drawBoss(painter, state.boss, theme.enemy, state.time, look);
-    if (state.runKind === 'campaign' && state.campaignSector === 2 && state.campaignStage === 'boss') {
+    if (!painted && state.runKind === 'campaign' && state.campaignSector === 2 && state.campaignStage === 'boss') {
       painter.fillCircle(state.boss.x, state.boss.y - 46, 7, '#E8FFF4');
       painter.strokeCircle(state.boss.x, state.boss.y - 46, 12, 'rgba(180, 255, 220, 0.7)', 2);
     }
@@ -85,6 +91,10 @@ export function paintGame(painter: Painter, state: GameState): void {
   if (state.blast && state.blast.age <= 1.7) drawBlast(painter, state.blast, pack);
 
   for (const bullet of state.enemyBullets) {
+    if (bullet.style) {
+      drawBossShot(painter, bullet, state.time);
+      continue;
+    }
     if (bullet.color) {
       // Vera's finale attacks: the whole shot wears its Aurelith colour.
       painter.fillCircle(bullet.x, bullet.y, bullet.r + 3, rgba(bullet.color, 0.35));
@@ -1435,4 +1445,234 @@ function rgba(hex: string, alpha: number): string {
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
+}
+
+/** Painted campaign boss. Returns false until its frame has loaded. */
+function drawBossArt(painter: Painter, state: GameState, boss: Boss, id: BossId): boolean {
+  if (!painter.drawImage) return false;
+  const frame = bossFrame(state);
+  const key = bossArtKey(id, frame);
+  const enraged = bossEnraged(state, id);
+  if (id === 'hangar') {
+    const top = boss.y + DOOR_BAND / 2 - 66;
+    // The middle band of the painted door: the seam, the red core and both pistons.
+    if (!painter.drawImage(key, -4, top, state.width + 8, 132, 1, [0, 0.29, 1, 0.42])) return false;
+    drawDoorTells(painter, state, boss);
+    return true;
+  }
+  const [aw, ah] = BOSS_ART_SIZE[id];
+  const size = BOSS_DRAW_SIZE[id];
+  const scale = size / Math.max(aw, ah);
+  const w = aw * scale;
+  const h = ah * scale;
+  const bob = Math.sin(state.time * 1.6) * 3;
+  const cx = boss.x;
+  const cy = boss.y + bob;
+  // Wind-up glow under the attack pose, in the boss's own colour.
+  const glow = bossGlow(id, enraged);
+  if ((boss.tell ?? 0) > 0) {
+    const t = 1 - (boss.tell ?? 0) / 0.55;
+    painter.fillCircle(cx, cy + 10, 60 + t * 18, rgba(glow, 0.12 + t * 0.14));
+  }
+  if (id === 'deepmaw' && state.vortex > 0) drawWhirlpool(painter, state.vortexX, state.vortexY, state.time);
+  if (id === 'bastion' && boss.pattern === 1 && boss.beam > 0) drawBossBeam(painter, boss, boss.beam > 0.25 ? 'rgba(225, 6, 0, 0.5)' : 'rgba(225, 6, 0, 0.16)', '#FF6B6B', boss.y + 20);
+  if (id === 'prism' && boss.pattern === 1 && boss.beam > 0.25) drawBossBeam(painter, boss, 'rgba(196, 120, 255, 0.45)', '#FFF4FF', boss.y + 20);
+  if (!painter.drawImage(key, cx - w / 2, cy - h / 2, w, h)) return false;
+  if (enraged) drawEnragedFx(painter, state, id, cx, cy);
+  return true;
+}
+
+function bossGlow(id: BossId, enraged: boolean): string {
+  if (id === 'forgewarden') return enraged ? '#FFF1C8' : '#FF7A1A';
+  if (id === 'bloom') return enraged ? '#FF2BD6' : '#FF4FA3';
+  if (id === 'deepmaw') return '#1EE0C8';
+  if (id === 'rig') return '#3FE0D0';
+  if (id === 'rime') return '#E7F7FF';
+  if (id === 'bastion') return '#E10600';
+  if (id === 'prism') return '#B46BFF';
+  return '#FF3B30';
+}
+
+function drawEnragedFx(painter: Painter, state: GameState, id: BossId, cx: number, cy: number): void {
+  const flick = 0.5 + Math.sin(state.time * 11) * 0.5;
+  if (id === 'forgewarden') {
+    painter.fillCircle(cx, cy + 30, 30 + flick * 6, rgba('#FFF1C8', 0.12 + flick * 0.08));
+  } else if (id === 'bastion') {
+    // Red lightning over the hull, re-struck a few times a second.
+    const seed = Math.floor(state.time * 7);
+    for (let bolt = 0; bolt < 2; bolt += 1) {
+      let x = cx + (hash(seed * 3 + bolt) - 0.5) * 120;
+      let y = cy - 70;
+      for (let i = 0; i < 6; i += 1) {
+        const nx = x + (hash(seed * 17 + bolt * 7 + i) - 0.5) * 34;
+        const ny = y + 24;
+        drawSegment(painter, x, y, nx, ny, 2, rgba('#FF2020', 0.55 + flick * 0.4));
+        x = nx;
+        y = ny;
+      }
+    }
+  } else if (id === 'prism') {
+    painter.strokeCircle(cx, cy, 92 + flick * 6, rgba('#F4E8FF', 0.35 + flick * 0.2), 3);
+  }
+}
+
+function hash(n: number): number {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+function drawSegment(painter: Painter, x1: number, y1: number, x2: number, y2: number, width: number, color: string): void {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = (-dy / len) * width * 0.5;
+  const ny = (dx / len) * width * 0.5;
+  painter.fillPolygon([[x1 + nx, y1 + ny], [x2 + nx, y2 + ny], [x2 - nx, y2 - ny], [x1 - nx, y1 - ny]], color);
+}
+
+function drawBossBeam(painter: Painter, boss: Boss, glow: string, core: string, noseY: number): void {
+  const angle = Math.PI / 2 + Math.sin(boss.beam) * 1.05;
+  const x2 = boss.x + Math.cos(angle) * 900;
+  const y2 = boss.y + 20 + Math.sin(angle) * 900;
+  const live = boss.beam > 0.25;
+  drawSegment(painter, boss.x, noseY, x2, y2, live ? 26 : 8, glow);
+  if (live) drawSegment(painter, boss.x, noseY, x2, y2, 7, core);
+  painter.fillCircle(boss.x, noseY, live ? 12 : 7, core);
+}
+
+function drawWhirlpool(painter: Painter, x: number, y: number, time: number): void {
+  for (let i = 0; i < 4; i += 1) {
+    const r = 30 + ((time * 70 + i * 34) % 136);
+    painter.strokeCircle(x, y, r, rgba('#1EE0C8', 0.32 * (1 - r / 170)), 2.5);
+  }
+  for (let i = 0; i < 10; i += 1) {
+    const a = time * 2.6 + i * 0.63;
+    const r = 26 + ((i * 23 + time * 50) % 120);
+    painter.fillCircle(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.7, 2.2, rgba('#7EF0FF', 0.6));
+  }
+}
+
+/** The hangar door's piston warning: the wall it will come from glows across its lane. */
+function drawDoorTells(painter: Painter, state: GameState, boss: Boss): void {
+  if ((boss.tell ?? 0) <= 0 || boss.aimY == null) return;
+  const t = 1 - (boss.tell ?? 0) / 0.75;
+  const left = (boss.side ?? 0) === 0;
+  const reach = state.width * (0.12 + t * 0.18);
+  const x = left ? 0 : state.width - reach;
+  painter.fillRect(x, boss.aimY - 10, reach, 20, rgba('#FF3B30', 0.12 + t * 0.3));
+  for (let i = 0; i < 4; i += 1) {
+    const sx = left ? 4 + i * 16 : state.width - 16 - i * 16;
+    painter.fillRect(sx, boss.aimY - 10, 8, 20, rgba('#E2B34A', 0.5 + t * 0.4));
+  }
+}
+
+/** Boss shots, drawn in code in each boss's colours. The hit circle is always bullet.r. */
+function drawBossShot(painter: Painter, bullet: EnemyBullet, time: number): void {
+  const color = bullet.color ?? '#FFE0B0';
+  const { x, y, r } = bullet;
+  const angle = Math.atan2(bullet.vy, bullet.vx);
+  switch (bullet.style) {
+    case 'fireball':
+      painter.fillCircle(x, y, r + 5, rgba(color, 0.3));
+      painter.fillCircle(x, y, r, color);
+      painter.fillCircle(x, y - r * 0.2, r * 0.45, '#FFF6D8');
+      return;
+    case 'slag': {
+      const parked = bullet.vx === 0 && bullet.vy === 0;
+      if (parked) {
+        const pulse = 0.6 + Math.sin(time * 8 + bullet.id) * 0.25;
+        painter.fillEllipse(x, y, r + 7, r * 0.7 + 3, rgba('#FF4A12', 0.28 * pulse + 0.1));
+        painter.fillEllipse(x, y, r, r * 0.6, rgba('#FFB347', pulse));
+      } else {
+        painter.fillCircle(x, y, r + 3, rgba(color, 0.35));
+        painter.fillCircle(x, y, r * 0.8, '#3A1A10');
+        painter.fillCircle(x, y, r * 0.5, color);
+      }
+      return;
+    }
+    case 'ink':
+    case 'mine': {
+      const parked = bullet.vx === 0 && bullet.vy === 0 && bullet.life != null;
+      if (bullet.life == null && bullet.style === 'ink') {
+        painter.fillCircle(x, y, r + 2, rgba(color, 0.35));
+        painter.fillCircle(x, y, r * 0.7, color);
+        return;
+      }
+      const blink = parked && (bullet.life ?? 1) < 0.6 ? 0.5 + Math.sin(time * 30) * 0.5 : 0.3;
+      painter.save();
+      painter.translate(x, y);
+      painter.rotate(time * 1.5);
+      const spikes: Array<[number, number]> = [];
+      for (let i = 0; i < 12; i += 1) {
+        const a = (i / 12) * Math.PI * 2;
+        const rr = i % 2 === 0 ? r * 1.35 : r * 0.85;
+        spikes.push([Math.cos(a) * rr, Math.sin(a) * rr]);
+      }
+      painter.fillPolygon(spikes, bullet.style === 'ink' ? '#2A1240' : '#123A38');
+      painter.fillCircle(0, 0, r * 0.55, color);
+      painter.restore();
+      painter.strokeCircle(x, y, r + 5, rgba(color, blink), 2);
+      return;
+    }
+    case 'ring':
+      painter.strokeCircle(x, y, r + 1, rgba(color, 0.9), 2);
+      painter.fillCircle(x, y, r * 0.45, '#FFFFFF');
+      return;
+    case 'shuriken':
+    case 'petal':
+    case 'seed':
+    case 'claw':
+    case 'piston':
+    default:
+      break;
+  }
+  painter.save();
+  painter.translate(x, y);
+  if (bullet.style === 'shuriken') {
+    painter.rotate(time * 9 + bullet.id);
+    const star: Array<[number, number]> = [];
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * Math.PI * 2;
+      const rr = i % 2 === 0 ? r * 1.5 : r * 0.45;
+      star.push([Math.cos(a) * rr, Math.sin(a) * rr]);
+    }
+    painter.fillCircle(0, 0, r + 3, rgba('#BDEBFF', 0.25));
+    painter.fillPolygon(star, color);
+    painter.fillCircle(0, 0, r * 0.3, '#9FD8F0');
+  } else if (bullet.style === 'petal') {
+    painter.rotate(angle + time * 3);
+    painter.fillEllipse(0, 0, r * 1.4, r * 0.7, rgba(color, 0.95));
+    painter.fillEllipse(0, 0, r * 0.6, r * 0.3, '#FFFFFF');
+  } else if (bullet.style === 'piston') {
+    painter.fillRect(-11, -r, 22, r * 2, '#5C6A78');
+    painter.fillRect(-11, -r, 22, 3, '#E8EEF4');
+    painter.fillRect(-3, -r, 6, r * 2, '#E2B34A');
+  } else if (bullet.style === 'claw') {
+    painter.rotate(angle - Math.PI / 2);
+    painter.fillCircle(0, 0, r + 3, rgba(color, 0.25));
+    painter.fillPolygon([[-r, -r * 0.4], [-r * 0.5, r * 1.3], [0, r * 0.2], [r * 0.5, r * 1.3], [r, -r * 0.4], [0, -r]], color);
+    painter.fillCircle(0, -r * 0.2, r * 0.35, '#3FE0D0');
+  } else if (bullet.style === 'torpedo' || bullet.style === 'missile') {
+    painter.rotate(angle);
+    painter.fillEllipse(-r * 1.8, 0, r * 1.2, r * 0.5, rgba(color, 0.3));
+    painter.fillRoundRect(-r * 1.3, -r * 0.55, r * 2.6, r * 1.1, r * 0.55, bullet.style === 'torpedo' ? '#0E3A44' : '#1A0A0C');
+    painter.fillCircle(r * 0.9, 0, r * 0.5, color);
+  } else if (bullet.style === 'spark' || bullet.style === 'seed') {
+    painter.rotate(angle);
+    painter.fillEllipse(-r, 0, r * 1.8, r * 0.6, rgba(color, 0.35));
+    painter.fillCircle(0, 0, r, color);
+    painter.fillCircle(0, 0, r * 0.45, '#FFFFFF');
+  } else if (bullet.style === 'wave') {
+    painter.rotate(angle);
+    painter.fillEllipse(0, 0, r * 0.9, r * 1.6, rgba(color, 0.45));
+    painter.fillEllipse(r * 0.2, 0, r * 0.5, r * 1.1, '#FFF1C8');
+  } else {
+    // Long darts: arrow, thorn, shard, icicle, bolt.
+    painter.rotate(angle);
+    const len = bullet.style === 'icicle' ? r * 3.4 : bullet.style === 'bolt' ? r * 2.6 : r * 2.2;
+    painter.fillEllipse(0, 0, len * 0.8, r * 1.1, rgba(color, 0.3));
+    painter.fillPolygon([[len * 0.6, 0], [0, r * 0.6], [-len * 0.6, 0], [0, -r * 0.6]], color);
+    painter.fillCircle(len * 0.15, 0, r * 0.32, '#FFFFFF');
+  }
+  painter.restore();
 }

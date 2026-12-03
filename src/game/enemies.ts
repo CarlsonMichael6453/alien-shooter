@@ -6,6 +6,7 @@ import { scaledFireWait, scaledHp, scaledSpeed, threatScales } from './threat';
 import { bossBulletSpeed, bossHealth, nextBossScore } from './sectors';
 import type { Boss, Enemy, GameState, PowerKind } from './types';
 import { WAVE_BREAK, bossSectorForWave } from './waves';
+import { settleBossShots, tickHangarDoor, tickSignatureBoss } from './bossAttacks';
 
 export function rollPower(roll: number): PowerKind {
   if (roll < 0.18) return 'rapid';
@@ -177,6 +178,7 @@ export function moveEnemyBullets(state: GameState, dt: number): void {
     bullet.x += bullet.vx * dt * pace;
     bullet.y += bullet.vy * dt * pace;
   }
+  settleBossShots(state, dt * pace);
   state.enemyBullets = state.enemyBullets.filter(
     (bullet) => bullet.y < state.height + 30 && bullet.y > -40 && bullet.x > -40 && bullet.x < state.width + 40,
   );
@@ -227,7 +229,7 @@ export function tickBoss(state: GameState, dt: number): void {
   if (!boss || state.mode !== 'playing') return;
   if (state.commsText) return;
   if (state.breakoutBoss && state.campaignStage === 'boss') {
-    boss.y += 16 * dt;
+    tickHangarDoor(state, boss, dt);
     return;
   }
   if (state.runKind === 'campaign' && state.campaignStage === 'shatter') {
@@ -251,6 +253,8 @@ export function tickBoss(state: GameState, dt: number): void {
   // In the campaign finale, tuneFinale owns the pattern: it runs Vera's
   // phases and her aurelith cycle (pattern 3 = channelling, she fires from
   // campaign code in that power's colour instead of the generic patterns).
+  // The six painted sector bosses run their own signature patterns.
+  if (tickSignatureBoss(state, boss, stepDt)) return;
   const finale = state.runKind === 'campaign' && state.campaignStage === 'finale';
   if (!finale && boss.patternTime > 3.6) {
     boss.pattern = (boss.pattern + 1) % 3;

@@ -4,6 +4,7 @@ import { paintGame } from '../game/draw';
 import type { GameState } from '../game/types';
 import { createSkiaPainter } from './skiaPainter';
 import type { GameCanvasHandle } from './types';
+import { loadNativeSprites } from './nativeSprites';
 
 interface Props {
   width: number;
@@ -32,6 +33,10 @@ export const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanva
     }),
     [width, height],
   );
+
+  useEffect(() => {
+    loadNativeSprites();
+  }, []);
 
   useEffect(() => {
     const pictures = held.current;

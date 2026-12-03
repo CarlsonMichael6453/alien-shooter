@@ -12,4 +12,10 @@ export interface Painter {
   strokePolygon(points: ReadonlyArray<readonly [number, number]>, color: string, width: number): void;
   fillRoundRect(x: number, y: number, w: number, h: number, radius: number, color: string): void;
   fillVerticalGradient(x: number, y: number, w: number, h: number, colors: readonly string[]): void;
+  /**
+   * Draws a loaded boss sprite (see src/render/bossSprites). Returns false
+   * when the image is not ready yet, so the caller can fall back to shapes.
+   * `src` is an optional crop as fractions of the image: [x, y, w, h].
+   */
+  drawImage?(key: string, x: number, y: number, w: number, h: number, alpha?: number, src?: readonly [number, number, number, number]): boolean;
 }
