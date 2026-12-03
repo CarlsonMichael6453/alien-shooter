@@ -92,7 +92,36 @@ export interface EnemyBullet {
   color?: string;
   /** Seconds of homing left (Tide torpedoes in Vera's finale cycle). */
   homing?: number;
+  /** How a sector boss shot is drawn. Absent = a plain round shot. */
+  style?: ShotStyle;
+  /** Mines and slag stop at this height and sit there. */
+  stopY?: number;
+  /** Seconds a stopped mine or slag patch stays. Counted only once it has stopped. */
+  life?: number;
+  /** Shots thrown out in a ring when a mine's life runs out. */
+  burst?: number;
 }
+
+export type ShotStyle =
+  | 'fireball'
+  | 'wave'
+  | 'slag'
+  | 'arrow'
+  | 'petal'
+  | 'seed'
+  | 'thorn'
+  | 'torpedo'
+  | 'ink'
+  | 'shard'
+  | 'spark'
+  | 'claw'
+  | 'mine'
+  | 'ring'
+  | 'icicle'
+  | 'shuriken'
+  | 'bolt'
+  | 'missile'
+  | 'piston';
 
 export interface Boss {
   hp: number;
@@ -107,6 +136,13 @@ export interface Boss {
   beam: number;
   beamDir: number;
   burned: boolean;
+  /** Seconds of wind-up before a sector boss's next attack. The attack pose shows and nothing fires. */
+  tell?: number;
+  /** Seconds the attack pose stays up after a volley. */
+  pose?: number;
+  /** Hangar door piston lane (y) and wall (0 left, 1 right) during its wind-up. */
+  aimY?: number;
+  side?: 0 | 1;
 }
 
 export interface Blast {
@@ -200,6 +236,13 @@ export interface GameState {
   /** Cooldown until Vera's current finale power fires again. */
   finalePowerCooldown: number;
   rigSplit: boolean;
+  /** Seconds left on Deepmaw's whirlpool pull. */
+  vortex: number;
+  vortexX: number;
+  vortexY: number;
+  /** How far the whirlpool has dragged the ship off the finger. Eases back to 0 after. */
+  pullX: number;
+  pullY: number;
   /** The boss taunt for this stage has been queued. */
   campaignBriefed: boolean;
   /** The between-wave Vera line has been used this sector. */

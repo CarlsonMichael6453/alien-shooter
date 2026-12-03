@@ -1,0 +1,81 @@
+import { FINALE_TELEGRAPH } from './campaign';
+import type { GameState } from './types';
+
+/** One painted boss per campaign slot. The ids match the files in assets/bosses/. */
+export type BossId = 'hangar' | 'forgewarden' | 'bloom' | 'deepmaw' | 'rig' | 'rime' | 'bastion' | 'prism';
+
+export type BossFrame = 'idle' | 'attack' | 'hurt';
+
+/** Story sector index (STORY_SECTORS) to its boss. */
+export const SECTOR_BOSSES: readonly BossId[] = ['forgewarden', 'bloom', 'deepmaw', 'rig', 'rime', 'bastion'];
+
+/** Painted size of each sprite file, in pixels. Frames of one boss share a size. */
+export const BOSS_ART_SIZE: Record<BossId, readonly [number, number]> = {
+  hangar: [319, 320],
+  forgewarden: [310, 320],
+  bloom: [320, 308],
+  deepmaw: [316, 320],
+  rig: [320, 312],
+  rime: [320, 297],
+  bastion: [239, 320],
+  prism: [320, 320],
+};
+
+/** On-screen size (longest side) for each boss. The hit circle stays 54. */
+export const BOSS_DRAW_SIZE: Record<BossId, number> = {
+  hangar: 0,
+  forgewarden: 176,
+  bloom: 176,
+  deepmaw: 184,
+  rig: 176,
+  rime: 184,
+  bastion: 176,
+  prism: 188,
+};
+
+/** HP fraction at which the damaged / enraged / split / cracked frame takes over. */
+export const HURT_AT: Record<BossId, number> = {
+  hangar: 0.5,
+  forgewarden: 0.5,
+  bloom: 0.5,
+  deepmaw: 0.5,
+  rig: 0.5,
+  rime: 0.34,
+  bastion: 0.5,
+  prism: 0.33,
+};
+
+/** Which painted boss is on the field right now, or null for mini-bosses, the belt, and endless. */
+export function campaignBossId(state: Pick<GameState, 'runKind' | 'campaignStage' | 'campaignSector' | 'breakoutBoss' | 'boss'>): BossId | null {
+  if (state.runKind !== 'campaign' || !state.boss) return null;
+  if (state.breakoutBoss && state.campaignStage === 'boss') return 'hangar';
+  if (state.campaignStage === 'finale') return 'prism';
+  if (state.campaignStage !== 'boss') return null;
+  return SECTOR_BOSSES[state.campaignSector] ?? null;
+}
+
+export function bossEnraged(state: GameState, id: BossId): boolean {
+  const boss = state.boss;
+  if (!boss) return false;
+  if (id === 'prism') return state.finalePhase === 3;
+  return boss.hp <= boss.maxHp * HURT_AT[id];
+}
+
+/** Idle, the attack pose on wind-ups and volleys, or the damaged frame past the phase line. */
+export function bossFrame(state: GameState): BossFrame {
+  const id = campaignBossId(state);
+  const boss = state.boss;
+  if (!id || !boss) return 'idle';
+  if (bossEnraged(state, id)) return 'hurt';
+  if (id === 'prism') {
+    // Phase 1 stays calm. Phase 2 shows the beam pose while a power fires.
+    if (state.finalePhase === 2 && state.finalePower >= 0 && state.finalePowerTime >= FINALE_TELEGRAPH) return 'attack';
+    return 'idle';
+  }
+  if ((boss.tell ?? 0) > 0 || (boss.pose ?? 0) > 0) return 'attack';
+  return 'idle';
+}
+
+export function bossArtKey(id: BossId, frame: BossFrame): string {
+  return `${id}-${frame}`;
+}

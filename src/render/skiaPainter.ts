@@ -1,5 +1,6 @@
 import { PaintStyle, Skia, StrokeJoin, TileMode, type SkCanvas } from '@shopify/react-native-skia';
 import type { Painter } from './painter';
+import { nativeSprite } from './nativeSprites';
 
 interface Disposable {
   dispose(): void;
@@ -91,6 +92,18 @@ export function createSkiaPainter(canvas: SkCanvas): SkiaPainter {
       );
       paint.setShader(shader);
       canvas.drawRect(Skia.XYWHRect(x, y, w, h), paint);
+    },
+    drawImage(key, x, y, w, h, alpha = 1, src) {
+      const img = nativeSprite(key);
+      if (!img) return false;
+      const iw = img.width();
+      const ih = img.height();
+      const from = src ? Skia.XYWHRect(src[0] * iw, src[1] * ih, src[2] * iw, src[3] * ih) : Skia.XYWHRect(0, 0, iw, ih);
+      const paint = track(Skia.Paint());
+      paint.setAntiAlias(true);
+      paint.setAlphaf(alpha);
+      canvas.drawImageRect(img, from, Skia.XYWHRect(x, y, w, h), paint);
+      return true;
     },
     dispose() {
       for (const item of trash) item.dispose();

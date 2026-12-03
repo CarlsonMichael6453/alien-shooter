@@ -59,6 +59,7 @@ import { burst, explode, pushParticle } from './particles';
 import { driftStars, seedStars } from './stars';
 import { DEFAULT_SHIP } from './ships';
 import { WAVE_BREAK, bossSectorForWave, isBossWave, waveQuota } from './waves';
+import { whirlpoolPull } from './bossAttacks';
 import type { Blast, Bomb, Boss, Enemy, EnemyBullet, GameState, Intent, Missile, Pickup, PickupKind, PowerKind, Rng } from './types';
 
 export interface Difficulty {
@@ -162,6 +163,11 @@ export function createGame(
     finalePowerTime: 0,
     finalePowerCooldown: 0,
     rigSplit: false,
+    vortex: 0,
+    vortexX: 0,
+    vortexY: 0,
+    pullX: 0,
+    pullY: 0,
     campaignBriefed: false,
     waveNoted: false,
     commsName: '',
@@ -471,12 +477,13 @@ function decayJuice(state: GameState, dt: number): void {
 
 function moveShip(state: GameState, intent: Intent, dt: number): void {
   const pace = state.runKind === 'campaign' && state.campaignSector === 4 && state.campaignStage !== 'breakout' && state.campaignStage !== 'finale' && state.campaignStage !== 'shatter' ? 0.62 : 1;
+  const pull = whirlpoolPull(state, dt);
   if (intent.moveActive) {
-    state.shipX += (intent.targetX - state.shipX) * pace;
-    state.shipY += (intent.targetY - state.shipY) * pace;
+    state.shipX += (intent.targetX + state.pullX - state.shipX) * pace;
+    state.shipY += (intent.targetY + state.pullY - state.shipY) * pace;
   } else {
-    state.shipX += (intent.keyX * KEYBOARD_SPEED + intent.stickX * STICK_SPEED) * dt * pace;
-    state.shipY += (intent.keyY * KEYBOARD_SPEED + intent.stickY * STICK_SPEED) * dt * pace;
+    state.shipX += (intent.keyX * KEYBOARD_SPEED + intent.stickX * STICK_SPEED) * dt * pace + pull.x;
+    state.shipY += (intent.keyY * KEYBOARD_SPEED + intent.stickY * STICK_SPEED) * dt * pace + pull.y;
   }
   clampShip(state);
 }

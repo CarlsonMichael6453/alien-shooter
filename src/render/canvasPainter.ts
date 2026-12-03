@@ -1,4 +1,5 @@
 import type { Painter } from './painter';
+import { webSprite } from './webSprites';
 
 export function createCanvasPainter(ctx: CanvasRenderingContext2D): Painter {
   return {
@@ -78,6 +79,21 @@ export function createCanvasPainter(ctx: CanvasRenderingContext2D): Painter {
       });
       ctx.fillStyle = gradient;
       ctx.fillRect(x, y, w, h);
+    },
+    drawImage(key, x, y, w, h, alpha = 1, src) {
+      const img = webSprite(key);
+      if (!img) return false;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      if (src) {
+        const iw = img.naturalWidth;
+        const ih = img.naturalHeight;
+        ctx.drawImage(img, src[0] * iw, src[1] * ih, src[2] * iw, src[3] * ih, x, y, w, h);
+      } else {
+        ctx.drawImage(img, x, y, w, h);
+      }
+      ctx.restore();
+      return true;
     },
   };
 }

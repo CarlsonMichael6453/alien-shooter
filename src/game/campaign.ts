@@ -539,6 +539,8 @@ function spawnBoss(state: GameState, name: string, hp: number): void {
     beam: 0,
     beamDir: 1,
     burned: false,
+    // Painted sector bosses open in their attack pose: a wind-up before the first volley.
+    tell: 0.55,
   };
   state.introText = name;
   state.introTimer = Math.max(state.introTimer, 1.2);
