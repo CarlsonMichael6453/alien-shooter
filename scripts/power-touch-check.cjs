@@ -102,6 +102,41 @@ async function main() {
     }
     const end = await snap();
     assert(end.inventory === 0, `power-ups were not all used (left ${end.inventory})`);
+
+    // A comms line pops up mid-fight. A separate finger taps the box: the first tap finishes the
+    // typing, the second dismisses it. Steering and the trigger carry on throughout.
+    await page.evaluate(() => {
+      window.__ALIEN__.apply((state) => {
+        state.commsName = 'Vera';
+        state.commsMood = 'neutral';
+        state.commsText = 'Quick check. Tap to skip me while you keep flying.';
+        state.commsQueue = [{ name: 'Brann Ashforge', text: 'Take it, thief.', hold: true, mood: '', portrait: 'brann' }];
+        state.hold = true;
+      });
+    });
+    await page.waitForTimeout(250);
+    const commsBox = await page.locator('[data-alien-comms]').first().boundingBox();
+    assert(commsBox, 'comms box missing');
+    const skipAt = { x: commsBox.x + commsBox.width / 2, y: commsBox.y + commsBox.height / 2 };
+    const skips = [];
+    for (let i = 0; i < 3; i += 1) {
+      const tapper = { id: 20 + i, ...skipAt };
+      const x0 = (await snap()).shipX;
+      await touch(client, 'touchStart', [tapper]);
+      await page.waitForTimeout(60);
+      await touch(client, 'touchEnd', [tapper]);
+      await page.waitForTimeout(120);
+      await drag(i % 2 === 0 ? 24 : -24, 0, [fingers]);
+      const after = await snap();
+      skips.push({ comms: after.comms, moveId: after.moveId, fireId: after.fireId, dx: Math.abs(after.shipX - x0) });
+      assert(after.moveId != null, `skip tap ${i}: steering finger dropped`);
+      assert(after.fireId != null && after.firing, `skip tap ${i}: the trigger was released`);
+      assert(Math.abs(after.shipX - x0) > 8, `skip tap ${i}: the ship froze after the skip tap`);
+    }
+    assert(skips[0].comms.startsWith('Quick check'), 'first tap should only finish the typing');
+    assert(skips[1].comms === 'Take it, thief.', `second tap should advance to the boss line (got "${skips[1].comms}")`);
+    // The boss line types fast; the third tap finished or dismissed it.
+    console.log('comms skip check passed', JSON.stringify(skips));
     console.log('power-up touch check passed', JSON.stringify(results));
     assert(errors.length === 0, `page errors: ${errors.join('\n')}`);
   } finally {

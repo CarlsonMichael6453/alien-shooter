@@ -381,3 +381,13 @@ export async function loadLayout(store: Kv): Promise<HudElement[] | null> {
 export async function saveLayout(store: Kv, layout: HudLayout): Promise<void> {
   await store.setItem(LAYOUT_KEY, JSON.stringify({ v: 1, elements: layout.elements }));
 }
+
+/**
+ * Font size that keeps a one-line label inside `width` (e.g. "The Shatter Belt" in the sector
+ * slot on a 320px phone). Bold caps-and-lowercase run about 0.62em per letter plus tracking.
+ */
+export function fitLabelSize(text: string, width: number, base: number, tracking = 1): number {
+  if (!text) return base;
+  const fit = (width - 2 - tracking * text.length) / (text.length * 0.62);
+  return Math.max(8, Math.min(base, Math.floor(fit * 10) / 10));
+}

@@ -205,6 +205,7 @@ describe('painted campaign bosses', () => {
     quiet(state);
     state.campaignStage = 'boss';
     state.breakoutBoss = true;
+    state.campaignBriefed = true;
     tickCampaign(state, 0.2);
     assert.equal(campaignBossId(state), 'hangar');
     const y = state.boss!.y;

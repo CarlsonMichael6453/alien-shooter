@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, Image, PanResponder, Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { Animated, Easing, Image, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import type { VeraMood } from '../game/story';
 import type { Mode, PowerKind } from '../game/types';
 import { veraPortrait } from './veraPortrait';
+import { bossPortrait } from './bossPortrait';
+import { skipAction, useSkipKeys } from './skip';
+import { bossLabelSize } from '../game/bossNames';
 import {
   elementBounds,
   elementLabel,
+  fitLabelSize,
   gearRect,
   laserStickRect,
   pauseRect,
@@ -47,6 +51,12 @@ export interface HudModel {
   commsName: string;
   commsText: string;
   commsMood: '' | 'neutral' | 'smiling' | 'worried';
+  /** Boss or mini-boss pilot portrait id, '' for none. */
+  commsPortrait: string;
+  /** "<Level> complete" during the break between levels. */
+  levelDone: string;
+  /** Unit name over the boss bar. */
+  bossName: string;
   upgradeFlash: number;
   bossHp: number;
   bossMax: number;
@@ -127,6 +137,12 @@ const GHOSTS: PowerKind[] = ['rapid', 'bomb', 'laser'];
 function markUi(node: unknown): void {
   const element = node as { setAttribute?: (name: string, value: string) => void } | null;
   element?.setAttribute?.('data-alien-ui', '1');
+}
+
+function markComms(node: unknown): void {
+  const element = node as { setAttribute?: (name: string, value: string) => void } | null;
+  element?.setAttribute?.('data-alien-ui', '1');
+  element?.setAttribute?.('data-alien-comms', '1');
 }
 
 function markSlot(node: unknown, index: number): void {
@@ -252,7 +268,7 @@ export function Overlay({
 
       {model.mode === 'playing' && model.bossMax > 0 ? (
         <View pointerEvents="none" style={[styles.bossWrap, { top: field.top + 28 }]}>
-          <Text style={styles.bossLabel}>{model.sectorName === 'Breakout' ? 'DOOR' : 'BOSS'}</Text>
+          <Text numberOfLines={1} style={[styles.bossLabel, bossLabelSize(model.bossName || 'Boss')]}>{(model.bossName || 'Boss').toUpperCase()}</Text>
           <View style={styles.bossTrack}>
             <View style={[styles.bossFill, { width: `${Math.max(0, Math.min(1, model.bossHp / model.bossMax)) * 100}%` }]} />
           </View>
@@ -264,9 +280,17 @@ export function Overlay({
           <Text style={styles.bannerTitle}>WEAPONS UPGRADE</Text>
         </View>
       ) : null}
-      {model.mode === 'playing' && model.upgradeFlash <= 0 && (model.sectorBanner > 0.15 || model.story) ? (
+      {model.mode === 'playing' && model.levelDone && !model.commsText ? (
         <View pointerEvents="none" style={styles.bannerWrap}>
-          <Text style={styles.kicker}>{model.story ? model.sectorName.toUpperCase() : `WAVE ${model.wave}`}</Text>
+          <Text style={styles.kicker}>LEVEL COMPLETE</Text>
+          <Text style={[styles.bannerTitle, styles.levelDone]}>{model.levelDone}</Text>
+        </View>
+      ) : null}
+      {model.mode === 'playing' && model.upgradeFlash <= 0 && !model.commsText && !model.levelDone && (model.sectorBanner > 0.15 || model.story) ? (
+        <View pointerEvents="none" style={styles.bannerWrap}>
+          {model.story && model.story.toLowerCase().startsWith(model.sectorName.toLowerCase()) ? null : (
+            <Text style={styles.kicker}>{model.story ? model.sectorName.toUpperCase() : `WAVE ${model.wave}`}</Text>
+          )}
           <Text style={[styles.bannerTitle, model.story ? { fontSize: 18, letterSpacing: 0, lineHeight: 24 } : null]}>
             {model.story || model.sectorName.toUpperCase()}
           </Text>
@@ -326,39 +350,110 @@ export function Overlay({
         />
       ) : null}
       <VeraCutout mood={model.commsMood || 'neutral'} active={model.commsName === 'Vera' && !!model.commsMood && !!model.commsText} />
+      <BossCutout portrait={model.commsPortrait} active={!!model.commsPortrait && !!model.commsText} />
       {model.commsText ? (
-        <CommsLine name={model.commsName} text={model.commsText} onAdvance={onAdvanceComms} />
+        <CommsLine
+          name={model.commsName}
+          text={model.commsText}
+          portrait={model.commsName === 'Vera' || !!model.commsPortrait}
+          boss={!!model.commsPortrait}
+          onAdvance={onAdvanceComms}
+        />
       ) : null}
     </View>
   );
 }
 
-function CommsLine({ name, text, onAdvance }: { name: string; text: string; onAdvance: () => void }) {
+function CommsLine({
+  name,
+  text,
+  portrait,
+  boss,
+  onAdvance,
+}: {
+  name: string;
+  text: string;
+  portrait: boolean;
+  boss: boolean;
+  onAdvance: () => void;
+}) {
   const vera = name === 'Vera';
-  const line = useTypedLine(text, vera);
-  const textStyle = [styles.commsText, vera ? styles.commsVeraText : null, name === 'Narration' ? styles.commsNarration : null];
+  const typing = vera || boss;
+  const screen = useWindowDimensions();
+  // On narrow phones the box sits under the portrait at full width, so long lines stay readable.
+  const under = portrait && screen.width < 370 ? { left: 16, right: 16, top: Math.round(screen.height * 0.22 + 186), zIndex: 33 } : null;
+  const line = useTypedLine(text, typing);
+  const skip = () => {
+    if (skipAction(typing, line.done) === 'finish') {
+      line.finish();
+      return;
+    }
+    onAdvance();
+  };
+  useSkipKeys(skip);
+  // On web the skip listens to pointerdown on the box itself. Pointer events arrive per finger, so a
+  // skip tap works while other fingers steer and fire (a multi-touch tap never becomes a click).
+  const skipRef = useRef(skip);
+  skipRef.current = skip;
+  const boxRef = useRef<unknown>(null);
+  useEffect(() => {
+    const element = boxRef.current as HTMLElement | null;
+    if (Platform.OS !== 'web' || !element?.addEventListener) return;
+    const onDown = (event: PointerEvent) => {
+      if (event.button > 0) return;
+      event.preventDefault();
+      skipRef.current();
+    };
+    element.addEventListener('pointerdown', onDown);
+    return () => element.removeEventListener('pointerdown', onDown);
+  }, []);
+  const textStyle = [styles.commsText, vera ? styles.commsVeraText : null, boss ? styles.commsBossText : null, name === 'Narration' ? styles.commsNarration : null];
   return (
-    <>
-      <View pointerEvents="none" style={[styles.comms, vera ? styles.commsBeside : null]}>
-        <Text style={[styles.commsName, vera ? styles.commsVeraName : null, name === 'Narration' ? styles.commsNarration : null]}>{name}</Text>
-        {vera ? <TypedBlock text={text} count={line.count} textStyle={textStyle} /> : <Text style={textStyle}>{text}</Text>}
-      </View>
-      <Pressable
-        ref={markUi}
-        accessibilityRole="button"
-        accessibilityLabel="Skip message"
-        onPress={() => {
-          if (vera && !line.done) {
-            line.finish();
-            return;
-          }
-          onAdvance();
-        }}
-        style={styles.commsSkip}
-      >
-        <Text style={styles.commsSkipText}>Tap</Text>
-      </Pressable>
-    </>
+    // The whole box is the skip target. It is marked as UI, so the tap never steers or fires.
+    <Pressable
+      ref={(node) => {
+        boxRef.current = node;
+        markComms(node);
+      }}
+      accessibilityRole="button"
+      accessibilityLabel="Skip message"
+      onPress={Platform.OS === 'web' ? undefined : skip}
+      style={[styles.comms, portrait ? styles.commsBeside : null, under]}
+    >
+      <Text style={[styles.commsName, vera ? styles.commsVeraName : null, boss ? styles.commsBossName : null, name === 'Narration' ? styles.commsNarration : null]}>{name}</Text>
+      {typing ? <TypedBlock text={text} count={line.count} textStyle={textStyle} /> : <Text style={textStyle}>{text}</Text>}
+      <Text style={styles.commsHint}>Tap to skip</Text>
+    </Pressable>
+  );
+}
+
+/** A boss or mini-boss pilot slides in on the left while they speak, like Vera. */
+function BossCutout({ portrait, active }: { portrait: string; active: boolean }) {
+  const slide = useRef(new Animated.Value(-420)).current;
+  const [shown, setShown] = useState(portrait);
+  const [mounted, setMounted] = useState(active);
+  useEffect(() => {
+    if (active && portrait) setShown(portrait);
+  }, [active, portrait]);
+  useEffect(() => {
+    if (active) {
+      setMounted(true);
+      slide.setValue(-420);
+      Animated.spring(slide, { toValue: 0, speed: 12, bounciness: 5, useNativeDriver: true }).start();
+      return;
+    }
+    const leave = Animated.timing(slide, { toValue: -460, duration: 240, easing: Easing.in(Easing.cubic), useNativeDriver: true });
+    leave.start(({ finished }) => {
+      if (finished) setMounted(false);
+    });
+    return () => leave.stop();
+  }, [active, slide]);
+  const source = bossPortrait(shown);
+  if (!mounted || !source) return null;
+  return (
+    <Animated.View pointerEvents="none" style={[styles.bossCutout, { transform: [{ translateX: slide }] }]}>
+      <Image source={source} style={styles.bossCutoutImage} resizeMode="contain" accessibilityIgnoresInvertColors />
+    </Animated.View>
   );
 }
 
@@ -572,7 +667,7 @@ function ElementBody({
   }
   if (element.id === 'sector') {
     return (
-      <Text style={[styles.sectorName, { fontSize: 12 * scale }]} numberOfLines={1}>
+      <Text style={[styles.sectorName, { fontSize: fitLabelSize(model.sectorName, width, 12 * scale) }]} numberOfLines={1}>
         {model.sectorName}
       </Text>
     );

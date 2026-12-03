@@ -25,6 +25,7 @@ interface DebugSnapshot {
   height: number;
   cue: string | null;
   ui: string;
+  comms: string;
 }
 
 declare global {
@@ -78,6 +79,7 @@ export function publishDebug(
       laserTimer: state.laserTimer,
       firing: controls.frame().firing,
       moveId: controls.moveId,
+      comms: state.commsText,
       fireId: controls.fireId,
       width: state.width,
       height: state.height,

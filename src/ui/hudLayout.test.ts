@@ -6,6 +6,7 @@ import {
   FIRE_BOTTOM_CLEARANCE,
   HUD_IDS,
   clampElement,
+  fitLabelSize,
   clampLayout,
   defaultLayout,
   elementBounds,
@@ -171,5 +172,16 @@ describe('hud layout', () => {
     const crampedStick = laserStickRect(cramped);
     const crampedFire = elementBounds(defaultLayout(cramped).elements.find((element) => element.id === 'fire')!, cramped, 1);
     assert.equal(overlaps(crampedStick, crampedFire), false);
+  });
+});
+
+describe('sector label fit', () => {
+  it('shrinks a long area name so it never runs into the lives on a narrow phone', () => {
+    const size = fitLabelSize('The Shatter Belt', 118, 12);
+    assert.ok(size < 12);
+    assert.ok(size >= 8);
+    // Rough width check with the same metrics.
+    assert.ok('The Shatter Belt'.length * (size * 0.62 + 1) <= 118);
+    assert.equal(fitLabelSize('Rosefall', 118, 12), 12);
   });
 });

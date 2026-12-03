@@ -5,7 +5,7 @@ import { tickHeavyGuns } from './enemies';
 import { createGame, idleIntent, makeEnemy, step } from './logic';
 import { shipUnlocked } from './ships';
 import { EMPTY_ENTITLEMENTS } from './premium';
-import { ALLY_RETURNS, BETRAYAL_LINES, BREAKOUT_CLEAR, BREAKOUT_DIRECTIONS, CELL_COMMAND, DARK_OPEN, INTRO_TEXT, PROLOGUE_LINES, ROSE_OPEN, SHATTER_LINES, SOCKET_LINE, VERA_JOIN, VERA_LEAVES, WAVE_CLEAR } from './story';
+import { BREAKOUT_WIRES, DRIFT_OPEN, STORY_SECTORS, ALLY_RETURNS, BETRAYAL_LINES, BREAKOUT_CLEAR, BREAKOUT_DIRECTIONS, CELL_COMMAND, DARK_OPEN, INTRO_TEXT, PROLOGUE_LINES, ROSE_OPEN, SHATTER_LINES, SOCKET_LINE, VERA_JOIN, VERA_LEAVES, WAVE_CLEAR } from './story';
 import {
   CAMPAIGN_SECTORS,
   CAMPAIGN_UNLOCK_SCORE,
@@ -14,6 +14,7 @@ import {
   beginCampaign,
   beginFinale,
   beginShatter,
+  LEVEL_BREAK,
   SHATTER_QUIET_EXTRA,
   SHATTER_QUIET_WARN,
   SHATTER_TRANSIT_GOAL,
@@ -80,6 +81,8 @@ describe('campaign mode', () => {
     const state = createGame(390, 700);
     beginBreakout(state);
     assert.equal(state.vera, false);
+    assert.equal(state.commsText, BREAKOUT_WIRES.text);
+    advanceComms(state);
     assert.equal(state.commsText, '');
     assert.equal(state.introText.startsWith('Cell block'), true);
     state.hold = false;
@@ -158,6 +161,10 @@ describe('campaign mode', () => {
     state.commsQueue = [];
     state.campaignStage = 'boss';
     state.breakoutBoss = true;
+    tickCampaign(state, 0.2);
+    assert.equal(state.commsName, 'Warden Ozren');
+    assert.equal(state.commsPortrait, 'warden');
+    advanceComms(state);
     tickCampaign(state, 0.2);
     assert.ok(state.boss);
     assert.equal(state.boss?.maxHp, 160);
@@ -276,7 +283,8 @@ describe('campaign mode', () => {
     state.campaignBriefed = false;
     state.boss = null;
     tickCampaign(state, 0.2);
-    assert.equal(state.commsName, 'SuperPink');
+    assert.equal(state.commsName, 'Briar');
+    assert.equal(state.commsPortrait, 'briar');
     const taunt = state.commsText;
     advanceComms(state);
     state.hold = false;
@@ -287,6 +295,9 @@ describe('campaign mode', () => {
     assert.equal(state.campaignStage, 'waves');
     assert.equal(state.campaignWave, SECTOR_MINIBOSS_WAVE + 1);
     assert.equal(state.checkpoint?.wave, SECTOR_MINIBOSS_WAVE + 1);
+    assert.equal(state.commsName, 'Briar');
+    assert.equal(state.commsText, STORY_SECTORS[1].miniDefeat);
+    advanceComms(state);
     tickCampaign(state, 0.2);
     assert.notEqual(state.commsText, taunt);
     assert.equal(state.boss, null);
@@ -306,7 +317,9 @@ describe('campaign mode', () => {
     state.enemies = [];
     tickCampaign(state, 0.2);
     assert.equal(state.boss, null);
-    assert.equal(state.commsName, 'Cinderfolk');
+    assert.equal(state.commsName, 'Brann Ashforge');
+    assert.equal(state.commsText, STORY_SECTORS[0].taunt);
+    assert.equal(state.commsPortrait, 'brann');
     assert.equal(state.hold, true);
     state.enemyBullets.push({ id: 9, x: 10, y: 10, vx: 0, vy: 40, r: 4 });
     tickCampaign(state, 0.2);
@@ -320,6 +333,8 @@ describe('campaign mode', () => {
 
   it('routes Tidehollow into the Shatter Belt, then on to Hollow Drift', () => {
     const state = createGame(390, 700);
+    state.mode = 'playing';
+    state.runKind = 'campaign';
     state.campaignSector = 2;
     state.campaignStage = 'boss';
     state.vera = true;
@@ -328,7 +343,12 @@ describe('campaign mode', () => {
     assert.equal(onCampaignBossDown(state), false);
     assert.equal(state.campaignStage, 'shatter');
     assert.equal(state.campaignSector, 2);
-    assert.equal(state.commsQueue.some((line) => line.text === SHATTER_LINES.open.text), true);
+    // Socket line first, then the Tidehollow banner and break, then the belt's opening line.
+    assert.equal(state.commsQueue.some((line) => line.text === SHATTER_LINES.open.text), false);
+    assert.equal(state.levelDone, 'Tidehollow complete');
+    advanceComms(state);
+    tickCampaign(state, LEVEL_BREAK + 0.01);
+    assert.equal(state.commsText, SHATTER_LINES.open.text);
     state.campaignStage = 'shatter';
     state.shatterPhase = 'giant';
     state.commsText = '';
@@ -338,6 +358,10 @@ describe('campaign mode', () => {
     assert.equal(state.campaignSector, 3);
     assert.equal(state.commsText, SHATTER_LINES.done.text);
     assert.equal(state.campaignStage, 'waves');
+    assert.equal(state.levelDone, 'The Shatter Belt complete');
+    advanceComms(state);
+    tickCampaign(state, LEVEL_BREAK + 0.01);
+    assert.equal(state.commsText, DRIFT_OPEN.text);
   });
 
   it('breaks the comet boss into three sizes and clears the belt when they are gone', () => {
@@ -424,6 +448,8 @@ describe('campaign mode', () => {
     assert.equal(fresh.boss, null);
     tickCampaign(fresh, 0.2);
     assert.equal(fresh.shatterPhase, 'warn');
+    assert.equal(fresh.commsText, SHATTER_LINES.warn.text);
+    advanceComms(fresh);
     tickCampaign(fresh, SHATTER_QUIET_WARN);
     assert.equal(fresh.shatterPhase, 'shower');
     const resumed = createGame(390, 700);
@@ -517,6 +543,7 @@ describe('campaign mode', () => {
     tickCampaign(state, 0.2);
     assert.equal(state.campaignStage, 'waves');
     assert.equal(state.campaignSector, 0);
+    assert.equal(state.levelDone, 'Breakout complete');
     assert.equal(state.vera, true, 'Vera stays on the wing into Cinder Reach');
     state.commsText = '';
     state.commsQueue = [];
@@ -543,6 +570,9 @@ describe('campaign mode', () => {
     assert.equal(onCampaignBossDown(state), false);
     assert.equal(state.campaignStage, 'finale');
     assert.equal(state.modFire, false);
+    assert.equal(state.levelDone, 'Umbral Deep complete');
+    state.hold = false;
+    tickCampaign(state, LEVEL_BREAK + 0.01);
     assert.equal(state.commsQueue.some((line) => line.text.includes('prison ship')), true);
     assert.equal(onCampaignBossDown(state), true);
     assert.equal(state.campaignCleared, true);
@@ -631,6 +661,13 @@ describe('campaign mode', () => {
       assert.equal(state.veraLeaving, false);
       assert.ok(state.veraY < -30, 'she left through the top');
       assert.equal(state.campaignWave, wasWave);
+      // Then the banner and two quiet seconds, and only then the Rosefall briefing.
+      assert.equal(state.commsText, '');
+      assert.equal(state.levelDone, 'Cinder Reach complete');
+      tickCampaign(state, LEVEL_BREAK - 0.1);
+      assert.equal(state.commsText, '');
+      assert.equal(state.enemies.length, 0);
+      tickCampaign(state, 0.2);
       assert.equal(state.commsText, ROSE_OPEN.text, 'then the Rosefall briefing plays');
     });
 

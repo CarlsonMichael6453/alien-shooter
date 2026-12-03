@@ -788,6 +788,37 @@ export const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 5,
   },
+  commsBossName: {
+    color: '#FFB089',
+  },
+  commsBossText: {
+    color: '#FFE6D6',
+  },
+  commsHint: {
+    alignSelf: 'flex-end',
+    marginTop: 8,
+    color: 'rgba(155, 176, 201, 0.7)',
+    fontSize: 10,
+    fontWeight: '600',
+    letterSpacing: 0.5,
+  },
+  bossCutout: {
+    position: 'absolute',
+    left: -4,
+    top: '23%',
+    width: 196,
+    height: 196,
+    zIndex: 32,
+  },
+  bossCutoutImage: {
+    width: 196,
+    height: 196,
+  },
+  levelDone: {
+    fontSize: 24,
+    lineHeight: 30,
+    letterSpacing: 0.5,
+  },
   commsTap: {
     color: '#9BB0C9',
     fontSize: 11,

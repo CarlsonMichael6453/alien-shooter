@@ -1,6 +1,7 @@
 import { markCheckpoint } from './checkpoint';
 import { noteAmmoDouble, scaledHp, scaledSpeed } from './threat';
 import type { CampaignCheckpoint, GameState, Tripwire } from './types';
+import type { Speaker } from './story';
 import type { Kv } from '../ui/kv';
 import type { EnemyShape } from './types';
 import {
@@ -10,6 +11,14 @@ import {
   BREAKOUT_CLEAR,
   BREAKOUT_DIRECTIONS,
   BREAKOUT_SECTIONS,
+  BREAKOUT_WIRES,
+  DEEPMAW_PULL,
+  DRIFT_OPEN,
+  FINALE_DARK,
+  HANGAR_TAUNT,
+  HANGAR_VOICE,
+  RIME_OPEN,
+  TIDE_OPEN,
   EMBER_BRIEFING,
   ENDING_LINES,
   DARK_OPEN,
@@ -128,6 +137,7 @@ function clearComms(state: GameState): void {
   state.commsName = '';
   state.commsText = '';
   state.commsMood = '';
+  state.commsPortrait = '';
   state.commsQueue = [];
   state.hold = false;
 }
@@ -138,10 +148,15 @@ function lineParts(line: string | VeraLine): { text: string; mood: VeraMood | ''
 }
 
 /** Queue a line. It stays hidden until a break calls presentComms. */
-function say(state: GameState, name: string, line: string | VeraLine): void {
+function say(state: GameState, name: string, line: string | VeraLine, portrait = ''): void {
   const parts = lineParts(line);
   const mood = name === STORY.vera ? parts.mood || 'neutral' : '';
-  state.commsQueue.push({ name, text: parts.text, hold: true, mood });
+  state.commsQueue.push({ name, text: parts.text, hold: true, mood, portrait });
+}
+
+/** A boss or mini-boss pilot speaks, with their portrait. */
+function sayAs(state: GameState, voice: Speaker, text: string): void {
+  say(state, voice.name, text, voice.portrait);
 }
 
 /**
@@ -155,6 +170,7 @@ function presentComms(state: GameState): boolean {
     state.commsName = next.name;
     state.commsText = next.text;
     state.commsMood = next.mood;
+    state.commsPortrait = next.portrait ?? '';
   }
   state.hold = true;
   state.enemyBullets = [];
@@ -171,12 +187,14 @@ export function advanceComms(state: GameState): void {
     state.commsName = '';
     state.commsText = '';
     state.commsMood = '';
+    state.commsPortrait = '';
     state.hold = false;
     return;
   }
   state.commsName = next.name;
   state.commsText = next.text;
   state.commsMood = next.mood;
+  state.commsPortrait = next.portrait ?? '';
   state.hold = true;
   state.enemyBullets = [];
 }
@@ -199,6 +217,53 @@ function resetEncounter(state: GameState): void {
   state.shatterPhase = 'off';
   state.shatterWarn = 0;
   state.shatterQuiet = 0;
+  state.levelBreak = 0;
+  state.levelDone = '';
+  state.levelNext = '';
+  state.finaleDarkNoted = false;
+}
+
+/** Quiet time after a level ends, before the next level's opening lines. */
+export const LEVEL_BREAK = 2;
+
+/**
+ * End a level: the "<name> complete" banner and two quiet seconds start once the
+ * end-of-level lines (and Vera's exit) are done. Then `next` opens.
+ */
+function startLevelBreak(state: GameState, name: string, next: GameState['levelNext']): void {
+  state.levelBreak = LEVEL_BREAK;
+  state.levelDone = `${name} complete`;
+  state.levelNext = next;
+  state.enemyBullets = [];
+}
+
+/** The break is over: show the next level's title and play its opening lines. */
+function openNextLevel(state: GameState): void {
+  const next = state.levelNext;
+  state.levelNext = '';
+  state.levelDone = '';
+  state.levelBreak = 0;
+  if (next === 'shatter') {
+    state.introText = `${SHATTER.name}. A quiet transit.`;
+    state.introTimer = 1.6;
+    state.sectorBanner = 1.6;
+    state.spawnCooldown = 0.45;
+    say(state, STORY.vera, SHATTER_LINES.open);
+    presentComms(state);
+    return;
+  }
+  if (next === 'finale') {
+    state.introText = `${STORY.vera} takes the Aureliths.`;
+    state.introTimer = 0.3;
+    for (const line of BETRAYAL_LINES) say(state, line.name, { text: line.text, mood: line.mood });
+    presentComms(state);
+    return;
+  }
+  state.introText = CAMPAIGN_SECTORS[state.campaignSector].intro;
+  state.introTimer = 1.6;
+  state.sectorBanner = 1.6;
+  state.spawnCooldown = 0.5;
+  if (queueSectorOpen(state, state.campaignSector)) presentComms(state);
 }
 
 function applyMods(state: GameState): void {
@@ -256,6 +321,8 @@ export function beginBreakout(state: GameState): void {
   state.tripwireTimer = 0;
   spawnTripwire(state);
   markCheckpoint(state, 'breakout', 0);
+  say(state, STORY.vera, BREAKOUT_WIRES);
+  presentComms(state);
 }
 
 /** Solid red. One beam, no cyan fade. */
@@ -386,6 +453,9 @@ function sectorOpenLines(index: number): VeraLine[] {
   // Sector 1 is where Vera teaches "Aurelith" and points at the Ember one.
   if (index === 0) return [PRISM_WARNING, ...AURELITH_LESSON, EMBER_BRIEFING];
   if (index === 1) return [ROSE_OPEN];
+  if (index === 2) return [TIDE_OPEN];
+  if (index === 3) return [DRIFT_OPEN];
+  if (index === 4) return [RIME_OPEN];
   if (index === 5) return [DARK_OPEN];
   return [];
 }
@@ -458,14 +528,20 @@ function enterShatter(state: GameState): void {
   presentComms(state);
 }
 
-/** Rosefall and Umbral ships start with a live gun. Other darts and saucers stay silent. */
-function openingGun(sector: number, shape: EnemyShape): number {
+/**
+ * Seconds until a fresh grunt's first shot. Every ship fires; only rocks (asteroids,
+ * not ships) stay silent. Rosefall and Umbral ships open fire a little sooner.
+ */
+export function openingGun(sector: number, shape: EnemyShape): number {
+  if (shape === 'rock') return 999;
   if (sector === 1 && (shape === 'saucer' || shape === 'dart' || shape === 'cruiser')) return 0.85;
   if (sector === 5 && (shape === 'cruiser' || shape === 'carrier')) return 1.05;
   if (shape === 'weaver') return 0.7;
   if (shape === 'mine') return 1;
   if (shape === 'robot') return 0.45;
-  return 999;
+  if (shape === 'dart') return 1.1;
+  if (shape === 'lance') return 1.3;
+  return 1.4;
 }
 
 function spawnGrunt(state: GameState, shape: EnemyShape): void {
@@ -512,9 +588,39 @@ function spawnGrunt(state: GameState, shape: EnemyShape): void {
 
 const HANGAR_DOOR_HP = 160;
 
+/** Wall turrets that guard the hangar door. Each takes this many hits. */
+export const TURRET_HP = 6;
+
 function spawnHangarDoor(state: GameState): void {
   state.enemies = state.enemies.filter((enemy) => enemy.shape !== 'robot');
   state.tripwires = [];
+  // Two Azhurel wall turrets, one per wall, firing short aimed bursts in turn.
+  const rows = [state.height * 0.46, state.height * 0.58];
+  for (const side of [0, 1] as const) {
+    const x = side === 0 ? 16 : state.width - 16;
+    state.enemies.push({
+      id: state.nextId++,
+      kind: 'alien',
+      shape: 'turret',
+      x,
+      y: rows[side],
+      baseX: x,
+      vx: 0,
+      vy: 0,
+      r: 15,
+      rot: side === 0 ? 0 : Math.PI,
+      rotSpeed: 0,
+      phase: 0,
+      wobbleAmp: 0,
+      wobbleFreq: 1,
+      tint: 0.3,
+      score: 60,
+      hp: TURRET_HP,
+      maxHp: TURRET_HP,
+      // Staggered so the walls take turns.
+      gun: side === 0 ? 2.4 : 4.2,
+    });
+  }
   state.boss = {
     hp: scaledHp(HANGAR_DOOR_HP, state),
     maxHp: scaledHp(HANGAR_DOOR_HP, state),
@@ -644,6 +750,8 @@ function tickShatter(state: GameState, dt: number): void {
     state.shatterPhase = 'warn';
     state.shatterWarn = SHATTER_QUIET_WARN;
     state.shake = 1;
+    say(state, STORY.vera, SHATTER_LINES.warn);
+    presentComms(state);
     return;
   }
   if (state.shatterPhase === 'warn') {
@@ -701,7 +809,7 @@ function waveGoal(state: GameState): number {
   return campaignWaveGoal(state.campaignWave);
 }
 
-function shapesFor(sector: number, index: number, wave = 1): EnemyShape {
+export function shapesFor(sector: number, index: number, wave = 1): EnemyShape {
   // The second half leads with the next shape in the mix so it is not a copy of the first half.
   const n = wave > SECTOR_MINIBOSS_WAVE ? index + 1 : index;
   if (sector === 0) return n % 3 === 0 ? 'weaver' : n % 3 === 1 ? 'dart' : 'saucer';
@@ -818,10 +926,7 @@ function flyVeraOut(state: GameState, dt: number): void {
   if (state.veraY > -36) return;
   state.vera = false;
   state.veraLeaving = false;
-  state.introText = CAMPAIGN_SECTORS[state.campaignSector].intro;
-  state.introTimer = 1.6;
-  state.sectorBanner = 1.6;
-  if (queueSectorOpen(state, state.campaignSector)) presentComms(state);
+  // The level-complete break and the next sector's briefing follow.
 }
 
 export function tickCampaign(state: GameState, dt: number): void {
@@ -835,6 +940,15 @@ export function tickCampaign(state: GameState, dt: number): void {
     flyVeraOut(state, dt);
     return;
   }
+  if (state.levelNext) {
+    // Level complete: a quiet beat with no waves and no comms.
+    if (state.vera) tickVera(state, dt);
+    state.enemyBullets = [];
+    state.levelBreak = Math.max(0, state.levelBreak - dt);
+    if (state.levelBreak > 0) return;
+    openNextLevel(state);
+    return;
+  }
   if (state.breakoutCleared && state.campaignStage === 'breakout') {
     // Vera stays: she flies the pilot's wing through Cinder Reach.
     state.campaignStage = 'waves';
@@ -843,12 +957,8 @@ export function tickCampaign(state: GameState, dt: number): void {
     state.campaignWave = 1;
     state.waveSpawned = 0;
     state.waveNoted = false;
-    state.introText = CAMPAIGN_SECTORS[0].intro;
-    state.introTimer = 1.6;
-    state.sectorBanner = 1.6;
     markCheckpoint(state, 'sector', 0);
-    queueSectorOpen(state, 0);
-    presentComms(state);
+    startLevelBreak(state, 'Breakout', 'sector');
     return;
   }
   if (state.vera) tickVera(state, dt);
@@ -889,9 +999,14 @@ export function tickCampaign(state: GameState, dt: number): void {
   if (state.campaignStage === 'miniboss' || state.campaignStage === 'boss') {
     const place = STORY_SECTORS[state.campaignSector];
     const hangar = state.breakoutBoss;
-    if (!hangar && !state.campaignBriefed) {
+    if (!state.campaignBriefed) {
       state.campaignBriefed = true;
-      say(state, place.faction, place.taunt);
+      if (hangar) sayAs(state, HANGAR_VOICE, HANGAR_TAUNT);
+      else if (state.campaignStage === 'miniboss') sayAs(state, place.miniVoice, place.miniLine);
+      else {
+        sayAs(state, place.bossVoice, place.taunt);
+        if (state.campaignSector === 2) say(state, STORY.vera, DEEPMAW_PULL);
+      }
     }
     if (presentComms(state)) return;
     // Mini-bosses use the sector's `mini` name and a smaller pool. Swap the painted sprite later without changing this handoff.
@@ -1151,6 +1266,11 @@ function tuneFinale(state: GameState, dt: number): void {
   }
   state.finaleDark = ratio <= 0.33 || (phase === 2 && state.finalePower === 5);
   if (state.finaleDark && state.laserTimer <= 0) state.laserTimer = 8;
+  if (state.finaleDark && !state.finaleDarkNoted) {
+    state.finaleDarkNoted = true;
+    say(state, STORY.vera, FINALE_DARK);
+    presentComms(state);
+  }
   if (phase === 1) {
     // Phase 1, the Wingman: her own spread, the moves she flew beside you.
     boss.pattern = 0;
@@ -1188,7 +1308,9 @@ function tuneFinale(state: GameState, dt: number): void {
       if (!state.inventory.includes('bomb') && state.inventory.length < 3) state.inventory.push('bomb');
     }
     noteAmmoDouble(state);
-    say(state, ally.faction, ally.line);
+    const home = STORY_SECTORS.find((sector) => sector.faction === ally.faction);
+    if (home) sayAs(state, home.bossVoice, ally.line);
+    else say(state, ally.faction, ally.line);
     presentComms(state);
   }
 }
@@ -1249,16 +1371,18 @@ export function onCampaignBossDown(state: GameState): boolean {
     state.campaignWave = 1;
     state.waveSpawned = 0;
     state.waveNoted = false;
-    state.introText = CAMPAIGN_SECTORS[state.campaignSector].intro;
-    state.introTimer = 1.6;
-    state.sectorBanner = 1.6;
+    state.boss = null;
     markCheckpoint(state, 'sector', state.campaignSector);
+    startLevelBreak(state, SHATTER.name, 'sector');
     return false;
   }
   if (state.campaignStage === 'miniboss') {
     state.enemies = [];
     state.enemyBullets = [];
     state.boss = null;
+    const place = STORY_SECTORS[state.campaignSector];
+    sayAs(state, place.miniVoice, place.miniDefeat);
+    presentComms(state);
     state.campaignStage = 'waves';
     state.campaignWave = SECTOR_MINIBOSS_WAVE + 1;
     state.waveSpawned = 0;
@@ -1282,36 +1406,26 @@ export function onCampaignBossDown(state: GameState): boolean {
       state.waveSpawned = 0;
       state.waveNoted = false;
       state.campaignBriefed = false;
-      state.introText = `${SHATTER.name}. A quiet transit.`;
-      state.introTimer = 1.2;
-      state.sectorBanner = 1.2;
-      state.spawnCooldown = 0.45;
-      say(state, STORY.vera, SHATTER_LINES.open);
+      startLevelBreak(state, STORY_SECTORS[2].name, 'shatter');
       return false;
     }
+    const finished = STORY_SECTORS[state.campaignSector].name;
     if (state.campaignSector < STORY_SECTORS.length - 1) {
       state.campaignSector += 1;
       state.sector = state.campaignSector;
       state.campaignStage = 'waves';
       state.campaignWave = 1;
       state.waveSpawned = 0;
-      state.introText = CAMPAIGN_SECTORS[state.campaignSector].intro;
-      state.introTimer = 1.6;
-      state.sectorBanner = 1.6;
-      if (state.campaignSector !== 0 && !state.veraLeaving && queueSectorOpen(state, state.campaignSector)) {
-        presentComms(state);
-      }
+      state.waveNoted = false;
       markCheckpoint(state, 'sector', state.campaignSector);
+      startLevelBreak(state, finished, 'sector');
       return false;
     }
     markCheckpoint(state, 'finale', state.campaignSector);
     stripMods(state);
     state.vera = false;
     state.campaignStage = 'finale';
-    state.introText = `${STORY.vera} takes the Aureliths.`;
-    state.introTimer = 0.3;
-    for (const line of BETRAYAL_LINES) say(state, line.name, { text: line.text, mood: line.mood });
-    presentComms(state);
+    startLevelBreak(state, finished, 'finale');
     return false;
   }
   if (state.campaignStage === 'finale') {

@@ -10,6 +10,7 @@ import { sectorTheme } from './sectors';
 import type { Boss, Enemy, EnemyBullet, GameState, Pickup } from './types';
 import { BOSS_ART_SIZE, BOSS_DRAW_SIZE, bossArtKey, bossEnraged, bossFrame, campaignBossId, type BossId } from './bossArt';
 import { BOSS_COLORS, DOOR_BAND } from './bossAttacks';
+import { TURRET_BURST, TURRET_TELL } from './enemies';
 import type { Painter } from '../render/painter';
 
 export function paintGame(painter: Painter, state: GameState): void {
@@ -855,6 +856,10 @@ function sectorLook(state: GameState): SectorLook {
 }
 
 function drawEnemy(painter: Painter, enemy: Enemy, comet: boolean, look: SectorLook = 'plain'): void {
+  if (enemy.shape === 'turret') {
+    drawTurret(painter, enemy);
+    return;
+  }
   if (look === 'rose') {
     drawRoseEnemy(painter, enemy);
     return;
@@ -1137,6 +1142,33 @@ function drawLance(painter: Painter, enemy: Enemy): void {
     '#F27B6A',
   );
   painter.fillCircle(0, 0, 2.4, '#FFF1EA');
+  painter.restore();
+}
+
+/** Azhurel wall turret: a gunmetal mount with hazard trim and a red eye that glows before a burst. */
+function drawTurret(painter: Painter, enemy: Enemy): void {
+  const r = enemy.r;
+  const left = enemy.x < 100;
+  const wall = left ? -1 : 1;
+  const charging = (enemy.burst ?? TURRET_BURST) === TURRET_BURST && enemy.gun < TURRET_TELL;
+  painter.save();
+  painter.translate(enemy.x, enemy.y);
+  // Wall plate with hazard stripes.
+  painter.fillRoundRect(wall * r * 0.2 - r * 0.9, -r * 1.5, r * 1.8, r * 3, 4, '#3A434E');
+  for (let i = 0; i < 4; i += 1) {
+    painter.fillRect(wall * r * 0.2 - r * 0.9, -r * 1.5 + i * r * 0.8, r * 1.8, r * 0.28, i % 2 === 0 ? '#E8B400' : '#1A1F26');
+  }
+  painter.fillCircle(0, 0, r, '#5A6472');
+  painter.strokeCircle(0, 0, r, '#1A1F26', 2);
+  // Barrel, aimed at the ship.
+  painter.save();
+  painter.rotate(enemy.rot);
+  painter.fillRect(r * 0.2, -3.5, r * 1.15, 7, '#C8D2DC');
+  painter.fillRect(r * 1.15, -4.5, 4, 9, '#2A313A');
+  painter.restore();
+  if (charging) painter.fillCircle(0, 0, r * 0.75, 'rgba(255, 59, 48, 0.35)');
+  painter.fillCircle(0, 0, r * 0.38, charging ? '#FF6A5E' : '#FF3B30');
+  painter.fillCircle(-r * 0.12, -r * 0.12, r * 0.12, 'rgba(255,255,255,0.6)');
   painter.restore();
 }
 
