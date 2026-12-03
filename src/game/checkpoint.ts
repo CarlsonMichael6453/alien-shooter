@@ -13,6 +13,7 @@ export function markCheckpoint(state: GameState, kind: CampaignCheckpoint['kind'
     lives: Math.max(0, Math.floor(state.lives)),
     shieldHits: Math.max(0, Math.floor(state.shieldHits)),
     ammoDoubled: state.ammoDoubled === true,
+    wave: Math.max(1, Math.floor(state.campaignWave)),
   };
 }
 
@@ -38,6 +39,7 @@ export function parseCheckpoint(raw: string | null): CampaignCheckpoint | null {
       lives: Math.max(0, Math.floor(lives)),
       shieldHits: Math.max(0, Math.floor(shieldHits)),
       ammoDoubled: value.ammoDoubled === true,
+      wave: Number.isFinite(value.wave) ? Math.min(10, Math.max(1, Math.floor(value.wave as number))) : 1,
     };
   } catch {
     return null;

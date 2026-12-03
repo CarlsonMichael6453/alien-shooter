@@ -32,7 +32,7 @@ describe('campaign checkpoints', () => {
     assert.equal(onCampaignBossDown(state), false);
     assert.equal(state.campaignSector, 1);
     assert.equal(state.ammoDoubled, false);
-    assert.deepEqual(state.checkpoint, { kind: 'sector', sector: 1, score: 2400, ammo: 150, lives: 2, shieldHits: 0, ammoDoubled: false });
+    assert.deepEqual(state.checkpoint, { kind: 'sector', sector: 1, score: 2400, ammo: 150, lives: 2, shieldHits: 0, ammoDoubled: false, wave: 1 });
   });
 
   it('snapshots the finale before the fight strips the shield', () => {
@@ -48,7 +48,7 @@ describe('campaign checkpoints', () => {
     assert.equal(state.campaignStage, 'finale');
     assert.equal(state.shieldHits, 0);
     assert.equal(state.ammoDoubled, true);
-    assert.deepEqual(state.checkpoint, { kind: 'finale', sector: 5, score: 12840, ammo: 86, lives: 2, shieldHits: 1, ammoDoubled: true });
+    assert.deepEqual(state.checkpoint, { kind: 'finale', sector: 5, score: 12840, ammo: 86, lives: 2, shieldHits: 1, ammoDoubled: true, wave: 1 });
   });
 
   it('resumes a finale checkpoint with the saved score, ammo, lives, and shields', () => {
@@ -80,6 +80,6 @@ describe('campaign checkpoints', () => {
     state.shieldHits = 0;
     tickCampaign(state, 0.016);
     assert.equal(state.campaignStage, 'waves');
-    assert.deepEqual(state.checkpoint, { kind: 'sector', sector: 0, score: 640, ammo: 180, lives: 3, shieldHits: 0, ammoDoubled: false });
+    assert.deepEqual(state.checkpoint, { kind: 'sector', sector: 0, score: 640, ammo: 180, lives: 3, shieldHits: 0, ammoDoubled: false, wave: 1 });
   });
 });

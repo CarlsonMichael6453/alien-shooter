@@ -186,6 +186,8 @@ export interface CampaignCheckpoint {
   shieldHits: number;
   /** Set once the run's second fire-rate increase lands. Ammo drops stay doubled. */
   ammoDoubled?: boolean;
+  /** Sector wave to resume. 1 is the start. 6 is the half after the mini-boss. */
+  wave?: number;
 }
 
 export interface GameState {

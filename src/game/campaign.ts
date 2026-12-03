@@ -617,7 +617,7 @@ export const SHATTER_QUIET_EXTRA = 3;
 
 function tickShatter(state: GameState, dt: number): void {
   if (state.shatterPhase === 'transit') {
-    if (state.waveSpawned < 12) {
+    if (state.waveSpawned < SHATTER_TRANSIT_GOAL) {
       state.spawnCooldown -= dt;
       if (state.spawnCooldown > 0) return;
       state.spawnCooldown = 0.55;
@@ -676,20 +676,35 @@ function tickShatter(state: GameState, dt: number): void {
   }
 }
 
+/** Waves in one story sector. The mini-boss sits after the fifth, then five more, then the boss. */
+export const SECTOR_WAVE_COUNT = 10;
+export const SECTOR_MINIBOSS_WAVE = 5;
+/** Grunts in the Shatter Belt transit before Vera's quiet line. Was 12. */
+export const SHATTER_TRANSIT_GOAL = 24;
+
+/** Enemy count for a sector wave. The second half reshuffles the first half's counts. */
+export function campaignWaveGoal(wave: number): number {
+  if (wave <= SECTOR_MINIBOSS_WAVE) return 6 + wave;
+  const remix = [8, 11, 7, 10, 9];
+  return remix[wave - SECTOR_MINIBOSS_WAVE - 1] ?? 9;
+}
+
 function waveGoal(state: GameState): number {
   // Breakout is the teacher: fewer, slower first waves than any sector.
   if (state.campaignStage === 'breakout') return state.campaignWave === 1 ? 8 : 12;
-  return 6 + state.campaignWave;
+  return campaignWaveGoal(state.campaignWave);
 }
 
-function shapesFor(sector: number, index: number): EnemyShape {
-  if (sector === 0) return index % 3 === 0 ? 'weaver' : index % 3 === 1 ? 'dart' : 'saucer';
-  if (sector === 1) return index % 3 === 0 ? 'saucer' : index % 3 === 1 ? 'dart' : 'cruiser';
-  if (sector === 2) return index % 4 === 0 ? 'lance' : index % 3 === 0 ? 'rock' : index % 3 === 1 ? 'dart' : 'saucer';
-  if (sector === 3) return index % 3 === 0 ? 'mine' : index % 2 === 0 ? 'rock' : 'cruiser';
-  if (sector === 4) return index % 3 === 0 ? 'lance' : index % 2 === 0 ? 'cruiser' : 'dart';
-  if (sector === 5) return index % 3 === 0 ? 'robot' : index % 3 === 1 ? 'cruiser' : 'carrier';
-  return index % 2 === 0 ? 'dart' : 'saucer';
+function shapesFor(sector: number, index: number, wave = 1): EnemyShape {
+  // The second half leads with the next shape in the mix so it is not a copy of the first half.
+  const n = wave > SECTOR_MINIBOSS_WAVE ? index + 1 : index;
+  if (sector === 0) return n % 3 === 0 ? 'weaver' : n % 3 === 1 ? 'dart' : 'saucer';
+  if (sector === 1) return n % 3 === 0 ? 'saucer' : n % 3 === 1 ? 'dart' : 'cruiser';
+  if (sector === 2) return n % 4 === 0 ? 'lance' : n % 3 === 0 ? 'rock' : n % 3 === 1 ? 'dart' : 'saucer';
+  if (sector === 3) return n % 3 === 0 ? 'mine' : n % 2 === 0 ? 'rock' : 'cruiser';
+  if (sector === 4) return n % 3 === 0 ? 'lance' : n % 2 === 0 ? 'cruiser' : 'dart';
+  if (sector === 5) return n % 3 === 0 ? 'robot' : n % 3 === 1 ? 'cruiser' : 'carrier';
+  return n % 2 === 0 ? 'dart' : 'saucer';
 }
 
 function clampVera(state: GameState, x: number, y: number): { x: number; y: number } {
@@ -862,6 +877,7 @@ export function tickCampaign(state: GameState, dt: number): void {
       say(state, place.faction, place.taunt);
     }
     if (presentComms(state)) return;
+    // Mini-bosses use the sector's `mini` name and a smaller pool. Swap the painted sprite later without changing this handoff.
     if (state.campaignStage === 'miniboss') spawnBoss(state, place.mini, 42 + state.campaignSector * 6);
     else if (hangar) spawnHangarDoor(state);
     else spawnBoss(state, place.boss, state.campaignSector === 2 ? 90 : 64 + state.campaignSector * 12);
@@ -879,7 +895,7 @@ export function tickCampaign(state: GameState, dt: number): void {
     state.spawnCooldown -= dt;
     if (state.spawnCooldown > 0) return;
     state.spawnCooldown = state.campaignStage === 'breakout' ? 0.75 : 0.62;
-    spawnGrunt(state, shapesFor(state.campaignSector, state.waveSpawned));
+    spawnGrunt(state, shapesFor(state.campaignSector, state.waveSpawned, state.campaignWave));
     return;
   }
   if (state.enemies.length > 0) return;
@@ -925,7 +941,13 @@ export function tickCampaign(state: GameState, dt: number): void {
     state.sectorBanner = 1.1;
     return;
   }
-  if (state.campaignWave < 5) {
+  if (state.campaignWave === SECTOR_MINIBOSS_WAVE) {
+    state.campaignStage = 'miniboss';
+    state.campaignBriefed = false;
+    state.waveSpawned = 0;
+    return;
+  }
+  if (state.campaignWave < SECTOR_WAVE_COUNT) {
     state.campaignWave += 1;
     state.waveSpawned = 0;
     state.spawnCooldown = 0.7;
@@ -933,7 +955,7 @@ export function tickCampaign(state: GameState, dt: number): void {
     state.introTimer = 0.8;
     return;
   }
-  state.campaignStage = 'miniboss';
+  state.campaignStage = 'boss';
   state.campaignBriefed = false;
   state.waveSpawned = 0;
 }
@@ -1217,11 +1239,17 @@ export function onCampaignBossDown(state: GameState): boolean {
     return false;
   }
   if (state.campaignStage === 'miniboss') {
-    state.campaignStage = 'boss';
-    state.waveSpawned = 0;
-    state.introTimer = 0.3;
     state.enemies = [];
     state.enemyBullets = [];
+    state.boss = null;
+    state.campaignStage = 'waves';
+    state.campaignWave = SECTOR_MINIBOSS_WAVE + 1;
+    state.waveSpawned = 0;
+    state.waveNoted = true;
+    state.introText = `${STORY_SECTORS[state.campaignSector].name} · wave ${state.campaignWave}`;
+    state.introTimer = 1.2;
+    state.sectorBanner = 1.2;
+    markCheckpoint(state, 'sector', state.campaignSector);
     return false;
   }
   if (state.campaignStage === 'boss') {
@@ -1362,6 +1390,7 @@ export function resumeCheckpoint(state: GameState, saved: CampaignCheckpoint): v
   state.lives = saved.lives;
   state.shieldHits = saved.shieldHits;
   if (saved.shieldHits > 0) state.modShield = true;
+  if (saved.kind === 'sector' && saved.wave != null && saved.wave > 1) state.campaignWave = saved.wave;
   state.ammoDoubled = saved.ammoDoubled === true || state.ammoDoubled;
   state.checkpoint = {
     kind: saved.kind,
@@ -1371,6 +1400,7 @@ export function resumeCheckpoint(state: GameState, saved: CampaignCheckpoint): v
     lives: saved.lives,
     shieldHits: saved.shieldHits,
     ammoDoubled: state.ammoDoubled,
+    wave: state.campaignWave,
   };
 }
 

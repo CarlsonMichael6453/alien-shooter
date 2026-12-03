@@ -16,7 +16,11 @@ import {
   beginShatter,
   SHATTER_QUIET_EXTRA,
   SHATTER_QUIET_WARN,
+  SHATTER_TRANSIT_GOAL,
+  SECTOR_MINIBOSS_WAVE,
+  SECTOR_WAVE_COUNT,
   campaignCountLabel,
+  campaignWaveGoal,
   campaignField,
   campaignProgress,
   campaignUnlocked,
@@ -279,9 +283,12 @@ describe('campaign mode', () => {
     assert.ok(state.boss);
     assert.equal(state.commsText, '');
     assert.equal(onCampaignBossDown(state), false);
+    assert.equal(state.campaignStage, 'waves');
+    assert.equal(state.campaignWave, SECTOR_MINIBOSS_WAVE + 1);
+    assert.equal(state.checkpoint?.wave, SECTOR_MINIBOSS_WAVE + 1);
     tickCampaign(state, 0.2);
     assert.notEqual(state.commsText, taunt);
-    assert.ok(state.boss);
+    assert.equal(state.boss, null);
   });
 
   it('shows the boss taunt before the boss exists, and keeps it from firing', () => {
@@ -399,7 +406,7 @@ describe('campaign mode', () => {
       state.commsQueue = [];
       state.introTimer = 0;
       state.shatterPhase = 'transit';
-      state.waveSpawned = 12;
+      state.waveSpawned = SHATTER_TRANSIT_GOAL;
       state.enemies = [];
       state.waveNoted = false;
       tickCampaign(state, 0.016);
@@ -424,6 +431,39 @@ describe('campaign mode', () => {
     tickCampaign(resumed, SHATTER_QUIET_EXTRA - 0.05);
     assert.equal(resumed.shatterPhase, 'transit');
     assert.equal(resumed.enemies.length, 0);
+  });
+
+  it('doubles each sector to ten waves and parks the mini-boss at the halfway checkpoint', () => {
+    assert.equal(SECTOR_WAVE_COUNT, 10);
+    assert.equal(SECTOR_MINIBOSS_WAVE, 5);
+    assert.equal(SHATTER_TRANSIT_GOAL, 24);
+    assert.deepEqual([1, 2, 3, 4, 5].map(campaignWaveGoal), [7, 8, 9, 10, 11]);
+    assert.deepEqual([6, 7, 8, 9, 10].map(campaignWaveGoal), [8, 11, 7, 10, 9]);
+    const state = createGame(390, 700);
+    beginCampaign(state, 0);
+    state.hold = false;
+    state.commsText = '';
+    state.commsQueue = [];
+    state.introTimer = 0;
+    state.campaignWave = SECTOR_MINIBOSS_WAVE;
+    state.waveSpawned = campaignWaveGoal(SECTOR_MINIBOSS_WAVE);
+    state.enemies = [];
+    tickCampaign(state, 0.2);
+    assert.equal(state.campaignStage, 'miniboss');
+    state.boss = { hp: 1, maxHp: 10, x: 0, y: 0, dir: 1, age: 0, pattern: 0, patternTime: 0, cooldown: 1, beam: 0, beamDir: 1, burned: false };
+    state.score = 900;
+    state.ammo = 40;
+    state.lives = 2;
+    assert.equal(onCampaignBossDown(state), false);
+    assert.equal(state.campaignWave, 6);
+    assert.equal(state.checkpoint?.wave, 6);
+    assert.equal(state.checkpoint?.score, 900);
+    const resumed = createGame(390, 700);
+    resumeCheckpoint(resumed, state.checkpoint!);
+    assert.equal(resumed.campaignWave, 6);
+    assert.equal(resumed.campaignSector, 0);
+    assert.equal(resumed.score, 900);
+    assert.equal(resumed.ammo, 40);
   });
 
   it('warns, then fills the belt with angled rocks', () => {
