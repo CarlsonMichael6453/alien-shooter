@@ -1022,31 +1022,32 @@ function drawBoss(painter: Painter, boss: Boss, tint: string, time: number, look
   painter.save();
   painter.translate(boss.x, boss.y);
   const pulse = 1 + Math.sin(time * 3) * 0.03;
+  // Nose is +Y, toward the player, matching the Rosefall and Umbral vector bosses.
   painter.fillPolygon(
     [
-      [-62 * pulse, 10],
-      [-40, -34],
-      [0, -48],
-      [40, -34],
-      [62 * pulse, 10],
-      [28, 36],
-      [-28, 36],
+      [-62 * pulse, -10],
+      [-40, 34],
+      [0, 48],
+      [40, 34],
+      [62 * pulse, -10],
+      [28, -36],
+      [-28, -36],
     ],
     '#1B2836',
   );
   painter.fillPolygon(
     [
-      [-28, 4],
-      [0, -26],
-      [28, 4],
-      [12, 20],
-      [-12, 20],
+      [-28, -4],
+      [0, 26],
+      [28, -4],
+      [12, -20],
+      [-12, -20],
     ],
     tint,
   );
   painter.fillCircle(0, 0, 8, '#F6FBFF');
-  painter.fillCircle(-34, 14, 4, '#FFB089');
-  painter.fillCircle(34, 14, 4, '#FFB089');
+  painter.fillCircle(-34, -14, 4, '#FFB089');
+  painter.fillCircle(34, -14, 4, '#FFB089');
   painter.restore();
   if (boss.pattern === 1 && boss.beam > 0.25) {
     const angle = Math.PI / 2 + Math.sin(boss.beam) * 1.05;
@@ -1296,30 +1297,31 @@ function drawCruiser(painter: Painter, enemy: Enemy): void {
   const { r } = enemy;
   painter.save();
   painter.translate(enemy.x, enemy.y);
-  painter.fillEllipse(0, r * 0.35, r * 0.7, r * 0.18, 'rgba(0,0,0,0.3)');
+  // Nose is +Y, toward the player at the bottom of the screen, like the dart and lance.
+  painter.fillEllipse(0, r * 0.7, r * 0.7, r * 0.18, 'rgba(0,0,0,0.3)');
   painter.fillPolygon(
     [
-      [0, -r],
-      [r * 0.72, -r * 0.15],
-      [r * 0.48, r * 0.55],
-      [0, r * 0.28],
-      [-r * 0.48, r * 0.55],
-      [-r * 0.72, -r * 0.15],
+      [0, r],
+      [r * 0.72, r * 0.15],
+      [r * 0.48, -r * 0.55],
+      [0, -r * 0.28],
+      [-r * 0.48, -r * 0.55],
+      [-r * 0.72, r * 0.15],
     ],
     '#F0B429',
   );
   painter.fillPolygon(
     [
-      [0, -r * 0.62],
-      [r * 0.32, -r * 0.05],
-      [0, r * 0.12],
-      [-r * 0.32, -r * 0.05],
+      [0, r * 0.62],
+      [r * 0.32, r * 0.05],
+      [0, -r * 0.12],
+      [-r * 0.32, r * 0.05],
     ],
     '#6A3A12',
   );
-  painter.fillCircle(-r * 0.22, r * 0.22, r * 0.12, '#FF6A22');
-  painter.fillCircle(r * 0.22, r * 0.22, r * 0.12, '#FF6A22');
-  painter.fillCircle(0, -r * 0.35, r * 0.1, '#FFF6D8');
+  painter.fillCircle(-r * 0.22, -r * 0.22, r * 0.12, '#FF6A22');
+  painter.fillCircle(r * 0.22, -r * 0.22, r * 0.12, '#FF6A22');
+  painter.fillCircle(0, r * 0.35, r * 0.1, '#FFF6D8');
   painter.restore();
 }
 
