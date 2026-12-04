@@ -614,7 +614,7 @@ export function GameScreen() {
     <View
       nativeID="alien-shooter-root"
       collapsable={false}
-      accessibilityLabel="Alien Shooter. Drag to move. Hold the fire button to shoot."
+      accessibilityLabel="Azhurel. Drag to move. Hold the fire button to shoot."
       style={[styles.root, webTouch as object]}
       {...nativeTouchProps(controlsRef, stateRef, uiRef, () => onPressRef.current())}
     >

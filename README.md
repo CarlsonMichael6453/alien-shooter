@@ -1,4 +1,4 @@
-# Alien Shooter
+# Azhurel
 
 A portrait alien shooter you play with two fingers. One finger drags the ship around. A second finger, held anywhere, fires straight up.
 

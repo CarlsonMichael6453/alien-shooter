@@ -35,23 +35,29 @@ const style = `<style>
   }
 </style>`;
 html = html.replace('</head>', `${style}</head>`);
-html = html.replace(/<title>[^<]*<\/title>/i, '<title>Alien Shooter</title>');
+html = html.replace(/<title>[^<]*<\/title>/i, '<title>Azhurel</title>');
 const headTags = [
   '<meta name="mobile-web-app-capable" content="yes" />',
   '<meta name="apple-mobile-web-app-capable" content="yes" />',
   '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />',
+  '<meta name="apple-mobile-web-app-title" content="Azhurel" />',
   '<link rel="manifest" href="/alien-shooter/manifest.webmanifest" />',
 ].join('');
 if (!html.includes('apple-mobile-web-app-capable')) {
   html = html.replace('</head>', `${headTags}</head>`);
+}
+if (/apple-mobile-web-app-title/i.test(html)) {
+  html = html.replace(/<meta[^>]*apple-mobile-web-app-title[^>]*>/i, '<meta name="apple-mobile-web-app-title" content="Azhurel" />');
+} else {
+  html = html.replace('</head>', '<meta name="apple-mobile-web-app-title" content="Azhurel" /></head>');
 }
 fs.writeFileSync(htmlPath, html);
 fs.writeFileSync(
   path.join(dist, 'manifest.webmanifest'),
   JSON.stringify(
     {
-      name: 'Alien Shooter',
-      short_name: 'Alien Shooter',
+      name: 'Azhurel',
+      short_name: 'Azhurel',
       start_url: '/alien-shooter/',
       display: 'standalone',
       background_color: '#070B14',

@@ -34,7 +34,7 @@ describe('feedback mailto', () => {
     const parsed = new URL(url);
     assert.equal(parsed.protocol, 'mailto:');
     assert.equal(parsed.pathname, 'player@example.com');
-    assert.equal(parsed.searchParams.get('subject'), 'Alien Shooter feedback');
+    assert.equal(parsed.searchParams.get('subject'), 'Azhurel feedback');
     const body = parsed.searchParams.get('body') ?? '';
     assert.match(body, /^Feedback/);
     assert.match(body, /Rating: 4\/5/);
@@ -51,7 +51,7 @@ describe('feedback mailto', () => {
     const url = buildMailto('player@example.com', bug);
     assert.ok(url);
     const parsed = new URL(url);
-    assert.equal(parsed.searchParams.get('subject'), 'Alien Shooter bug report');
+    assert.equal(parsed.searchParams.get('subject'), 'Azhurel bug report');
     const body = parsed.searchParams.get('body') ?? '';
     assert.match(body, /^Bug report/);
     assert.match(body, /Rating: not given/);

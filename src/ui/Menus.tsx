@@ -34,7 +34,7 @@ export function MainMenu({
   return (
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, styles.menuWrap]}>
       <View style={styles.card}>
-        <Text style={styles.title}>ALIEN{'\n'}SHOOTER</Text>
+        <Text style={styles.title}>AZHUREL</Text>
         <Text style={styles.best}>{menuBestLabel(bestScore)}</Text>
         <Text style={styles.body}>Drag to move. Hold the fire button. Pick up a power-up, then tap it.</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Endless" onPress={onPlay} style={styles.primary}>
