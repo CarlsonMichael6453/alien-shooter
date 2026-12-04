@@ -1,4 +1,5 @@
 import { bossSpriteUris } from './bossSprites';
+import { spritesChanged } from './spriteEvents';
 
 const images = new Map<string, HTMLImageElement>();
 let started = false;
@@ -11,6 +12,7 @@ export function loadWebSprites(): void {
     for (const [key, uri] of entries) {
       const img = new Image();
       img.decoding = 'async';
+      img.onload = spritesChanged;
       img.src = uri;
       images.set(key, img);
     }

@@ -1,5 +1,6 @@
 import { Skia, type SkImage } from '@shopify/react-native-skia';
 import { bossSpriteUris } from './bossSprites';
+import { spritesChanged } from './spriteEvents';
 
 const images = new Map<string, SkImage>();
 let started = false;
@@ -14,7 +15,10 @@ export function loadNativeSprites(): void {
         try {
           const data = await Skia.Data.fromURI(uri);
           const image = Skia.Image.MakeImageFromEncoded(data);
-          if (image) images.set(key, image);
+          if (image) {
+            images.set(key, image);
+            spritesChanged();
+          }
         } catch {
           // Keep the shape fallback for this frame.
         }

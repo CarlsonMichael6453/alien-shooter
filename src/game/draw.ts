@@ -8,6 +8,7 @@ import { shipTheme, type ShipTheme } from './shipTheme';
 import { beamNose } from './logic';
 import { sectorTheme } from './sectors';
 import type { Boss, Enemy, EnemyBullet, GameState, Pickup } from './types';
+import { paintPremiumShip } from './premiumShipArt';
 import { ENEMY_ART_SIZE, ENEMY_DRAW_SIZE, enemyArtId, enemyArtKey, enemyArtSector } from './enemyArt';
 import { BOSS_ART_SIZE, BOSS_DRAW_SIZE, bossArtKey, bossEnraged, bossFrame, campaignBossId, type BossId } from './bossArt';
 import { BOSS_COLORS, DOOR_BAND } from './bossAttacks';
@@ -340,6 +341,7 @@ export function paintShipSprite(painter: Painter, pose: ShipPose): void {
   const paint = shipStyle(pose.shipId);
   const look = shipTheme(pose.shipId).look;
   const { blink, flick } = pose;
+  if (look !== 'classic' && paintPremiumShip(painter, pose)) return;
   if (look === 'festive') {
     drawGingerbread(painter, blink, flick);
     return;
