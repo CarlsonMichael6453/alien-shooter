@@ -13,7 +13,7 @@ export interface FeedbackDraft {
 }
 
 export function feedbackSubject(kind: FeedbackKind): string {
-  return kind === 'bug' ? 'Alien Shooter bug report' : 'Alien Shooter feedback';
+  return kind === 'bug' ? 'Azhurel bug report' : 'Azhurel feedback';
 }
 
 export function feedbackBody(draft: FeedbackDraft): string {

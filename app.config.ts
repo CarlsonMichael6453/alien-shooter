@@ -1,7 +1,7 @@
 import type { ExpoConfig } from 'expo/config';
 
 const config: ExpoConfig = {
-  name: 'PLACEHOLDER',
+  name: 'Azhurel',
   slug: 'alien-shooter',
   version: '1.0.0',
   orientation: 'portrait',
@@ -30,7 +30,7 @@ const config: ExpoConfig = {
     output: 'single',
     favicon: './assets/favicon.png',
     backgroundColor: '#070B14',
-    name: 'PLACEHOLDER',
+    name: 'Azhurel',
     themeColor: '#070B14',
   },
   plugins: [

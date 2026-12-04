@@ -795,7 +795,7 @@ function StartCard({ finePointer, scheme }: { finePointer: boolean; scheme: Cont
     <View pointerEvents="none" style={styles.cardWrap}>
       <View style={styles.card}>
         <Text style={styles.kicker}>MOBILE DEMO</Text>
-        <Text style={styles.title}>ALIEN{'\n'}SHOOTER</Text>
+        <Text style={styles.title}>AZHUREL</Text>
         {scheme === 'joystick' ? (
           <>
             <Text style={styles.body}>Drag the stick on the left to move the ship.</Text>
