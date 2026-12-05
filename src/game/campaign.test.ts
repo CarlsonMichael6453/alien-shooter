@@ -597,7 +597,7 @@ describe('campaign mode', () => {
   it('tells the corrected story: Vera is Azhurel, and only the six factions return', () => {
     assert.equal(ALLY_RETURNS.length, 6);
     assert.equal(ALLY_RETURNS.some((ally) => ally.faction === 'Azhurel'), false);
-    assert.ok(BETRAYAL_LINES.some((line) => line.text.includes('I am Azhurel, sweet pilot. I always was.')));
+    assert.ok(BETRAYAL_LINES.some((line) => line.text.includes('I am Azhurel, little scout. I always was.')));
     assert.ok(BETRAYAL_LINES.some((line) => line.text.includes('defending their Aureliths')));
     assert.equal(BETRAYAL_LINES.some((line) => /left with the plans|trying to stop me/.test(line.text)), false);
     assert.ok(ALLY_RETURNS[5].line.includes('We told you, pilot. We were only ever defending our light.'));

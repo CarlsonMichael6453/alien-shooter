@@ -239,7 +239,7 @@ export const RIME_OPEN: VeraLine = {
 
 /** Finale: Vera kills the lights. */
 export const FINALE_DARK: VeraLine = {
-  text: 'Lights out, sweet pilot. Follow your laser and my glow. That is all you get now.',
+  text: 'Lights out. Follow your laser and my glow. That is all you get now.',
   mood: 'neutral',
 };
 
@@ -269,7 +269,7 @@ export const AURELITH_LESSON: VeraLine[] = [
     mood: 'smiling',
   },
   {
-    text: "And they're learning to point it, sweet pilot. So we take them first. This world's is in the heart of their forge.",
+    text: "And they're learning to point it, scout. So we take them first. This world's is in the heart of their forge.",
     mood: 'worried',
   },
 ];
@@ -288,7 +288,7 @@ export const BETRAYAL_LINES: { name: string; text: string; mood: VeraMood; form:
   { name: 'Vera', text: 'Ship lock engaged. All six Aureliths are in my Prism Engine.', mood: 'smiling', form: 0 },
   { name: 'Vera', text: 'Who do you think built their prison ship? I knew every lock. I wrote the war you thought you were stopping.', mood: 'neutral', form: 0 },
   { name: 'Vera', text: "Those worlds were only ever defending their Aureliths. From us. I needed a thief they'd never see coming.", mood: 'neutral', form: 0 },
-  { name: 'Vera', text: 'I am Azhurel, sweet pilot. I always was.', mood: 'neutral', form: 1 },
+  { name: 'Vera', text: 'I am Azhurel, little scout. I always was.', mood: 'neutral', form: 1 },
   { name: 'Vera', text: 'And you flew me the last mile.', mood: 'neutral', form: 1 },
 ];
 
@@ -325,5 +325,5 @@ export const VERA_STAGE_FALLS: VeraLine[] = [
   { text: 'The tide is draining out of the Engine. I can feel it pulling away. Stop!', mood: 'worried' },
   { text: 'Get out of my engine! Those streams were mine. Mine!', mood: 'worried' },
   { text: 'So cold. The Choir took its light back. I cannot see the lanes anymore.', mood: 'worried' },
-  { text: 'Azhurel promised... The light is leaving me, sweet pilot. All of it.', mood: 'worried' },
+  { text: 'Azhurel promised... The light is leaving me, scout. All of it.', mood: 'worried' },
 ];
