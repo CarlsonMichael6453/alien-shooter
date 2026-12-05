@@ -1,4 +1,5 @@
 import { Asset } from 'expo-asset';
+import { BACKDROP_SPRITES } from './backdropSprites';
 import { ENEMY_SPRITES } from './enemySprites';
 import { SHIP_SPRITES } from './shipSprites';
 
@@ -52,7 +53,7 @@ export const BOSS_SPRITES: Record<string, number> = {
 export async function bossSpriteUris(local: boolean): Promise<Array<[string, string]>> {
   const out: Array<[string, string]> = [];
   await Promise.all(
-    Object.entries({ ...BOSS_SPRITES, ...ENEMY_SPRITES, ...SHIP_SPRITES }).map(async ([key, mod]) => {
+    Object.entries({ ...BOSS_SPRITES, ...ENEMY_SPRITES, ...SHIP_SPRITES, ...BACKDROP_SPRITES }).map(async ([key, mod]) => {
       try {
         const asset = Asset.fromModule(mod);
         if (local) await asset.downloadAsync();

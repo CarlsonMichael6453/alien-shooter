@@ -36,8 +36,9 @@ import {
 } from './campaign';
 
 describe('campaign mode', () => {
-  it('stays locked until the best score reaches 5000, and a dev flag opens it', () => {
-    assert.equal(campaignUnlocked(4999), false);
+  it('is open from the first launch, with no score gate', () => {
+    assert.equal(campaignUnlocked(0), true);
+    assert.equal(campaignUnlocked(4999), true);
     assert.equal(campaignUnlocked(CAMPAIGN_UNLOCK_SCORE), true);
     assert.equal(campaignUnlocked(0, true), true);
     assert.equal(devCampaignFromLocation('?unlockCampaign=1'), true);
@@ -60,7 +61,7 @@ describe('campaign mode', () => {
     assert.equal(CAMPAIGN_SECTORS.map((sector) => sector.name).join(', '), 'Cinder Reach, Rosefall, Tidehollow, Hollow Drift, Rime Expanse, Umbral Deep');
     assert.equal(
       INTRO_TEXT,
-      "You were sent on an exploratory mission to map the Veil Routes, hidden jump paths to worlds not yet reached. They're the only known way to cross the dark unseen.\n\nAmong your travels, your path was interrupted by an obscure race called the Azhurel, who captured you shortly afterward with intent to extract the mapped data from your ship's memory core.\n\nYou wake in a cell inside their ship.",
+      "You were sent on an exploratory mission to map the Veil Routes, hidden jump paths to worlds not yet reached. They're the only known way to cross the dark unseen.\n\nDuring your travels, your path was interrupted by an obscure race called the Azhurel, who captured you shortly afterward with intent to extract the mapped data from your ship's memory core.\n\nYou wake in a cell inside their ship.",
     );
     assert.equal(PROLOGUE_LINES[0]?.text, 'Phew! I thought I lost ya.');
     assert.equal(PROLOGUE_LINES.slice(1).map((line) => line.text).join(' '), CELL_COMMAND);
@@ -68,7 +69,7 @@ describe('campaign mode', () => {
     assert.equal(PROLOGUE_LINES[3]?.mood, 'smiling');
     assert.equal(BREAKOUT_CLEAR.text, "There you are. I'm right here with you.");
     assert.equal(BREAKOUT_CLEAR.mood, 'smiling');
-    assert.equal(SOCKET_LINE.text, 'Five sockets filled. Prisms! Five prisms.');
+    assert.equal(SOCKET_LINE.text, 'Five sockets filled. Aureliths! Five Aureliths.');
     assert.equal(SOCKET_LINE.mood, 'neutral');
     assert.equal(devSectorFromLocation('?sector=3'), 2);
     assert.equal(devSectorFromLocation('?sector=finale'), 'finale');
@@ -242,7 +243,7 @@ describe('campaign mode', () => {
     assert.ok(dark.enemyBullets.every((bullet) => bullet.color != null && redColors.has(bullet.color)));
   });
 
-  it('holds Vera until the field is clear, then shows her between waves', () => {
+  it('waits for a clear field, then shows Vera between waves without stopping the next one', () => {
     const state = createGame(390, 700);
     beginCampaign(state, 0);
     // Sector 1 now opens with the Aurelith lesson queue; drain it for this test.
@@ -263,13 +264,13 @@ describe('campaign mode', () => {
     assert.equal(state.commsText, WAVE_CLEAR.text);
     assert.equal(state.commsMood, 'smiling');
     assert.equal(state.commsName, 'Vera');
-    assert.equal(state.hold, true);
-    assert.equal(state.campaignWave, 1);
-    assert.equal(state.enemies.length, 0);
-    advanceComms(state);
+    // A bark: the line plays over the next wave instead of stopping the fight.
+    assert.equal(state.commsHold, false);
     assert.equal(state.hold, false);
-    tickCampaign(state, 0.2);
     assert.equal(state.campaignWave, 2);
+    advanceComms(state);
+    assert.equal(state.commsText, '');
+    assert.equal(state.hold, false);
   });
 
   it('does not say the boss taunt again after the miniboss falls', () => {

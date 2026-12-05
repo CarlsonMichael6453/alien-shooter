@@ -159,6 +159,24 @@ export interface Blast {
   hit: number[];
 }
 
+/** A boss that just went down: its body burns out in chained blasts, then a shockwave. */
+export interface BossFx {
+  x: number;
+  y: number;
+  /** Seconds since the kill. */
+  t: number;
+  /** Painted frame that burns out, or '' for shape bosses. */
+  key: string;
+  w: number;
+  h: number;
+  /** Blast colour. */
+  color: string;
+  /** The hangar door: blasts run along the door band instead of one body. */
+  wide: boolean;
+  /** Chained blasts already set off. */
+  booms: number;
+}
+
 export interface Particle {
   x: number;
   y: number;
@@ -269,7 +287,11 @@ export interface GameState {
   commsName: string;
   commsText: string;
   commsMood: '' | 'neutral' | 'smiling' | 'worried';
-  commsQueue: { name: string; text: string; hold: boolean; mood: '' | 'neutral' | 'smiling' | 'worried'; portrait?: string }[];
+  commsQueue: { name: string; text: string; hold: boolean; mood: '' | 'neutral' | 'smiling' | 'worried'; portrait?: string; form?: number }[];
+  /** The line on screen stops the fight. False for a bark, which plays over live action. */
+  commsHold: boolean;
+  /** Vera's portrait form for the line on screen, or -1 for the default. */
+  commsForm: number;
   /** Boss or mini-boss portrait for the line on screen, '' for none. */
   commsPortrait: string;
   /** Seconds left in the quiet break after a level ends. No waves and no comms while it runs. */
@@ -338,6 +360,12 @@ export interface GameState {
   spark: number;
   /** When true the simulation is frozen so a frame can be inspected. */
   hold: boolean;
+  /** Seconds of freeze-frame left after a boss kill. Nothing moves. */
+  hitStop: number;
+  /** White screen flash, 0..1. */
+  flash: number;
+  /** The last boss kill, while its explosion plays. */
+  bossFx: BossFx | null;
   nextId: number;
   bullets: Bullet[];
   missiles: Missile[];

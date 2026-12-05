@@ -89,12 +89,21 @@ describe('premium ship sprites', () => {
     }
   });
 
-  it('leaves the other ships on their own drawing', () => {
+  it('gives the score ships their own paint, never a premium sprite', () => {
     for (const ship of SHIPS.filter((s) => !s.premium)) {
       assert.equal(premiumShipId(ship.id), null);
       const painter = recorder(true);
       paintShipSprite(painter, pose(ship.id));
-      assert.deepEqual(painter.images, [], ship.id);
+      assert.deepEqual(painter.images, [`ship-${ship.id}`], ship.id);
+      assert.ok(SPRITE_SOURCE.includes(`'ship-${ship.id}'`), `${ship.id} sprite registered`);
+    }
+  });
+
+  it('falls back to the flat score ship until its sprite has loaded', () => {
+    for (const ship of SHIPS.filter((s) => !s.premium)) {
+      const painter = recorder(false);
+      paintShipSprite(painter, pose(ship.id));
+      assert.ok(painter.ops > 8, `${ship.id} drew the flat ship`);
     }
   });
 

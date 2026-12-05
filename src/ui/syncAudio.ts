@@ -1,9 +1,10 @@
 import { audio } from '../audio/arcade';
 import type { GameState } from '../game/types';
+import { musicWorld } from '../audio/worldThemes';
 
 export function syncAudio(
   state: GameState,
-  prev: { shots: number; score: number; lives: number; blast: boolean; boss: boolean; pickups: number; shield: number; wing: number; warp: number; rapid: number; laser: number; enemyShots: number; missileLeft: number; primed: boolean },
+  prev: { shots: number; score: number; lives: number; blast: boolean; boss: boolean; pickups: number; shield: number; wing: number; warp: number; rapid: number; laser: number; enemyShots: number; missileLeft: number; primed: boolean; booms?: number },
   paused: boolean,
   quiet = false,
 ): void {
@@ -23,6 +24,7 @@ export function syncAudio(
     prev.laser = state.laserTimer;
     prev.enemyShots = state.enemyBullets.length;
     prev.missileLeft = state.missileLeft;
+    prev.booms = state.bossFx?.booms ?? 0;
     return;
   }
   const beam = state.mode === 'playing' && state.laserTimer > 0;
@@ -33,7 +35,13 @@ export function syncAudio(
     if (state.lives < prev.lives) audio.explosion();
     if (state.blast && !prev.blast) audio.explosion();
     if (state.boss && !prev.boss) audio.bossIntro();
-    if (!state.boss && prev.boss) audio.bossWin();
+    if (!state.boss && prev.boss) {
+      audio.bossWin();
+      if (state.bossFx) audio.bossDown();
+    }
+    // Each chained blast of a boss kill.
+    const booms = state.bossFx?.booms ?? 0;
+    if (booms > (prev.booms ?? 0) && booms > 1) audio.explosion();
     if (state.enemyBullets.length > prev.enemyShots + 2) audio.bossAttack();
     if (state.pickups.length < prev.pickups) audio.pickup();
     if (state.shieldHits > 0 && prev.shield === 0) audio.power('shield', state.shipId);
@@ -57,5 +65,6 @@ export function syncAudio(
   prev.laser = state.laserTimer;
   prev.enemyShots = state.enemyBullets.length;
   prev.missileLeft = state.missileLeft;
-  if (state.mode === 'playing') audio.tickMusic(state.shipId, state.boss != null);
+  prev.booms = state.bossFx?.booms ?? 0;
+  if (state.mode === 'playing') audio.tickMusic(state.shipId, state.boss != null, musicWorld(state));
 }

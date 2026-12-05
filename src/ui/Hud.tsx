@@ -53,6 +53,8 @@ export interface HudModel {
   commsMood: '' | 'neutral' | 'smiling' | 'worried';
   /** Vera's finale form (stage 1 to 7), 0 outside the finale. */
   veraForm: number;
+  /** The line on screen plays over live action: a slim box with no cutout, so the fight stays visible. */
+  commsBark: boolean;
   /** Boss or mini-boss pilot portrait id, '' for none. */
   commsPortrait: string;
   /** "<Level> complete" during the break between levels. */
@@ -351,13 +353,13 @@ export function Overlay({
           onDone={onDoneEditing}
         />
       ) : null}
-      <VeraCutout mood={model.commsMood || 'neutral'} form={model.veraForm} active={model.commsName === 'Vera' && !!model.commsMood && !!model.commsText} />
-      <BossCutout portrait={model.commsPortrait} active={!!model.commsPortrait && !!model.commsText} />
+      <VeraCutout mood={model.commsMood || 'neutral'} form={model.veraForm} active={model.commsName === 'Vera' && !!model.commsMood && !!model.commsText && !model.commsBark} />
+      <BossCutout portrait={model.commsPortrait} active={!!model.commsPortrait && !!model.commsText && !model.commsBark} />
       {model.commsText ? (
         <CommsLine
           name={model.commsName}
           text={model.commsText}
-          portrait={model.commsName === 'Vera' || !!model.commsPortrait}
+          portrait={!model.commsBark && (model.commsName === 'Vera' || !!model.commsPortrait)}
           boss={!!model.commsPortrait}
           onAdvance={onAdvanceComms}
         />
