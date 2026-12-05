@@ -43,7 +43,14 @@ export function publishHud(
   // The "<level> complete" banner shows once the end-of-level lines are done.
   const levelDone = state.levelNext && !state.commsText && !state.veraLeaving ? state.levelDone : '';
   const bossLabel = bossName(state);
-  const veraForm = state.runKind === 'campaign' && state.campaignStage === 'finale' ? Math.max(1, state.finaleStage) : 0;
+  // A line can ask for a face (the betrayal keeps her human face until she says what she is).
+  const veraForm =
+    state.commsText && state.commsForm >= 0
+      ? state.commsForm
+      : state.runKind === 'campaign' && state.campaignStage === 'finale'
+        ? Math.max(1, state.finaleStage)
+        : 0;
+  const commsBark = !!state.commsText && !state.commsHold;
   const hint =
     state.mode !== 'playing'
       ? null
@@ -80,6 +87,7 @@ export function publishHud(
     prev.commsText === state.commsText &&
     prev.commsMood === state.commsMood &&
     prev.veraForm === veraForm &&
+    prev.commsBark === commsBark &&
     prev.commsPortrait === state.commsPortrait &&
     prev.levelDone === levelDone &&
     prev.bossName === bossLabel &&
@@ -116,6 +124,7 @@ export function publishHud(
     commsText: state.commsText,
     commsMood: state.commsMood,
     veraForm,
+    commsBark,
     commsPortrait: state.commsPortrait,
     levelDone,
     bossName: bossLabel,

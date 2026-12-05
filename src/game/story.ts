@@ -17,6 +17,8 @@ export type VeraMood = 'neutral' | 'smiling' | 'worried';
 export interface VeraLine {
   text: string;
   mood: VeraMood;
+  /** Finale portrait to show for this line (0 = her normal face). Absent = the stage's form. */
+  form?: number;
 }
 
 export type PortraitId =
@@ -87,7 +89,7 @@ export const STORY_SECTORS: readonly StorySector[] = [
     miniDefeat: 'My bow! Mother Peony is going to be so mad at you.',
     upgrade: 'Shield',
     tint: 'rgba(180, 40, 110, 0.2)',
-    taunt: 'Get off our claim, raider!',
+    taunt: 'Leave our garden, raider. That light keeps our children warm.',
   },
   {
     name: 'Tidehollow',
@@ -152,7 +154,7 @@ export const HANGAR_VOICE: Speaker = { name: 'Warden Ozren', portrait: 'warden' 
 export const HANGAR_TAUNT = 'Cell block breach. Turn around, prisoner. These doors do not open for you.';
 
 export const INTRO_TEXT =
-  "You were sent on an exploratory mission to map the Veil Routes, hidden jump paths to worlds not yet reached. They're the only known way to cross the dark unseen.\n\nAmong your travels, your path was interrupted by an obscure race called the Azhurel, who captured you shortly afterward with intent to extract the mapped data from your ship's memory core.\n\nYou wake in a cell inside their ship.";
+  "You were sent on an exploratory mission to map the Veil Routes, hidden jump paths to worlds not yet reached. They're the only known way to cross the dark unseen.\n\nDuring your travels, your path was interrupted by an obscure race called the Azhurel, who captured you shortly afterward with intent to extract the mapped data from your ship's memory core.\n\nYou wake in a cell inside their ship.";
 
 export const TRANSMISSION_LINE = 'Transmission incoming...';
 
@@ -196,48 +198,48 @@ export const VERA_LEAVES: VeraLine = {
 export const WAVE_CLEAR: VeraLine = { text: 'That wave is down. Stay with me.', mood: 'smiling' };
 
 export const ROSE_OPEN: VeraLine = {
-  text: 'These enemies are from the SuperPink Sector. Pink hulls, little bows.',
+  text: 'Rosefall is SuperPink space. Pink hulls, little bows, and every one of them shoots.',
   mood: 'smiling',
 };
 
 export const DARK_OPEN: VeraLine = {
-  text: 'These enemies are from the planet MegaDark. Black ships and red fire. Their walkers shoot fast and straight down, so never sit right under one.',
+  text: 'Umbral Deep is MegaDark space. Black ships, red fire. Their walkers shoot straight down, so never sit under one.',
   mood: 'worried',
 };
 
 /** Breakout opener: the red tripwires that sweep the corridors. */
 export const BREAKOUT_WIRES: VeraLine = {
-  text: 'See those red tripwires? Each one covers half the corridor and climbs up the screen. Slide into the open half and let it pass.',
+  text: 'See those red tripwires? Each one covers half the corridor and climbs. Slide into the open half and let it pass.',
   mood: 'worried',
 };
 
 /** Tidehollow opener: the current pushes the ship side to side. */
 export const TIDE_OPEN: VeraLine = {
-  text: 'Feel that? Tidehollow has a current. It pushes you side to side, so steer against the drift and keep your eyes up.',
+  text: 'Feel that? Tidehollow has a current. It pushes you side to side, so steer against the drift.',
   mood: 'neutral',
 };
 
 /** Before Deepmaw: its whirlpool drags the ship. */
 export const DEEPMAW_PULL: VeraLine = {
-  text: 'Careful, Deepmaw makes whirlpools. When one opens it drags you toward it. Fly away from the swirl until it lets go.',
+  text: 'Careful. Deepmaw makes whirlpools that drag you in. Fly away from the swirl until it lets go.',
   mood: 'worried',
 };
 
 /** Hollow Drift opener: loose rock and mines. */
 export const DRIFT_OPEN: VeraLine = {
-  text: 'Hollow Drift is all loose rock and old mines. A mine pops a ring of shots soon after it shows up, so give it room or shoot it first.',
+  text: 'Hollow Drift is loose rock and old mines. A mine bursts into a ring of shots, so give it room or pop it first.',
   mood: 'worried',
 };
 
 /** Rime Expanse opener: the cold slows the ship. */
 export const RIME_OPEN: VeraLine = {
-  text: 'Brr. The cold out here slows your thrusters, so the ship lags behind your steering. Start your dodges early.',
+  text: 'Brr. The cold slows your thrusters, so the ship lags behind your steering. Start your dodges early.',
   mood: 'neutral',
 };
 
 /** Finale: Vera kills the lights. */
 export const FINALE_DARK: VeraLine = {
-  text: 'Lights out, sweet pilot. Follow your laser and my glow. That is all you get now.',
+  text: 'Lights out. Follow your laser and my glow. That is all you get now.',
   mood: 'neutral',
 };
 
@@ -248,56 +250,46 @@ export const SHATTER = {
 } as const;
 
 export const SHATTER_LINES = {
-  open: { text: 'Clear lane through the Shatter Belt. I will keep the channel open.', mood: 'neutral' },
+  open: { text: "Clear lane through the Shatter Belt. I'll keep the channel open.", mood: 'neutral' },
   before: { text: 'Quiet out here. I like this stretch.', mood: 'smiling' },
   /** Plays as the screen starts shaking, right before the meteor shower. */
-  warn: { text: 'Feel that rumble? Meteor shower incoming! Keep moving, and the big rocks split when you shoot them.', mood: 'worried' },
+  warn: { text: 'Feel that rumble? Meteor shower! Keep moving. The big rocks split when you shoot them.', mood: 'worried' },
   after: { text: 'You alright? That came out of nowhere.', mood: 'worried' },
-  giant: { text: 'Hold on. That one is not drifting past. It is as wide as the lane, so stay out from under it and keep shooting.', mood: 'worried' },
-  done: { text: 'We are through. Hollow Drift is the next jump.', mood: 'smiling' },
+  giant: { text: "Hold on. That one isn't drifting past. It's as wide as the lane, so stay out from under it and keep shooting.", mood: 'worried' },
+  done: { text: "We're through. Hollow Drift is the next jump.", mood: 'smiling' },
 } as const satisfies Record<string, VeraLine>;
 
-export const PRISM_WARNING: VeraLine = {
-  text: 'These worlds fold light into Aureliths. Tiny. Dangerous. We take them.',
-  mood: 'worried',
-};
-
 /**
- * Vera's Sector 1 lesson, queued ahead of the Ember briefing: what an
- * Aurelith is, and her cover story for collecting them.
+ * Vera's Sector 1 lesson, the only lines before the first wave: what an Aurelith
+ * is, her cover story for taking them, and where this world keeps its one.
  */
 export const AURELITH_LESSON: VeraLine[] = [
   {
-    text: 'Quick lesson before the shooting starts. Every world out here stores its power in the same place — an Aurelith. Light, condensed and packed solid. A whole planet\'s power in a crystal you could hold in one hand.',
+    text: "Quick lesson. Every world out here stores its power in one crystal: an Aurelith. A whole planet's light, small enough to hold.",
     mood: 'smiling',
   },
   {
-    text: 'And they\'ve stopped just storing it, sweet pilot — they\'re learning to point it. So we take them first. One world, one Aurelith at a time. A world without its Aurelith is a world disarmed — and that light stays out of the war.',
-    mood: 'smiling',
+    text: "And they're learning to point it, scout. So we take them first. This world's is in the heart of their forge.",
+    mood: 'worried',
   },
 ];
 
-/** Vera points at Cinder Reach's Aurelith, right after the lesson. */
-export const EMBER_BRIEFING: VeraLine = {
-  text: 'See that glow? That\'s this world\'s — the Ember Aurelith, right at the heart of their forge. They\'ve been stockpiling. We can\'t let them keep it.',
-  mood: 'worried',
-};
-
 export function prismSocketLine(upgrade: string): VeraLine {
-  return { text: `${upgrade}. ${STORY.prism} is socketed.`, mood: 'smiling' };
+  return { text: `${upgrade} online. That ${STORY.prism} is socketed.`, mood: 'smiling' };
 }
 
-export const SOCKET_LINE: VeraLine = { text: 'Five sockets filled. Prisms! Five prisms.', mood: 'neutral' };
+/** After the Rime Choir. The line predates the rename from Prisms to Aureliths. */
+export const SOCKET_LINE: VeraLine = { text: 'Five sockets filled. Aureliths! Five Aureliths.', mood: 'neutral' };
 
-export const BETRAYAL_LINES: { name: string; text: string; mood: VeraMood }[] = [
-  { name: 'Vera', text: 'Ship lock engaged. All six Aureliths are in my Prism Engine.', mood: 'neutral' },
-  { name: 'Vera', text: 'Who do you think built their prison ship? I knew every lock. I designed half of them.', mood: 'neutral' },
-  { name: 'Vera', text: 'The stockpiles? The great war they were planning? I wrote that story, sweet pilot. Every word of it.', mood: 'neutral' },
-  { name: 'Vera', text: 'Those worlds never had a bad intention in them. They were defending their Aureliths — from us. From Azhurel. I just needed a thief they\'d never see coming.', mood: 'neutral' },
-  { name: 'Vera', text: 'Six worlds raised their hands at you for exactly one reason: you were taking their light. Everything else, they were precisely what they looked like — people protecting their homes.', mood: 'neutral' },
-  { name: 'Vera', text: 'Azhurel wanted the light, and Azhurel gets what it wants. I simply found the hands to fetch it. Yours.', mood: 'neutral' },
-  { name: 'Vera', text: 'I am Azhurel, sweet pilot. I always was. My first real test lit up a whole colony moon… and then it didn\'t. Command called it a disaster. Azhurel called it proof.', mood: 'neutral' },
-  { name: 'Vera', text: 'So Azhurel gave me a new name and put me in your ear. And you, sweet pilot, flew me the last mile.', mood: 'neutral' },
+/**
+ * The turn. Her normal face holds until she says what she is; then her first finale form.
+ */
+export const BETRAYAL_LINES: { name: string; text: string; mood: VeraMood; form: number }[] = [
+  { name: 'Vera', text: 'Ship lock engaged. All six Aureliths are in my Prism Engine.', mood: 'smiling', form: 0 },
+  { name: 'Vera', text: 'Who do you think built their prison ship? I knew every lock. I wrote the war you thought you were stopping.', mood: 'neutral', form: 0 },
+  { name: 'Vera', text: "Those worlds were only ever defending their Aureliths. From us. I needed a thief they'd never see coming.", mood: 'neutral', form: 0 },
+  { name: 'Vera', text: 'I am Azhurel, little scout. I always was.', mood: 'neutral', form: 1 },
+  { name: 'Vera', text: 'And you flew me the last mile.', mood: 'neutral', form: 1 },
 ];
 
 /** The MegaDark leader confirms the truth as the six factions arrive. */
@@ -320,7 +312,7 @@ export const ALLY_RETURNS = [
   { faction: 'Cinderfolk', upgrade: 'Fire rate', line: 'Brann Ashforge, back from the forge. Your fire rate is yours again. Burn her engine, not our sky.' },
   { faction: 'SuperPink', upgrade: 'Shield', line: 'Mother Peony is here, dear. Your shield is back. Stay close to the petals.' },
   { faction: 'Tidekin', upgrade: 'Homing torpedoes', line: 'Old Murrow rises. The torpedoes are yours again. Let them hunt her.' },
-  { faction: 'Drift Miners', upgrade: 'Side streams', line: 'Foreman Grist on the line. Side streams unlocked. Let us dig her out.' },
+  { faction: 'Drift Miners', upgrade: 'Side streams', line: "Foreman Grist on the line. Side streams unlocked. Let's dig her out." },
   { faction: 'Rime Choir', upgrade: 'Laser', line: 'The First Voice returns. Take back your laser and cut through her light.' },
   { faction: 'MegaDark', upgrade: RED_NOVA, line: `Marshal Nox. ${ALLY_CONFIRM_LINE} Take the Red Nova.` },
 ];
@@ -333,5 +325,5 @@ export const VERA_STAGE_FALLS: VeraLine[] = [
   { text: 'The tide is draining out of the Engine. I can feel it pulling away. Stop!', mood: 'worried' },
   { text: 'Get out of my engine! Those streams were mine. Mine!', mood: 'worried' },
   { text: 'So cold. The Choir took its light back. I cannot see the lanes anymore.', mood: 'worried' },
-  { text: 'Azhurel promised... The light is leaving me, sweet pilot. All of it.', mood: 'worried' },
+  { text: 'Azhurel promised... The light is leaving me, scout. All of it.', mood: 'worried' },
 ];

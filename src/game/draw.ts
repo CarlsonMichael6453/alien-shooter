@@ -9,6 +9,7 @@ import { beamNose } from './logic';
 import { sectorTheme } from './sectors';
 import type { Boss, Enemy, EnemyBullet, GameState, Pickup } from './types';
 import { paintPremiumShip } from './premiumShipArt';
+import { paintScoreShip } from './scoreShipArt';
 import { ENEMY_ART_SIZE, ENEMY_DRAW_SIZE, enemyArtId, enemyArtKey, enemyArtSector } from './enemyArt';
 import { BOSS_ART_SIZE, BOSS_DRAW_SIZE, bossArtKey, bossEnraged, bossFrame, campaignBossId, type BossId } from './bossArt';
 import { BOSS_COLORS, DOOR_BAND } from './bossAttacks';
@@ -19,9 +20,17 @@ import type { Painter } from '../render/painter';
 export function paintGame(painter: Painter, state: GameState): void {
   const { width: w, height: h } = state;
   const theme = sectorTheme(state.sector);
-  painter.fillVerticalGradient(0, 0, w, h, theme.sky);
-  drawSpace(painter, state);
-  if (state.runKind === 'campaign' && state.mode !== 'ready') {
+  const backdrop = backdropKey(state);
+  const shown = trackBackdrop(state, backdrop);
+  let painted = false;
+  if (shown.prev && shown.t < 1) painted = drawBackdrop(painter, state, shown.prev, 1);
+  if (backdrop) painted = drawBackdrop(painter, state, backdrop, painted ? shown.t : 1) || painted;
+  if (!painted) {
+    // Flat sky until the painted backdrop has loaded (and for the hangar, which draws its own room).
+    painter.fillVerticalGradient(0, 0, w, h, theme.sky);
+    drawSpace(painter, state);
+  }
+  if (!painted && state.runKind === 'campaign' && state.mode !== 'ready') {
     const hangar = state.campaignStage === 'breakout' || state.breakoutBoss;
     const tint = state.campaignStage === 'shatter' ? SHATTER.tint : STORY_SECTORS[state.campaignSector]?.tint;
     if (tint && !hangar && state.campaignStage !== 'finale') painter.fillRect(0, 0, w, h, tint);
@@ -90,6 +99,8 @@ export function paintGame(painter: Painter, state: GameState): void {
     }
   }
 
+  if (state.bossFx) drawBossFx(painter, state);
+
   const pack = shipTheme(state.shipId);
   if (state.bomb) drawBomb(painter, state.bomb, pack);
   if (state.laserTimer > 0) drawLaser(painter, state);
@@ -141,6 +152,9 @@ export function paintGame(painter: Painter, state: GameState): void {
   }
   if (state.shatterWarn > 0) {
     painter.fillRect(0, 0, w, h, `rgba(255, 176, 64, ${0.22 * Math.min(1, state.shatterWarn / 0.7)})`);
+  }
+  if (state.flash > 0) {
+    painter.fillRect(0, 0, w, h, rgba('#FFFFFF', Math.min(0.6, state.flash)));
   }
   if (state.hitFlash > 0) {
     painter.fillRect(0, 0, w, h, rgba('#FF3355', Math.min(0.38, state.hitFlash)));
@@ -342,6 +356,7 @@ export function paintShipSprite(painter: Painter, pose: ShipPose): void {
   const look = shipTheme(pose.shipId).look;
   const { blink, flick } = pose;
   if (look !== 'classic' && paintPremiumShip(painter, pose)) return;
+  if (look === 'classic' && paintScoreShip(painter, pose)) return;
   if (look === 'festive') {
     drawGingerbread(painter, blink, flick);
     return;
@@ -635,10 +650,31 @@ function drawPickup(painter: Painter, pickup: Pickup, time: number): void {
   painter.restore();
 }
 
+/** A supply canister: lit metal body, dark end caps with amber running lights, the count on a label. */
 function drawAmmoIcon(painter: Painter, amount: number): void {
-  painter.fillRoundRect(-20, -16, 40, 32, 8, '#12344A');
-  painter.strokeCircle(0, 0, 22, 'rgba(126,240,255,0.9)', 2);
-  drawDigits(painter, String(amount), 0, 1, 2.3, '#E8FBFF');
+  painter.fillCircle(0, 0, 27, 'rgba(255, 196, 92, 0.13)');
+  painter.fillRoundRect(-19, -14, 38, 28, 7, '#1C2632');
+  painter.fillRoundRect(-19, -14, 38, 12, 7, '#3A4A5C');
+  painter.fillRoundRect(-16, -12, 32, 4, 2, 'rgba(200, 236, 255, 0.32)');
+  painter.fillRoundRect(-19, 6, 38, 8, 5, '#141C25');
+  painter.fillRoundRect(-23, -12, 7, 24, 2, '#0E141A');
+  painter.fillRoundRect(16, -12, 7, 24, 2, '#0E141A');
+  for (const x of [-22, 17]) {
+    painter.fillRect(x, -8, 5, 2, '#FFD36A');
+    painter.fillRect(x, 6, 5, 2, '#FFD36A');
+  }
+  painter.fillRoundRect(-13, -8, 26, 16, 3, '#09111A');
+  painter.strokePolygon(
+    [
+      [-13, -8],
+      [13, -8],
+      [13, 8],
+      [-13, 8],
+    ],
+    'rgba(255, 211, 106, 0.85)',
+    1.2,
+  );
+  drawDigits(painter, String(amount), 0, 0.5, amount >= 100 ? 2 : 2.3, '#FFE7A0');
 }
 
 function drawBomb(painter: Painter, bomb: { x: number; y: number; age: number; pulse: number }, pack: ShipTheme): void {
@@ -1742,4 +1778,98 @@ function drawBossShot(painter: Painter, bullet: EnemyBullet, time: number): void
     painter.fillCircle(len * 0.15, 0, r * 0.32, '#FFFFFF');
   }
   painter.restore();
+}
+
+
+/**
+ * A boss going down: its last frame shakes and burns out under a white-hot core while
+ * the chained blasts go off (see tickBossFx), then one shockwave rolls out.
+ */
+function drawBossFx(painter: Painter, state: GameState): void {
+  const fx = state.bossFx;
+  if (!fx) return;
+  const burnout = 0.62;
+  const t = fx.t;
+  if (t < burnout) {
+    const k = t / burnout;
+    if (fx.key && painter.drawImage) {
+      const jx = Math.sin(t * 90) * 4 * (1 - k);
+      const jy = Math.cos(t * 70) * 3 * (1 - k);
+      painter.drawImage(fx.key, fx.x - fx.w / 2 + jx, fx.y - fx.h / 2 + jy, fx.w, fx.h, 1 - k * 0.85);
+    }
+    if (fx.wide) {
+      for (let i = 0; i < 5; i += 1) {
+        const x = state.width * (0.1 + i * 0.2);
+        painter.fillCircle(x, fx.y, 14 + k * 30, rgba(fx.color, 0.3 * (1 - k)));
+      }
+    } else {
+      painter.fillCircle(fx.x, fx.y, Math.max(fx.w, fx.h) * (0.25 + 0.3 * k), rgba(fx.color, 0.28 * (1 - k)));
+      painter.fillCircle(fx.x, fx.y, Math.max(fx.w, fx.h) * (0.08 + 0.16 * k), rgba('#FFFFFF', 0.6 * (1 - k * 0.5)));
+    }
+    return;
+  }
+  const u = Math.min(1, (t - burnout) / 0.62);
+  const reach = Math.max(state.width, state.height) * 0.8;
+  painter.strokeCircle(fx.x, fx.y, 30 + u * reach, rgba('#FFF4E0', 0.85 * (1 - u)), 10 * (1 - u) + 1.5);
+  painter.strokeCircle(fx.x, fx.y, 18 + u * reach * 0.6, rgba(fx.color, 0.6 * (1 - u)), 6 * (1 - u) + 1);
+  painter.fillCircle(fx.x, fx.y, 70 * (1 - u) + 8, rgba('#FFFFFF', 0.55 * (1 - u)));
+}
+
+
+/** Painted backdrop files are 540 x 1170 (a tall phone). */
+export const BACKDROP_SIZE = [540, 1170] as const;
+
+const WORLD_BACKDROPS = ['ember', 'rose', 'tide', 'drift', 'rime', 'umbra'] as const;
+/** Endless sky themes, in SECTORS order: Deep Space, Asteroid Belt, Nebula, Red Giant, Alien Homeworld. */
+const ENDLESS_BACKDROPS = ['deep', 'shatter', 'rose', 'ember', 'homeworld'] as const;
+
+/** The painted backdrop for where the run is, or null where the scene draws its own room. */
+export function backdropKey(
+  state: Pick<GameState, 'runKind' | 'mode' | 'campaignStage' | 'campaignSector' | 'breakoutBoss' | 'sector'>,
+): string | null {
+  if (state.runKind === 'campaign' && state.mode !== 'ready') {
+    if (state.campaignStage === 'breakout' || state.breakoutBoss) return null;
+    if (state.campaignStage === 'finale') return 'backdrop-finale';
+    if (state.campaignStage === 'shatter') return 'backdrop-shatter';
+    const world = WORLD_BACKDROPS[state.campaignSector];
+    return world ? `backdrop-${world}` : null;
+  }
+  return `backdrop-${ENDLESS_BACKDROPS[((state.sector % 5) + 5) % 5]}`;
+}
+
+/** Seconds a new world's backdrop takes to fade in over the last one. */
+export const BACKDROP_FADE = 1.6;
+
+const backdropShown = { key: '', prev: '', t: 1, at: -1 };
+
+/**
+ * Which backdrops are on screen. A level break keeps the finished world up behind its
+ * "complete" banner; the next world fades in once the new level opens.
+ */
+function trackBackdrop(state: GameState, key: string | null): { prev: string; t: number } {
+  const next = key ?? '';
+  const dt = backdropShown.at >= 0 ? Math.min(0.1, Math.max(0, state.time - backdropShown.at)) : 0;
+  backdropShown.at = state.time;
+  if (next !== backdropShown.key) {
+    backdropShown.prev = backdropShown.key;
+    backdropShown.key = next;
+    backdropShown.t = backdropShown.prev ? 0 : 1;
+  } else if (!state.levelNext) {
+    backdropShown.t = Math.min(1, backdropShown.t + dt / BACKDROP_FADE);
+  }
+  return { prev: backdropShown.prev, t: backdropShown.t };
+}
+
+/** Cover the field with the backdrop, drifting slowly so the sky never sits dead still. */
+function drawBackdrop(painter: Painter, state: GameState, key: string, alpha = 1): boolean {
+  if (!painter.drawImage) return false;
+  if (alpha <= 0) return true;
+  const { width: w, height: h } = state;
+  const [iw, ih] = BACKDROP_SIZE;
+  const scale = Math.max(w / iw, h / ih) * 1.06;
+  const dw = iw * scale;
+  const dh = ih * scale;
+  const slack = Math.max(0, dh - h);
+  const y = -slack / 2 + Math.sin(state.time * 0.045) * slack * 0.4;
+  return painter.drawImage(key, (w - dw) / 2, y, dw, dh, alpha);
 }

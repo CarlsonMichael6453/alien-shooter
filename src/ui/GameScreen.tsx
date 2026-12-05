@@ -101,6 +101,7 @@ const INITIAL_HUD: HudModel = {
   commsText: '',
   commsMood: '',
   veraForm: 0,
+  commsBark: false,
   commsPortrait: '',
   levelDone: '',
   bossName: '',
@@ -509,7 +510,8 @@ export function GameScreen() {
         }
         if (state.commsText !== commsClock.current.text) {
           commsClock.current = { text: state.commsText, age: 0 };
-        } else if (state.commsText && !messageRef.current.keep && state.mode === 'playing') {
+        } else if (state.commsText && (!messageRef.current.keep || !state.commsHold) && state.mode === 'playing') {
+          // Barks play over live action, so they always time out, even with "keep messages" on.
           commsClock.current.age += Math.min(0.1, dt);
           if (commsClock.current.age >= messageSeconds(state.commsText, messageRef.current.speed)) {
             advanceComms(state);

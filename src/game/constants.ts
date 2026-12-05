@@ -18,7 +18,7 @@ export const STICK_SPEED = 530;
 /** Drag mode moves the ship this many times the finger travel. Was 1. */
 export const DRAG_FOLLOW = 1.5;
 export const INVULN_TIME = 1.5;
-export const MAX_PARTICLES = 160;
+export const MAX_PARTICLES = 240;
 export const MAX_BULLETS = 80;
 export const MAX_INVENTORY = 3;
 

@@ -50,7 +50,7 @@ import { noteAmmoDouble, scaledFireWait, scaledHp, scaledSpeed } from './threat'
 import { clamp, easeOut, halfScreenRadius, hits, lerp, pointSegmentDistance } from './fieldMath';
 import { beamNose } from './beam';
 import { collide } from './combat';
-import { damageBoss, moveEnemyBullets, rollPower, spawnHeavy, startBoss, tickBoss, tickHeavyGuns, tickWingmen } from './enemies';
+import { damageBoss, moveEnemyBullets, rollPower, spawnHeavy, startBoss, tickBoss, tickBossFx, tickHeavyGuns, tickWingmen } from './enemies';
 import { chooseMissileTarget, tickMissiles } from './missiles';
 export type { MissileAim } from './missiles';
 export { chooseMissileTarget };
@@ -180,6 +180,8 @@ export function createGame(
     commsText: '',
     commsMood: '',
     commsQueue: [],
+    commsHold: false,
+    commsForm: -1,
     commsPortrait: '',
     levelBreak: 0,
     levelDone: '',
@@ -229,6 +231,9 @@ export function createGame(
     shipId: DEFAULT_SHIP,
     spark: 0,
     hold: false,
+    hitStop: 0,
+    flash: 0,
+    bossFx: null,
     nextId: 1,
     bullets: [],
     missiles: [],
@@ -326,6 +331,11 @@ export function resizeGame(state: GameState, width: number, height: number): voi
 
 export function step(state: GameState, intent: Intent, dt: number): void {
   const frame = clamp(dt, 0, 0.05);
+  if (state.hitStop > 0) {
+    // Freeze-frame on a boss kill: nothing moves for a beat.
+    state.hitStop = Math.max(0, state.hitStop - frame);
+    return;
+  }
   if (state.hold) {
     if (state.mode !== 'playing') return;
     state.time += frame;
@@ -336,6 +346,9 @@ export function step(state: GameState, intent: Intent, dt: number): void {
     moveBullets(state, frame);
     collide(state, frame);
     driftStars(state, frame);
+    // Explosions keep playing while a line is up.
+    moveParticles(state, frame);
+    tickBossFx(state, frame);
     return;
   }
 
@@ -400,6 +413,7 @@ export function step(state: GameState, intent: Intent, dt: number): void {
   tickWingmen(state, frame);
   tickMissiles(state, frame);
   tickBoss(state, frame);
+  tickBossFx(state, frame);
   movePickups(state, frame);
   moveParticles(state, frame);
   collide(state, frame);
@@ -481,6 +495,7 @@ function restart(state: GameState): void {
 function decayJuice(state: GameState, dt: number): void {
   state.invuln = Math.max(0, state.invuln - dt);
   state.hitFlash = Math.max(0, state.hitFlash - dt);
+  state.flash = Math.max(0, state.flash - dt * 2.6);
   state.shake = Math.max(0, state.shake - dt * 2.4);
   state.muzzle = Math.max(0, state.muzzle - dt);
 }

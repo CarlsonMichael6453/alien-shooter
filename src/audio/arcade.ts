@@ -4,6 +4,7 @@
  */
 import { sampleCurvedShot, sampleDive, sampleThump, shotFor, shotGap, softClipCurve, THUMP_HANDOFF, type BellsShot, type CurvedShot, type DiveShot, type ThumpShot } from './shots';
 import { musicNotesDue, pewAllowed, shipMusic, type MusicVoice } from './shipThemes';
+import { WORLD_THEMES, worldStep, worldStepSeconds, type WorldId } from './worldThemes';
 
 export interface AudioSettings {
   music: number;
@@ -154,22 +155,73 @@ class ArcadeAudio {
     this.sfxGain?.gain.setTargetAtTime(sfx, now, 0.03);
   }
 
-  private tone(freq: number, dur: number, type: Tone, gain: number, slide = 0.5, bus: 'sfx' | 'music' = 'sfx'): void {
+  private tone(freq: number, dur: number, type: Tone, gain: number, slide = 0.5, bus: 'sfx' | 'music' = 'sfx', when?: number): void {
     const ctx = this.ctx;
     const dest = bus === 'music' ? this.musicGain : this.sfxGain;
     if (!ctx || !dest || !this.unlocked) return;
+    const at = Math.max(ctx.currentTime, when ?? ctx.currentTime);
     const osc = ctx.createOscillator();
     const amp = ctx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(Math.max(40, freq), ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq * slide), ctx.currentTime + dur);
-    amp.gain.setValueAtTime(gain, ctx.currentTime);
-    amp.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+    osc.frequency.setValueAtTime(Math.max(40, freq), at);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq * slide), at + dur);
+    amp.gain.setValueAtTime(gain, at);
+    amp.gain.exponentialRampToValueAtTime(0.001, at + dur);
     osc.connect(amp);
     amp.connect(dest);
-    osc.start();
-    osc.stop(ctx.currentTime + dur + 0.02);
+    osc.start(at);
+    osc.stop(at + dur + 0.02);
     releaseAudioNodes(osc, [osc, amp]);
+  }
+
+  /** A short sine kick for the campaign themes. */
+  private kick(at: number): void {
+    const ctx = this.ctx;
+    const dest = this.musicGain;
+    if (!ctx || !dest || !this.unlocked) return;
+    const osc = ctx.createOscillator();
+    const amp = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(130, at);
+    osc.frequency.exponentialRampToValueAtTime(42, at + 0.12);
+    amp.gain.setValueAtTime(0.0001, at);
+    amp.gain.exponentialRampToValueAtTime(0.75, at + 0.004);
+    amp.gain.exponentialRampToValueAtTime(0.001, at + 0.22);
+    osc.connect(amp);
+    amp.connect(dest);
+    osc.start(at);
+    osc.stop(at + 0.25);
+    releaseAudioNodes(osc, [osc, amp]);
+  }
+
+  private hatNoise: AudioBuffer | null = null;
+
+  /** A short high-passed noise tick for the campaign themes. */
+  private hat(at: number): void {
+    const ctx = this.ctx;
+    const dest = this.musicGain;
+    if (!ctx || !dest || !this.unlocked) return;
+    if (!this.hatNoise || this.hatNoise.sampleRate !== ctx.sampleRate) {
+      const length = Math.max(1, Math.floor(ctx.sampleRate * 0.06));
+      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i += 1) data[i] = Math.random() * 2 - 1;
+      this.hatNoise = buffer;
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = this.hatNoise;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.setValueAtTime(7000, at);
+    const amp = ctx.createGain();
+    amp.gain.setValueAtTime(0.12, at);
+    amp.gain.exponentialRampToValueAtTime(0.001, at + 0.045);
+    source.connect(filter);
+    filter.connect(amp);
+    amp.connect(dest);
+    source.start(at);
+    source.stop(at + 0.06);
+    releaseAudioNodes(source, [source, filter, amp]);
   }
 
   /** A short sine blip for one typed letter. Spaces stay silent. Muted when effects are off. */
@@ -393,6 +445,7 @@ class ArcadeAudio {
   /** Story screens and the menu stay quiet. The next run starts its theme at the first beat. */
   rest(): void {
     this.ship = '';
+    this.world = '';
     this.step = 0;
     this.boss = false;
     this.nextBeat = 0;
@@ -441,17 +494,60 @@ class ArcadeAudio {
     this.tone(180, 0.12, 'square', 0.35, 0.6);
   }
 
+  /** A boss going down: a long low boom under the win chime. */
+  bossDown(): void {
+    this.tone(150, 0.75, 'sawtooth', 0.42, 0.18);
+    this.tone(70, 1.1, 'sine', 0.85, 0.4);
+    this.tone(46, 1.3, 'triangle', 0.55, 0.6);
+  }
+
   bossWin(): void {
     this.tone(392, 0.12, 'square', 0.4, 1);
     this.tone(523, 0.14, 'square', 0.4, 1);
     this.tone(659, 0.22, 'square', 0.45, 1);
   }
 
-  tickMusic(shipId: string, boss: boolean): void {
+  /** Campaign places play their own theme; Endless plays the ship's theme. */
+  tickMusic(shipId: string, boss: boolean, world: WorldId | null = null): void {
     try {
-      this.tickMusicUnsafe(shipId, boss);
+      if (world) this.tickWorldMusic(world, boss);
+      else this.tickMusicUnsafe(shipId, boss);
     } catch {
       // Music must not stop the game loop.
+    }
+  }
+
+  private world = '';
+
+  /** Schedules each eighth note at its own time, a little ahead, so the groove stays steady. */
+  private tickWorldMusic(world: WorldId, boss: boolean): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.unlocked || !this.settings.musicOn) return;
+    const audioState = ctx.state as string;
+    if (audioState === 'suspended' || audioState === 'interrupted') void ctx.resume();
+    const theme = WORLD_THEMES[world];
+    if (world !== this.world || boss !== this.boss) {
+      this.world = world;
+      this.boss = boss;
+      this.ship = '';
+      this.step = 0;
+      this.nextBeat = ctx.currentTime + 0.05;
+    }
+    const interval = worldStepSeconds(theme, boss);
+    // Fell behind (a paused tab, a story screen): pick the groove up from now.
+    if (this.nextBeat < ctx.currentTime - 0.25) this.nextBeat = ctx.currentTime + 0.02;
+    const horizon = ctx.currentTime + 0.12;
+    let count = 0;
+    while (this.nextBeat < horizon && count < 8) {
+      const at = this.nextBeat;
+      const notes = worldStep(theme, this.step, boss);
+      if (notes.lead) this.tone(notes.lead.freq, notes.lead.dur, notes.lead.voice, notes.lead.gain, 1, 'music', at);
+      if (notes.bass) this.tone(notes.bass.freq, notes.bass.dur, notes.bass.voice, notes.bass.gain, 1, 'music', at);
+      if (notes.kick) this.kick(at);
+      if (notes.hat) this.hat(at);
+      this.step += 1;
+      this.nextBeat += interval;
+      count += 1;
     }
   }
 
@@ -462,6 +558,7 @@ class ArcadeAudio {
     if (audioState === 'suspended' || audioState === 'interrupted') void ctx.resume();
     const theme = shipMusic(shipId);
     if (theme.id !== this.ship || boss !== this.boss) {
+      this.world = '';
       this.ship = theme.id;
       this.boss = boss;
       this.step = 0;

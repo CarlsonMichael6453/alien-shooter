@@ -19,10 +19,8 @@ import {
   HANGAR_VOICE,
   RIME_OPEN,
   TIDE_OPEN,
-  EMBER_BRIEFING,
   ENDING_LINES,
   DARK_OPEN,
-  PRISM_WARNING,
   ROSE_OPEN,
   prismSocketLine,
   SHATTER,
@@ -75,8 +73,12 @@ export interface CommsLine {
   mood: VeraMood | '';
 }
 
-export function campaignUnlocked(bestScore: number, dev = false): boolean {
-  return dev || bestScore >= CAMPAIGN_UNLOCK_SCORE;
+/**
+ * The story is the hook, so Campaign is open from the first launch. The old 5,000-point
+ * gate is kept as CAMPAIGN_UNLOCK_SCORE for the label helpers below; nothing locks on it.
+ */
+export function campaignUnlocked(_bestScore = 0, _dev = false): boolean {
+  return true;
 }
 
 /** 0 to 1, for the locked campaign row on the start screen. */
@@ -140,39 +142,75 @@ function clearComms(state: GameState): void {
   state.commsMood = '';
   state.commsPortrait = '';
   state.commsQueue = [];
+  state.commsHold = false;
+  state.commsForm = -1;
   state.hold = false;
 }
 
-function lineParts(line: string | VeraLine): { text: string; mood: VeraMood | '' } {
+function lineParts(line: string | VeraLine): { text: string; mood: VeraMood | ''; form?: number } {
   if (typeof line === 'string') return { text: line, mood: '' };
-  return { text: line.text, mood: line.mood };
-}
-
-/** Queue a line. It stays hidden until a break calls presentComms. */
-function say(state: GameState, name: string, line: string | VeraLine, portrait = ''): void {
-  const parts = lineParts(line);
-  const mood = name === STORY.vera ? parts.mood || 'neutral' : '';
-  state.commsQueue.push({ name, text: parts.text, hold: true, mood, portrait });
-}
-
-/** A boss or mini-boss pilot speaks, with their portrait. */
-function sayAs(state: GameState, voice: Speaker, text: string): void {
-  say(state, voice.name, text, voice.portrait);
+  return { text: line.text, mood: line.mood, form: line.form };
 }
 
 /**
- * Show the next queued line and freeze the sim so nothing is firing.
- * Returns true when a line is on screen.
+ * Queue a line. It stays hidden until a break calls presentComms. A held line stops the
+ * fight while it is up; a bark (hold false) plays over live action at a calm moment.
+ */
+function say(state: GameState, name: string, line: string | VeraLine, portrait = '', hold = true): void {
+  const parts = lineParts(line);
+  const mood = name === STORY.vera ? parts.mood || 'neutral' : '';
+  state.commsQueue.push({ name, text: parts.text, hold, mood, portrait, ...(parts.form != null ? { form: parts.form } : {}) });
+}
+
+/** A boss or mini-boss pilot speaks, with their portrait. */
+function sayAs(state: GameState, voice: Speaker, text: string, hold = true): void {
+  say(state, voice.name, text, voice.portrait, hold);
+}
+
+/** A short line that does not stop the action. Only for calm moments: a cleared screen or a won fight. */
+function bark(state: GameState, name: string, line: string | VeraLine, portrait = ''): void {
+  say(state, name, line, portrait, false);
+}
+
+type QueuedLine = GameState['commsQueue'][number];
+
+function showLine(state: GameState, next: QueuedLine): void {
+  state.commsName = next.name;
+  state.commsText = next.text;
+  state.commsMood = next.mood;
+  state.commsPortrait = next.portrait ?? '';
+  state.commsHold = next.hold;
+  state.commsForm = next.form ?? -1;
+}
+
+/** Seconds a boss death plays out before any line can cover it. */
+export const BOSS_FX_COMMS = 0.9;
+
+function killPlaying(state: GameState): boolean {
+  return state.bossFx != null && state.bossFx.t < BOSS_FX_COMMS;
+}
+
+/**
+ * Show the next queued line. A held line freezes the sim so nothing is firing.
+ * Returns true when a held line is on screen. A bark on screen returns false.
  */
 function presentComms(state: GameState): boolean {
+  // A held line waiting behind a bark cuts the bark short.
+  if (state.commsText && !state.commsHold) {
+    const waiting = state.commsQueue.findIndex((line) => line.hold);
+    if (waiting >= 0) {
+      state.commsQueue.splice(0, waiting);
+      state.commsText = '';
+    }
+  }
   if (!state.commsText) {
+    // A boss going down gets its moment before anyone talks over it.
+    if (killPlaying(state)) return false;
     const next = state.commsQueue.shift();
     if (!next) return false;
-    state.commsName = next.name;
-    state.commsText = next.text;
-    state.commsMood = next.mood;
-    state.commsPortrait = next.portrait ?? '';
+    showLine(state, next);
   }
+  if (!state.commsHold) return false;
   state.hold = true;
   state.enemyBullets = [];
   if (state.boss) {
@@ -189,15 +227,14 @@ export function advanceComms(state: GameState): void {
     state.commsText = '';
     state.commsMood = '';
     state.commsPortrait = '';
+    state.commsHold = false;
+    state.commsForm = -1;
     state.hold = false;
     return;
   }
-  state.commsName = next.name;
-  state.commsText = next.text;
-  state.commsMood = next.mood;
-  state.commsPortrait = next.portrait ?? '';
-  state.hold = true;
-  state.enemyBullets = [];
+  showLine(state, next);
+  state.hold = next.hold;
+  if (next.hold) state.enemyBullets = [];
 }
 
 function resetEncounter(state: GameState): void {
@@ -267,7 +304,7 @@ function openNextLevel(state: GameState): void {
   if (next === 'finale') {
     state.introText = `${STORY.vera} takes the Aureliths.`;
     state.introTimer = 0.3;
-    for (const line of BETRAYAL_LINES) say(state, line.name, { text: line.text, mood: line.mood });
+    for (const line of BETRAYAL_LINES) say(state, line.name, { text: line.text, mood: line.mood, form: line.form });
     presentComms(state);
     return;
   }
@@ -465,7 +502,7 @@ function queueSectorOpen(state: GameState, index: number): boolean {
 
 function sectorOpenLines(index: number): VeraLine[] {
   // Sector 1 is where Vera teaches "Aurelith" and points at the Ember one.
-  if (index === 0) return [PRISM_WARNING, ...AURELITH_LESSON, EMBER_BRIEFING];
+  if (index === 0) return [...AURELITH_LESSON];
   if (index === 1) return [ROSE_OPEN];
   if (index === 2) return [TIDE_OPEN];
   if (index === 3) return [DRIFT_OPEN];
@@ -561,7 +598,7 @@ export function beginFinale(state: GameState, stage = 1): void {
   state.finaleStage = 1;
   state.campaignWave = 1;
   if (stage <= 1) {
-    for (const line of BETRAYAL_LINES) say(state, line.name, { text: line.text, mood: line.mood });
+    for (const line of BETRAYAL_LINES) say(state, line.name, { text: line.text, mood: line.mood, form: line.form });
     presentComms(state);
     markCheckpoint(state, 'finale', state.campaignSector);
     return;
@@ -827,7 +864,7 @@ function tickShatter(state: GameState, dt: number): void {
     if (!state.waveNoted) {
       state.waveNoted = true;
       state.shatterQuiet = SHATTER_QUIET_EXTRA;
-      say(state, STORY.vera, SHATTER_LINES.before);
+      bark(state, STORY.vera, SHATTER_LINES.before);
     }
     if (presentComms(state)) return;
     if (state.shatterQuiet > 0) {
@@ -1041,11 +1078,15 @@ function flyVeraOut(state: GameState, dt: number): void {
 
 export function tickCampaign(state: GameState, dt: number): void {
   if (state.mode !== 'playing' || state.runKind !== 'campaign') return;
-  if (state.commsText) {
+  // A boss just went down: let the explosion play before the story moves on.
+  if (killPlaying(state)) return;
+  if (state.commsText && state.commsHold) {
     state.hold = true;
     state.enemyBullets = [];
     return;
   }
+  // Lines held back while a boss blew up show now.
+  if (state.bossFx && !state.commsText && state.commsQueue.length > 0 && presentComms(state)) return;
   if (state.veraLeaving) {
     flyVeraOut(state, dt);
     return;
@@ -1146,13 +1187,15 @@ export function tickCampaign(state: GameState, dt: number): void {
   if (state.enemies.length > 0) return;
   if (state.campaignStage === 'waves' && state.campaignWave === 1 && !state.waveNoted) {
     state.waveNoted = true;
-    say(state, STORY.vera, WAVE_CLEAR);
+    bark(state, STORY.vera, WAVE_CLEAR);
   }
   if (presentComms(state)) return;
   if (state.campaignStage === 'breakout') {
     const cue = BREAKOUT_DIRECTIONS[state.campaignWave - 1];
     if (cue) {
-      say(state, STORY.vera, cue);
+      // The last direction leads straight into the hangar doors, so it holds like a boss intro.
+      if (state.campaignWave < BREAKOUT_SECTIONS.length) bark(state, STORY.vera, cue);
+      else say(state, STORY.vera, cue);
       presentComms(state);
     }
     if (state.campaignWave < BREAKOUT_SECTIONS.length) {
@@ -1448,7 +1491,7 @@ export function onCampaignBossDown(state: GameState): boolean {
     state.enemyBullets = [];
     state.boss = null;
     const place = STORY_SECTORS[state.campaignSector];
-    sayAs(state, place.miniVoice, place.miniDefeat);
+    sayAs(state, place.miniVoice, place.miniDefeat, false);
     presentComms(state);
     state.campaignStage = 'waves';
     state.campaignWave = SECTOR_MINIBOSS_WAVE + 1;
@@ -1535,6 +1578,8 @@ export function resumeCampaign(state: GameState): void {
   state.commsText = '';
   state.commsMood = '';
   state.commsQueue = [];
+  state.commsHold = false;
+  state.commsForm = -1;
   state.hold = false;
   if (veraFliesWith(state)) placeVera(state);
   else if (state.campaignStage !== 'finale') {
@@ -1591,6 +1636,8 @@ export function clearCampaignRun(state: GameState): void {
   state.commsText = '';
   state.commsMood = '';
   state.commsQueue = [];
+  state.commsHold = false;
+  state.commsForm = -1;
   state.hold = false;
   state.tripwires = [];
   state.robotTimer = 2.2;

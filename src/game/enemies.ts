@@ -1,5 +1,5 @@
 import { BATTLESHIP_HP, BULLET_SPEED, CARRIER_HP, MAX_BULLETS, SECTOR_BANNER, WINGMAN_INTERVAL } from './constants';
-import { burst, explode } from './particles';
+import { burst, explode, pushParticle } from './particles';
 import { warpPace } from './pace';
 import { onCampaignBossDown } from './campaign';
 import { scaledFireWait, scaledHp, scaledSpeed, threatScales } from './threat';
@@ -7,6 +7,7 @@ import { bossBulletSpeed, bossHealth, nextBossScore } from './sectors';
 import type { Boss, Enemy, GameState, PowerKind } from './types';
 import { WAVE_BREAK, bossSectorForWave } from './waves';
 import { settleBossShots, tickHangarDoor, tickSignatureBoss } from './bossAttacks';
+import { BOSS_ART_SIZE, BOSS_DRAW_SIZE, bossArtKey, campaignBossId } from './bossArt';
 
 export function rollPower(roll: number): PowerKind {
   if (roll < 0.18) return 'rapid';
@@ -159,7 +160,7 @@ function fireSpread(state: GameState, x: number, y: number, count: number, width
 }
 
 export function tickHeavyGuns(state: GameState, dt: number): void {
-  if (state.commsText) return;
+  if (state.commsText && state.commsHold) return;
   const pace = warpPace(state);
   for (const enemy of state.enemies) {
     if (enemy.shape === 'robot' && enemy.phase > 0) enemy.phase = Math.max(0, enemy.phase - dt);
@@ -303,7 +304,7 @@ export function startBoss(state: GameState): void {
 export function tickBoss(state: GameState, dt: number): void {
   const boss = state.boss;
   if (!boss || state.mode !== 'playing') return;
-  if (state.commsText) return;
+  if (state.commsText && state.commsHold) return;
   if (state.breakoutBoss && state.campaignStage === 'boss') {
     tickHangarDoor(state, boss, dt);
     return;
@@ -371,6 +372,7 @@ export function damageBoss(state: GameState, amount: number): void {
   if (boss.hp > 0) return;
   const x = boss.x;
   const y = boss.y;
+  startBossFx(state, boss);
   state.boss = null;
   state.enemyBullets = [];
   if (state.runKind === 'campaign') {
@@ -447,4 +449,97 @@ function spawnCometChunk(state: GameState, y: number, tier: number, drift: numbe
     maxHp: hp,
     gun: 999,
   });
+}
+
+
+/** Seconds of freeze-frame when a boss goes down. */
+export const BOSS_HIT_STOP = 0.09;
+/** When each chained blast goes off, in seconds after the kill. The last is the big one. */
+export const BOSS_FX_BLASTS = [0, 0.1, 0.2, 0.32, 0.46, 0.62] as const;
+/** The whole kill: chained blasts, then the shockwave. */
+export const BOSS_FX_LENGTH = 1.3;
+
+const FX_COLORS: Record<string, string> = {
+  hangar: '#FFD36A',
+  forgewarden: '#FF8A3D',
+  bloom: '#FF4FA3',
+  deepmaw: '#3FD0EE',
+  rig: '#3FD9A0',
+  rime: '#DDF4FF',
+  bastion: '#FF3030',
+  prism: '#C478FF',
+  ember: '#FF8A3D',
+  thornbow: '#FF4FA3',
+  lure: '#3FD0EE',
+  borehound: '#3FD9A0',
+  chime: '#DDF4FF',
+  spire: '#FF3030',
+};
+
+/** Capture the dying boss before it is removed: where it was, and the frame that burns out. */
+function startBossFx(state: GameState, boss: Boss): void {
+  const id = campaignBossId(state);
+  let key = '';
+  let w = 96;
+  let h = 96;
+  if (id && id !== 'hangar') {
+    const [aw, ah] = BOSS_ART_SIZE[id];
+    const size = BOSS_DRAW_SIZE[id];
+    const scale = size / Math.max(aw, ah);
+    key = bossArtKey(id, 'hurt');
+    w = aw * scale;
+    h = ah * scale;
+  }
+  const wide = id === 'hangar';
+  state.bossFx = {
+    x: wide ? state.width / 2 : boss.x,
+    y: wide ? boss.y + 39 : boss.y,
+    t: 0,
+    key,
+    w,
+    h,
+    color: (id && FX_COLORS[id]) || '#FFD36A',
+    wide,
+    booms: 0,
+  };
+  state.hitStop = BOSS_HIT_STOP;
+  state.flash = Math.max(state.flash, 0.42);
+  state.shake = 1;
+}
+
+/** Chained blasts across the body, then one big burst. Runs while lines are up, too. */
+export function tickBossFx(state: GameState, dt: number): void {
+  const fx = state.bossFx;
+  if (!fx) return;
+  fx.t += dt;
+  while (fx.booms < BOSS_FX_BLASTS.length && fx.t >= BOSS_FX_BLASTS[fx.booms]) {
+    const last = fx.booms === BOSS_FX_BLASTS.length - 1;
+    fx.booms += 1;
+    if (last) {
+      explode(state, fx.x, fx.y, '#FFFFFF');
+      burst(state, fx.x, fx.y, fx.color, 26);
+      for (let i = 0; i < 18; i += 1) {
+        const angle = (i / 18) * Math.PI * 2;
+        const speed = 220 + state.rng.next() * 160;
+        pushParticle(state, {
+          x: fx.x,
+          y: fx.y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 0.5 + state.rng.next() * 0.3,
+          maxLife: 0.8,
+          r: 2.6 + state.rng.next() * 2,
+          color: i % 2 ? fx.color : '#FFF6D8',
+        });
+      }
+      state.shake = 1;
+      state.flash = Math.max(state.flash, 0.22);
+      continue;
+    }
+    const ox = fx.wide ? (state.rng.next() * 0.9 + 0.05) * state.width - fx.x : (state.rng.next() - 0.5) * fx.w * 0.7;
+    const oy = fx.wide ? (state.rng.next() - 0.5) * 50 : (state.rng.next() - 0.5) * fx.h * 0.6;
+    explode(state, fx.x + ox, fx.y + oy, fx.color);
+    state.shake = Math.max(state.shake, 0.55);
+  }
+  if (fx.t >= BOSS_FX_LENGTH) state.bossFx = null;
 }
