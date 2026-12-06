@@ -4,7 +4,7 @@ import { beamNose } from './beam';
 import { damageBoss } from './enemies';
 import { clamp, easeOut, hits, pointSegmentDistance } from './fieldMath';
 import { burst, explode, pushParticle } from './particles';
-import type { Enemy, GameState, Missile, Pickup } from './types';
+import { isPowerKind, type Enemy, type GameState, type Missile, type Pickup } from './types';
 import { inventoryCap, noteHit, scoreKill } from './endless';
 import { ammoBonus } from './runUpgrades';
 
@@ -290,6 +290,7 @@ function collect(state: GameState, pickup: Pickup): boolean {
     burst(state, pickup.x, pickup.y, '#7EF0FF', 10);
     return true;
   }
+  if (!isPowerKind(pickup.kind)) return true;
   if (state.inventory.length >= inventoryCap(state)) return false;
   state.inventory.push(pickup.kind);
   burst(state, pickup.x, pickup.y, pickup.kind === 'laser' ? '#FF4A2A' : '#FFE7B0', 8);

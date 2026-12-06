@@ -62,7 +62,7 @@ import { burst, explode, pushParticle } from './particles';
 import { driftStars, seedStars } from './stars';
 import { DEFAULT_SHIP } from './ships';
 import { whirlpoolPull } from './bossAttacks';
-import type { Blast, Bomb, Boss, Enemy, EnemyBullet, GameState, Intent, Missile, Pickup, PickupKind, PowerKind, Rng } from './types';
+import { isPowerKind, type Blast, type Bomb, type Boss, type Enemy, type EnemyBullet, type GameState, type Intent, type Missile, type Pickup, type PickupKind, type PowerKind, type Rng } from './types';
 
 export interface Difficulty {
   spawnInterval: number;
@@ -334,6 +334,8 @@ export function resizeGame(state: GameState, width: number, height: number): voi
 
 export function step(state: GameState, intent: Intent, dt: number): void {
   const frame = clamp(dt, 0, 0.05);
+  // Only real power-ups may sit in a slot; a stray 'ammo' once crashed the slot badges.
+  if (!state.inventory.every(isPowerKind)) state.inventory = (state.inventory as unknown[]).filter(isPowerKind);
   if (state.hitStop > 0) {
     // Freeze-frame on a boss kill: nothing moves for a beat.
     state.hitStop = Math.max(0, state.hitStop - frame);

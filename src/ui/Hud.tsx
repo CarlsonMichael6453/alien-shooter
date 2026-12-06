@@ -355,7 +355,7 @@ export function Overlay({
         </View>
       ) : null}
       {model.mode === 'playing' && model.run.banner && !model.run.offer && model.upgradeFlash <= 0 && !model.commsText ? <RunBanner run={model.run} /> : null}
-      {model.mode === 'playing' && !model.run.banner && model.upgradeFlash <= 0 && !model.commsText && !model.levelDone && (model.sectorBanner > 0.15 || model.story) ? (
+      {model.mode === 'playing' && !model.run.banner && !model.run.offer && model.upgradeFlash <= 0 && !model.commsText && !model.levelDone && (model.sectorBanner > 0.15 || model.story) ? (
         <View pointerEvents="none" style={styles.bannerWrap}>
           {model.story && model.story.toLowerCase().startsWith(model.sectorName.toLowerCase()) ? null : (
             <Text style={styles.kicker}>{model.story ? model.sectorName.toUpperCase() : `WAVE ${model.wave}`}</Text>

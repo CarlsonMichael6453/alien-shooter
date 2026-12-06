@@ -276,3 +276,16 @@ describe('ship perks', () => {
     assert.equal(state.shieldHits, 1);
   });
 });
+
+it('an ammo pickup tops up ammo and never lands in a power-up slot', () => {
+  const state = endless();
+  const before = state.ammo;
+  state.pickups.push({ id: 9001, kind: 'ammo', amount: 100, x: state.shipX, y: state.shipY, vy: 0, r: 22, spin: 0 });
+  step(state, idleIntent(), 1 / 60);
+  assert.ok(state.ammo >= before + 100 - 5);
+  assert.ok(!(state.inventory as string[]).includes('ammo'));
+  (state.inventory as string[]).push('ammo');
+  state.pickups = [];
+  step(state, idleIntent(), 1 / 60);
+  assert.ok(!(state.inventory as string[]).includes('ammo'));
+});

@@ -298,7 +298,7 @@ const styles = StyleSheet.create({
   primaryText: { color: '#071018', fontFamily: font, fontWeight: '800', letterSpacing: 1.4 },
   button: { marginTop: 8, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(232, 244, 255, 0.28)', paddingVertical: 11, alignItems: 'center' },
   buttonText: { color: '#E8F4FF', fontFamily: font, fontWeight: '700' },
-  summary: { alignItems: 'center', marginTop: 6 },
-  summaryLine: { color: '#FFD36A', fontFamily: font, fontSize: 12, fontWeight: '800', letterSpacing: 1, textAlign: 'center' },
-  summaryOwned: { color: '#C9D8EA', fontFamily: font, fontSize: 12, lineHeight: 17, textAlign: 'center', marginTop: 4 },
+  summary: { alignItems: 'flex-start', marginTop: 6 },
+  summaryLine: { color: '#FFD36A', fontFamily: font, fontSize: 12, fontWeight: '800', letterSpacing: 1, textAlign: 'left' },
+  summaryOwned: { color: '#C9D8EA', fontFamily: font, fontSize: 12, lineHeight: 17, textAlign: 'left', marginTop: 4 },
 });

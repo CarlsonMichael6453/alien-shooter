@@ -14,13 +14,15 @@ import {
   type Point,
 } from '../game/abilityArt';
 import { shipTheme } from '../game/shipTheme';
+import { ABILITY_THEMES } from '../game/abilityArt';
 
 export function AbilityGlyph({ kind, size, shipId = 'classic' }: { kind: PowerKind; size: number; shipId?: string }) {
   const gid = `ab${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const radius = size / 2 - 1.15;
   const center = size / 2;
   const pack = shipTheme(shipId);
-  const theme = pack.badges[kind];
+  // A kind with no badge (e.g. a stray 'ammo') must never crash the HUD.
+  const theme = pack.badges[kind] ?? ABILITY_THEMES[kind] ?? ABILITY_THEMES.rapid;
   const at = (points: readonly Point[]) => points.map(([x, y]) => `${(x + center).toFixed(2)},${(y + center).toFixed(2)}`).join(' ');
   return (
     <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>

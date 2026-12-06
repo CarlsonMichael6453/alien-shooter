@@ -19,6 +19,11 @@ export interface Tripwire {
 export type PickupKind = 'ammo' | 'rapid' | 'bomb' | 'laser' | 'shield' | 'wingman' | 'warp' | 'missiles';
 
 export type PowerKind = 'rapid' | 'bomb' | 'laser' | 'shield' | 'wingman' | 'warp' | 'missiles';
+export const POWER_KINDS: readonly PowerKind[] = ['rapid', 'bomb', 'laser', 'shield', 'wingman', 'warp', 'missiles'];
+/** True for kinds that can sit in a power-up slot ('ammo' is applied on pickup, never stored). */
+export function isPowerKind(kind: unknown): kind is PowerKind {
+  return typeof kind === 'string' && (POWER_KINDS as readonly string[]).includes(kind);
+}
 
 export interface Enemy {
   id: number;
