@@ -21,6 +21,7 @@ const CROSSFADE = 3;
 function markUi(node: unknown): void {
   const element = node as { setAttribute?: (name: string, value: string) => void } | null;
   element?.setAttribute?.('data-alien-ui', '1');
+  element?.setAttribute?.('data-credits', '1');
 }
 
 /** Scene state for time `t`: which two worlds show, how far through, and the ship's flight. Pure. */
@@ -167,7 +168,7 @@ const styles = StyleSheet.create({
   studio: { color: CYAN, fontSize: 14, fontWeight: '700', letterSpacing: 3, marginTop: 18, textAlign: 'center', textShadowColor: 'rgba(126, 240, 255, 0.5)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 8 },
   header: { color: CYAN, fontSize: 13, fontWeight: '700', letterSpacing: 4, marginBottom: 16, textAlign: 'center' },
   name: { color: '#F4FBFF', fontSize: 24, fontWeight: '800', marginTop: 8, textAlign: 'center', textShadowColor: 'rgba(126, 240, 255, 0.45)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 12 },
-  thanks: { color: '#F4FBFF', fontSize: 25, fontWeight: '800', lineHeight: 34, marginTop: 10, textAlign: 'center', textShadowColor: 'rgba(126, 240, 255, 0.6)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 16 },
+  thanks: { color: '#F4FBFF', fontSize: 20, fontWeight: '800', lineHeight: 30, letterSpacing: 0.5, marginTop: 10, textAlign: 'center', textShadowColor: 'rgba(126, 240, 255, 0.6)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 16 },
   logo: { color: '#F4FBFF', fontSize: 40, fontWeight: '800', letterSpacing: 7, textShadowColor: 'rgba(126, 240, 255, 0.75)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 20 },
   legal: { color: 'rgba(214, 236, 255, 0.72)', fontSize: 11, letterSpacing: 1, marginTop: 20, textAlign: 'center' },
   menuWrap: { position: 'absolute', left: 0, right: 0, bottom: 72, alignItems: 'center' },
