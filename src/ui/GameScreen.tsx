@@ -33,6 +33,7 @@ import { EMPTY_RUN_HUD, Overlay, type DailyInfo, type HudModel, type UiMode } fr
 import { LocalLeaderboard, dailyHistory } from '../leaderboard/leaderboard';
 import { chooseUpgrade, prepareEndless } from '../game/endless';
 import { utcDateKey } from '../game/daily';
+import { DailyStreakStore, EMPTY_STREAK_VIEW, selectedTrail, streakView, type TrailChoice } from '../leaderboard/dailyStreak';
 import { publishDebug } from './gameDebug';
 import { syncAudio } from './syncAudio';
 import { nativeTouchProps, useBrowserInsets, useFinePointer } from './screenInput';
@@ -198,7 +199,10 @@ export function GameScreen() {
   const audioPrev = useRef({ shots: 0, score: 0, lives: 3, blast: false, boss: false, pickups: 0, shield: 0, wing: 0, warp: 0, rapid: 0, laser: 0, enemyShots: 0, missileLeft: 0, primed: false });
   const leaderboardRef = useRef<LocalLeaderboard | null>(null);
   if (!leaderboardRef.current) leaderboardRef.current = new LocalLeaderboard(storeRef.current);
-  const [daily, setDaily] = useState<DailyInfo>({ dateKey: utcDateKey(new Date()), todayBest: null, attempts: 0, history: [], allTime: 0 });
+  const [daily, setDaily] = useState<DailyInfo>({ dateKey: utcDateKey(new Date()), todayBest: null, attempts: 0, history: [], allTime: 0, streak: EMPTY_STREAK_VIEW });
+  const streakStoreRef = useRef<DailyStreakStore | null>(null);
+  if (!streakStoreRef.current) streakStoreRef.current = new DailyStreakStore(storeRef.current);
+  const trailRef = useRef<ReturnType<typeof selectedTrail>>(null);
   const refreshDailyRef = useRef(async () => {});
   refreshDailyRef.current = async () => {
     const board = leaderboardRef.current;
@@ -206,12 +210,15 @@ export function GameScreen() {
     const dateKey = utcDateKey(new Date());
     const boards = await board.load();
     const today = boards.days[dateKey];
+    const streakState = await streakStoreRef.current!.load();
+    trailRef.current = selectedTrail(streakState);
     setDaily({
       dateKey,
       todayBest: today ? today.best : null,
       attempts: today?.attempts ?? 0,
       history: dailyHistory(boards, 7),
       allTime: Math.max(boards.endless?.best ?? 0, profileRef.current.bestScore),
+      streak: streakView(streakState, dateKey),
     });
   };
   const topRef = useRef(14);
@@ -475,6 +482,8 @@ export function GameScreen() {
           );
           startRef.current = false;
           restartRef.current = false;
+          // Streak trail: looks only, so it is set outside the simulation step.
+          state.trailId = trailRef.current;
           if (restarting) controlsRef.current.reanchor(state.shipX, state.shipY);
           if (state.runKind === 'campaign') {
             const progress: CampaignProgress = {
@@ -538,7 +547,10 @@ export function GameScreen() {
             const leaderboard = leaderboardRef.current;
             if (leaderboard) {
               void (async () => {
-                if (state.run.daily) await leaderboard.submit({ kind: 'daily', dateKey: state.run.dateKey }, result);
+                if (state.run.daily) {
+                  await leaderboard.submit({ kind: 'daily', dateKey: state.run.dateKey }, result);
+                  await streakStoreRef.current?.recordRun(state.run.dateKey, result.score);
+                }
                 await leaderboard.submit({ kind: 'endless' }, result);
                 await refreshDailyRef.current();
               })().catch(() => {});
@@ -796,6 +808,9 @@ export function GameScreen() {
               controlsRef.current.clearTransient();
             }}
             daily={daily}
+            onTrail={(choice: TrailChoice) => {
+              void streakStoreRef.current?.setTrail(choice).then(() => refreshDailyRef.current());
+            }}
             onOpenDaily={() => {
               void refreshDailyRef.current();
               openUi('daily', 'none');

@@ -407,6 +407,8 @@ export interface GameState {
   waveBreak: number;
   /** Visual only. Hit size and weapons stay the same for every ship. */
   shipId: string;
+  /** Streak trail painted behind the ship. Looks only; null for none. */
+  trailId: 'ember' | 'comet' | 'ribbon' | 'void' | 'nova' | null;
   spark: number;
   /** When true the simulation is frozen so a frame can be inspected. */
   hold: boolean;

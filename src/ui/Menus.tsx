@@ -8,6 +8,8 @@ import type { PurchasesService } from '../purchases/types';
 import { usePurchasesState } from '../purchases/usePurchases';
 import { SHIPS, shipUnlocked, type ShipStyle } from '../game/ships';
 import { shipPerk } from '../game/perks';
+import { Flame, TierBadge } from './StreakArt';
+import { TIERS } from '../leaderboard/dailyStreak';
 import type { Profile } from './profile';
 import type { InputFamily } from '../input/padMap';
 import { menuBody } from '../input/hints';
@@ -43,9 +45,12 @@ export function MainMenu({
   onPrivacy,
   onDaily,
   dailyBest,
+  dailyStreak = 0,
 }: {
   onDaily: () => void;
   dailyBest: number | null;
+  /** Consecutive UTC days with a finished daily run; 0 hides the flame. */
+  dailyStreak?: number;
   /** Keyboard or controller family when one is the active input; null for touch and mouse. */
   input?: InputFamily | null;
   onPlay: () => void;
@@ -67,9 +72,22 @@ export function MainMenu({
         <Pressable accessibilityRole="button" accessibilityLabel="Endless" onPress={onPlay} style={styles.primary}>
           <Text style={styles.primaryText}>ENDLESS</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Daily challenge" onPress={onDaily} style={styles.button}>
-          <Text style={styles.buttonText}>Daily challenge</Text>
-          <Text style={styles.dailySub}>{dailyBest == null ? 'New run today' : `Today's best ${dailyBest.toLocaleString('en-US')}`}</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={dailyStreak > 0 ? `Daily challenge, ${dailyStreak} day streak` : 'Daily challenge'}
+          onPress={onDaily}
+          style={[styles.button, styles.dailyButton]}
+        >
+          <View style={styles.dailyCopy}>
+            <Text style={styles.buttonText}>Daily challenge</Text>
+            <Text style={styles.dailySub}>{dailyBest == null ? 'New run today' : `Today's best ${dailyBest.toLocaleString('en-US')}`}</Text>
+          </View>
+          {dailyStreak > 0 ? (
+            <View style={styles.dailyStreak}>
+              <Flame size={26} />
+              <Text style={styles.dailyStreakCount}>{dailyStreak}</Text>
+            </View>
+          ) : null}
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -174,8 +192,11 @@ export function ShipSelect({
   entitlements,
   onSelect,
   onClose,
+  streakUnlocked = 0,
   store = purchases,
 }: {
+  /** Streak badges earned so far (0 to 5), shown as a shelf under the title. */
+  streakUnlocked?: number;
   profile: Profile;
   entitlements: Entitlements;
   onSelect: (id: string) => void;
@@ -224,6 +245,12 @@ export function ShipSelect({
       <View style={styles.card}>
         <Text style={styles.kicker}>HANGAR</Text>
         <Text style={styles.menuTitle}>SHIPS</Text>
+        <View style={styles.tierRow}>
+          {TIERS.map((tier, index) => (
+            <TierBadge key={tier.id} id={tier.id} size={26} locked={index >= streakUnlocked} />
+          ))}
+          <Text style={styles.tierLabel}>{streakUnlocked > 0 ? `${TIERS[streakUnlocked - 1].name} trail, on every ship` : 'Daily streak trails'}</Text>
+        </View>
         <Text style={styles.body}>Ember, Violet and Gold carry a small perk in Endless. SuperPink, Festive and MegaDark are optional and change looks only. This game has no ads.</Text>
         {showBundle ? (
           <Pressable accessibilityRole="button" accessibilityLabel={`All three ${bundlePrice}`} onPress={() => { setNotice(null); setOffer('bundle'); }} style={styles.bundle}>
@@ -359,6 +386,12 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  dailyButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  dailyCopy: { alignItems: 'center' },
+  dailyStreak: { position: 'absolute', right: 12, flexDirection: 'row', alignItems: 'center', gap: 2 },
+  dailyStreakCount: { color: '#FFD9A0', fontSize: 16, fontWeight: '800' },
+  tierRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+  tierLabel: { color: '#9BB0C9', fontSize: 11, fontWeight: '700', marginLeft: 4, flexShrink: 1 },
   dailySub: {
     color: '#9BB0C9',
     fontSize: 11,

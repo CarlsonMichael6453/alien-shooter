@@ -37,6 +37,7 @@ import { FireCatcher, LaserAimStick } from './FireControls';
 import { ButtonLayoutBar, EditorBar, SettingsMenu } from './HudMenus';
 import { DailyScreen, EndlessSummary, RunBanner, StreakBody, UpgradePick } from './EndlessUi';
 import type { BoardEntry } from '../leaderboard/leaderboard';
+import type { StreakView, TrailChoice } from '../leaderboard/dailyStreak';
 import { currentPrompts, inputFamily, touchControlsVisible, useInputState } from '../input/inputMode';
 
 export interface HudModel {
@@ -184,6 +185,7 @@ interface Props {
   onChooseUpgrade: (index: number) => void;
   onOpenDaily: () => void;
   onPlayDaily: () => void;
+  onTrail: (choice: TrailChoice) => void;
   daily: DailyInfo;
 }
 
@@ -194,6 +196,7 @@ export interface DailyInfo {
   attempts: number;
   history: BoardEntry[];
   allTime: number;
+  streak: StreakView;
 }
 
 const GHOSTS: PowerKind[] = ['rapid', 'bomb', 'laser'];
@@ -274,6 +277,7 @@ export function Overlay({
   onChooseUpgrade,
   onOpenDaily,
   onPlayDaily,
+  onTrail,
   daily,
 }: Props) {
   const playing = model.mode === 'playing';
@@ -394,6 +398,7 @@ export function Overlay({
           onPrivacy={onOpenPrivacy}
           onDaily={onOpenDaily}
           dailyBest={daily.todayBest}
+          dailyStreak={daily.streak.current}
         />
       ) : null}
       {playing && model.run.offer && ui === 'none' ? <UpgradePick run={model.run} onChoose={onChooseUpgrade} /> : null}
@@ -404,6 +409,8 @@ export function Overlay({
           attempts={daily.attempts}
           history={daily.history}
           allTime={daily.allTime}
+          streak={daily.streak}
+          onTrail={onTrail}
           onPlay={onPlayDaily}
           onClose={onCloseUi}
         />
@@ -417,7 +424,7 @@ export function Overlay({
       {ui === 'none' && model.mode !== 'ready' ? <GearButton rect={gear} onPress={onOpenSettings} /> : null}
       {ui === 'pause' ? <PauseMenu onResume={onResume} onSettings={onOpenSettings} onQuit={onQuit} notes={model.endless ? model.run.owned : []} /> : null}
       {ui === 'scores' ? <ScoreBoard profile={profile} onClose={onCloseUi} /> : null}
-      {ui === 'ships' ? <ShipSelect profile={profile} entitlements={entitlements} onSelect={onSelectShip} onClose={onCloseUi} /> : null}
+      {ui === 'ships' ? <ShipSelect profile={profile} entitlements={entitlements} onSelect={onSelectShip} onClose={onCloseUi} streakUnlocked={daily.streak.unlocked} /> : null}
       {ui === 'privacy' ? <PrivacyPage onClose={onCloseUi} /> : null}
       {ui === 'settings' ? (
         <SettingsMenu
