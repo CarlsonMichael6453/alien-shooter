@@ -46,17 +46,23 @@ async function openCredits(browser, profile) {
   page.on('pageerror', (error) => errors.push(String(error)));
   await page.goto(`${base}?debug=1&sector=credits`, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.__ALIEN__);
-  if (cpu > 1) {
-    const cdp = await context.newCDPSession(page);
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
-  }
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Performance.enable');
+  if (cpu > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
   await page.getByRole('button', { name: /campaign/i }).first().click();
   await page.waitForSelector('[data-credits]');
-  return { context, page, errors };
+  return { context, page, errors, cdp };
+}
+
+async function busy(cdp) {
+  const { metrics } = await cdp.send('Performance.getMetrics');
+  const get = (name) => metrics.find((metric) => metric.name === name)?.value ?? 0;
+  return { script: get('ScriptDuration'), task: get('TaskDuration'), layout: get('LayoutDuration'), style: get('RecalcStyleDuration') };
 }
 
 async function measure(browser, profile) {
-  const { context, page, errors } = await openCredits(browser, profile);
+  const { context, page, errors, cdp } = await openCredits(browser, profile);
+  const before = await busy(cdp);
   const result = await page.evaluate(
     ({ seconds, line }) =>
       new Promise((resolve) => {
@@ -94,8 +100,14 @@ async function measure(browser, profile) {
       }),
     { seconds: 14, line: LINE },
   );
+  const after = await busy(cdp);
+  const perSecond = (key) => (((after[key] - before[key]) * 1000) / 14).toFixed(0);
   const s = stats(result.times);
   const moved = result.tops.length ? Math.max(...result.tops) - Math.min(...result.tops) : -1;
+  report(
+    `Credits main thread ${profile.name}`,
+    `busy ${perSecond('task')} ms per second (script ${perSecond('script')}, style ${perSecond('style')}, layout ${perSecond('layout')}).`,
+  );
   report(
     `Credits ${profile.name}`,
     `${s.fps} fps, p95 ${s.p95} ms, worst ${s.max} ms, ${s.long} frames over 50 ms (${s.frames} frames). ` +
