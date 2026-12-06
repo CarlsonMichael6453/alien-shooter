@@ -1,7 +1,8 @@
-import { useEffect, useId } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, ClipPath, Defs, Ellipse, G, Line, Path, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { upgradeDef, type UpgradeId } from '../game/runUpgrades';
+import { padDirHeld, padNavOwns, padSouthHeld, upgradeIndexFromKey, upgradeIndexFromPad } from '../game/upgradeInput';
 import { formatMultiplier } from '../game/streak';
 import { dailySetup, dateLabel } from '../game/daily';
 import { twistById } from '../game/twists';
@@ -136,49 +137,131 @@ export function RunBanner({ run }: { run: RunHud }) {
   );
 }
 
-/** Pick one of three upgrades. The fight waits until a card is tapped (or 1, 2, 3 on a keyboard). */
+/** Pick one of three upgrades. The fight waits until a card is tapped, 1–3 / X Y B, or d-pad + A. */
 export function UpgradePick({ run, onChoose }: { run: RunHud; onChoose: (index: number) => void }) {
   const offer = run.offer ?? [];
+  const rootRef = useRef<View | null>(null);
+  const [focus, setFocus] = useState(0);
+  const focusRef = useRef(0);
+  focusRef.current = focus;
+  const chooseRef = useRef(onChoose);
+  chooseRef.current = onChoose;
+  const count = offer.length;
   useEffect(() => {
-    if (Platform.OS !== 'web') return;
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const onKey = (event: KeyboardEvent) => {
-      const index = ['Digit1', 'Digit2', 'Digit3'].indexOf(event.code);
-      if (index >= 0 && index < offer.length) {
+      if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+      const direct = upgradeIndexFromKey(event.code, count);
+      if (direct != null) {
         event.preventDefault();
         event.stopPropagation();
-        onChoose(index);
+        chooseRef.current(direct);
+        return;
+      }
+      if (event.code === 'ArrowUp' || event.code === 'KeyW') {
+        event.preventDefault();
+        setFocus((i) => (i + count - 1) % count);
+        return;
+      }
+      if (event.code === 'ArrowDown' || event.code === 'KeyS' || event.code === 'Tab') {
+        event.preventDefault();
+        setFocus((i) => (event.shiftKey && event.code === 'Tab' ? (i + count - 1) % count : (i + 1) % count));
+        return;
+      }
+      if (event.code === 'Enter' || event.code === 'NumpadEnter' || event.code === 'Space') {
+        // When the shared pad navigator already owns focus it will click the card itself.
+        if (padNavOwns(rootNode())) return;
+        event.preventDefault();
+        event.stopPropagation();
+        chooseRef.current(focusRef.current);
       }
     };
+    const rootNode = (): HTMLElement | null => {
+      const node = rootRef.current as unknown as { querySelector?: (sel: string) => unknown } | null;
+      return node as unknown as HTMLElement | null;
+    };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [offer.join(), onChoose]);
+
+    // Gamepad: X/Y/B always pick a card. D-pad + A only when AS-78 is not already driving focus.
+    let frame = 0;
+    const prev = { face: -1, south: false, axis: false };
+    const tick = () => {
+      frame = requestAnimationFrame(tick);
+      if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return;
+      let pads: Array<Gamepad | null> = [];
+      try {
+        pads = Array.from(navigator.getGamepads());
+      } catch {
+        return;
+      }
+      const buttons: Array<{ pressed?: boolean; value?: number }> = [];
+      const axes = [0, 0];
+      for (const pad of pads) {
+        if (!pad || !pad.connected) continue;
+        pad.buttons.forEach((button, index) => {
+          const cur = buttons[index] ?? { pressed: false, value: 0 };
+          buttons[index] = { pressed: cur.pressed || button.pressed, value: Math.max(cur.value ?? 0, button.value) };
+        });
+        if (Math.abs(pad.axes[1] ?? 0) > Math.abs(axes[1])) axes[1] = pad.axes[1] ?? 0;
+      }
+      const face = upgradeIndexFromPad(buttons, count);
+      if (face != null && face !== prev.face) chooseRef.current(face);
+      prev.face = face ?? -1;
+      if (padNavOwns(rootNode())) {
+        prev.south = padSouthHeld(buttons);
+        prev.axis = true;
+        return;
+      }
+      const step = padDirHeld(buttons, axes, prev.axis);
+      if (step.dir !== 0 && !prev.axis) setFocus((i) => (i + step.dir + count) % count);
+      prev.axis = step.latch;
+      const south = padSouthHeld(buttons);
+      if (south && !prev.south) chooseRef.current(focusRef.current);
+      prev.south = south;
+    };
+    frame = requestAnimationFrame(tick);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      cancelAnimationFrame(frame);
+    };
+  }, [count]);
+  const markRoot = (node: unknown) => {
+    markUi(node);
+    rootRef.current = node as View | null;
+    const element = node as { setAttribute?: (name: string, value: string) => void } | null;
+    element?.setAttribute?.('data-alien-menu', 'upgrade');
+  };
+  const prompts = ['1 / X', '2 / Y', '3 / B'];
   return (
-    <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.fill, styles.scrim]}>
+    <View ref={markRoot} collapsable={false} pointerEvents="auto" style={[styles.fill, styles.scrim]}>
       <View style={styles.pickWrap}>
         <Text style={styles.kicker}>BOSS DOWN</Text>
         <Text style={styles.pickTitle}>CHOOSE AN UPGRADE</Text>
         {offer.map((id, index) => {
           const def = upgradeDef(id);
+          const on = index === focus;
           return (
             <Pressable
               key={`${id}-${index}`}
               accessibilityRole="button"
               accessibilityLabel={`${def.name}. ${def.text}`}
+              accessibilityState={{ selected: on }}
               onPress={() => onChoose(index)}
-              style={({ pressed }) => [styles.pickCard, pressed ? styles.pickCardOn : null]}
+              style={({ pressed }) => [styles.pickCard, on || pressed ? styles.pickCardOn : null]}
             >
               <UpgradeGlyph id={id} size={52} />
               <View style={styles.pickCopy}>
                 <View style={styles.pickNameRow}>
                   <Text style={styles.pickName}>{def.name}</Text>
                   {run.offerLevels[index] ? <Text style={styles.pickLevel}>{run.offerLevels[index]}</Text> : null}
+                  <Text style={styles.pickKey}>{prompts[index]}</Text>
                 </View>
                 <Text style={styles.pickText}>{def.text}</Text>
               </View>
             </Pressable>
           );
         })}
-        <Text style={styles.pickHint}>Upgrades last until the run ends.</Text>
+        <Text style={styles.pickHint}>Upgrades last until the run ends. 1 / X, 2 / Y, 3 / B, or move and confirm.</Text>
       </View>
     </View>
   );
@@ -205,7 +288,7 @@ export function DailyScreen({
   const setup = dailySetup(dateKey);
   const twist = twistById(setup.twist);
   return (
-    <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.fill, styles.scrim, styles.center]}>
+    <View ref={(node) => { markUi(node); (node as { setAttribute?: (n: string, v: string) => void } | null)?.setAttribute?.('data-alien-menu', 'daily'); }} collapsable={false} pointerEvents="auto" style={[styles.fill, styles.scrim, styles.center]}>
       <View style={styles.card}>
         <Text style={styles.kicker}>DAILY CHALLENGE · {dateLabel(dateKey).toUpperCase()}</Text>
         <Text style={styles.cardTitle}>SAME RUN FOR EVERYONE</Text>
@@ -239,7 +322,7 @@ export function DailyScreen({
         <Pressable accessibilityRole="button" accessibilityLabel="Play daily challenge" onPress={onPlay} style={styles.primary}>
           <Text style={styles.primaryText}>PLAY DAILY</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={onClose} style={styles.button}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.button}>
           <Text style={styles.buttonText}>Close</Text>
         </Pressable>
       </View>
@@ -282,6 +365,7 @@ const styles = StyleSheet.create({
   pickName: { color: '#F4FBFF', fontFamily: font, fontSize: 17, fontWeight: '800' },
   pickLevel: { color: '#FFD36A', fontFamily: font, fontSize: 12, fontWeight: '800' },
   pickText: { color: '#C9D8EA', fontFamily: font, fontSize: 14, lineHeight: 19, marginTop: 2 },
+  pickKey: { color: '#7EF0FF', fontFamily: font, fontSize: 11, fontWeight: '800', letterSpacing: 0.6, marginLeft: 'auto' },
   pickHint: { color: '#9BB0C9', fontFamily: font, fontSize: 12, textAlign: 'center', marginTop: 4 },
   card: { width: '100%', maxWidth: 360, maxHeight: '90%', borderRadius: 22, borderWidth: 1, borderColor: 'rgba(126, 240, 255, 0.35)', backgroundColor: 'rgba(8, 14, 28, 0.95)', padding: 18 },
   cardTitle: { color: '#F4FBFF', fontFamily: font, fontSize: 24, fontWeight: '800', letterSpacing: 1, textAlign: 'center', marginTop: 6, marginBottom: 8 },
