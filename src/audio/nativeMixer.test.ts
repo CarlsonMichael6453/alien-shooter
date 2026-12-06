@@ -43,6 +43,9 @@ test('every world and every ship theme has a normal and a boss loop', () => {
   assert.equal(musicTrack('ember', false, null), 'music-ship-default');
   assert.equal(musicTrack('megadark', true, null), 'music-ship-megadark-boss');
   assert.equal(musicTrack('megadark', true, 'tide'), 'music-tide-boss');
+  assert.equal(musicTrack('classic', false, 'credits'), 'music-credits');
+  assert.ok(names.has('music-credits'));
+  assert.ok(entries.find((e) => e.name === 'music-credits')?.loop);
 });
 
 test('loops are whole AAC frames, so the decoder adds no gap at the loop point', () => {

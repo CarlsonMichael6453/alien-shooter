@@ -1,3 +1,4 @@
+import { nextWaveClearLine } from './waveClear';
 import { markCheckpoint } from './checkpoint';
 import { noteAmmoDouble, scaledHp, scaledSpeed } from './threat';
 import type { CampaignCheckpoint, GameState, Tripwire } from './types';
@@ -26,7 +27,6 @@ import {
   SHATTER,
   SHATTER_LINES,
   SOCKET_LINE,
-  WAVE_CLEAR,
   STORY,
   STORY_SECTORS,
   VERA_JOIN,
@@ -104,13 +104,16 @@ export function devCampaignFromLocation(search: string): boolean {
 }
 
 /** `?sector=1`..`6`, `breakout`, `finale`, or `asteroids`. */
-export function devSectorFromLocation(search: string): number | 'breakout' | 'finale' | 'asteroids' | null {
+export function devSectorFromLocation(search: string): number | 'breakout' | 'finale' | 'asteroids' | 'ending' | 'credits' | null {
   const raw = new URLSearchParams(search).get('sector');
   if (raw == null) return null;
   const text = raw.trim().toLowerCase();
   if (text === 'finale') return 'finale';
   if (text === 'breakout') return 'breakout';
   if (text === 'asteroids') return 'asteroids';
+  // ?sector=ending and ?sector=credits both jump to the end of the campaign, which rolls the credits.
+  if (text === 'ending') return 'ending';
+  if (text === 'credits') return 'credits';
   const value = Number(text);
   if (!Number.isFinite(value)) return null;
   const index = Math.floor(value) - 1;
@@ -574,6 +577,12 @@ function finishFinale(state: GameState): void {
   state.introText = ENDING_LINES.join(' ');
   state.introTimer = 0;
   clearComms(state);
+}
+
+/** Dev jump: the campaign as it stands the moment the Prism Engine falls. */
+export function beginEnding(state: GameState): void {
+  beginFinale(state);
+  finishFinale(state);
 }
 
 export function beginFinale(state: GameState, stage = 1): void {
@@ -1187,7 +1196,8 @@ export function tickCampaign(state: GameState, dt: number): void {
   if (state.enemies.length > 0) return;
   if (state.campaignStage === 'waves' && state.campaignWave === 1 && !state.waveNoted) {
     state.waveNoted = true;
-    bark(state, STORY.vera, WAVE_CLEAR);
+    const clear = nextWaveClearLine(() => state.rng.next());
+    if (clear) bark(state, STORY.vera, clear);
   }
   if (presentComms(state)) return;
   if (state.campaignStage === 'breakout') {

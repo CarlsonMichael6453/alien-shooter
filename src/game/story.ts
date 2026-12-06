@@ -194,8 +194,7 @@ export const VERA_LEAVES: VeraLine = {
   mood: 'smiling',
 };
 
-/** Spoken once, in the quiet after the first wave of a sector. */
-export const WAVE_CLEAR: VeraLine = { text: 'That wave is down. Stay with me.', mood: 'smiling' };
+/** The line after a sector's first wave lives in waveClear.ts: said once, then varied. */
 
 export const ROSE_OPEN: VeraLine = {
   text: 'Rosefall is SuperPink space. Pink hulls, little bows, and every one of them shoots.',
@@ -295,10 +294,13 @@ export const BETRAYAL_LINES: { name: string; text: string; mood: VeraMood; form:
 /** The MegaDark leader confirms the truth as the six factions arrive. */
 export const ALLY_CONFIRM_LINE = 'We told you, pilot. We were only ever defending our light. Now — let\'s take it back.';
 
+/** The last closing line of the campaign, shown at the start of the credits. Edit this string to change the wording. */
+export const ENDING_CLOSE_LINE = 'The hidden paths between worlds are safe once more.';
+
 export const ENDING_LINES = [
   'The Prism Engine goes quiet.',
   'The sector map lights back up, one world at a time.',
-  'The Veil Routes are just roads again.',
+  ENDING_CLOSE_LINE,
 ];
 
 /** Marshal Nox's gift in the last finale stage: a red nova that bursts from the ship. */

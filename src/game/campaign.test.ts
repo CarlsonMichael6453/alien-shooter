@@ -3,9 +3,10 @@ import { describe, it } from 'node:test';
 import { collide } from './combat';
 import { tickHeavyGuns } from './enemies';
 import { createGame, idleIntent, makeEnemy, step } from './logic';
+import { FRESH_WAVE_CLEAR, setWaveClearMemory, WAVE_CLEAR_FIRST } from './waveClear';
 import { shipUnlocked } from './ships';
 import { EMPTY_ENTITLEMENTS } from './premium';
-import { BREAKOUT_WIRES, DRIFT_OPEN, STORY_SECTORS, ALLY_RETURNS, BETRAYAL_LINES, BREAKOUT_CLEAR, BREAKOUT_DIRECTIONS, CELL_COMMAND, DARK_OPEN, INTRO_TEXT, PROLOGUE_LINES, ROSE_OPEN, SHATTER_LINES, SOCKET_LINE, VERA_JOIN, VERA_LEAVES, WAVE_CLEAR } from './story';
+import { BREAKOUT_WIRES, DRIFT_OPEN, STORY_SECTORS, ALLY_RETURNS, BETRAYAL_LINES, BREAKOUT_CLEAR, BREAKOUT_DIRECTIONS, CELL_COMMAND, DARK_OPEN, INTRO_TEXT, PROLOGUE_LINES, ROSE_OPEN, SHATTER_LINES, SOCKET_LINE, VERA_JOIN, VERA_LEAVES } from './story';
 import {
   CAMPAIGN_SECTORS,
   CAMPAIGN_UNLOCK_SCORE,
@@ -75,6 +76,8 @@ describe('campaign mode', () => {
     assert.equal(devSectorFromLocation('?sector=finale'), 'finale');
     assert.equal(devSectorFromLocation('?sector=asteroids'), 'asteroids');
     assert.equal(devSectorFromLocation('?sector=breakout'), 'breakout');
+    assert.equal(devSectorFromLocation('?sector=ending'), 'ending');
+    assert.equal(devSectorFromLocation('?sector=credits'), 'credits');
     assert.equal(devSectorFromLocation(''), null);
   });
 
@@ -244,6 +247,7 @@ describe('campaign mode', () => {
   });
 
   it('waits for a clear field, then shows Vera between waves without stopping the next one', () => {
+    setWaveClearMemory({ ...FRESH_WAVE_CLEAR }, null);
     const state = createGame(390, 700);
     beginCampaign(state, 0);
     // Sector 1 now opens with the Aurelith lesson queue; drain it for this test.
@@ -261,7 +265,7 @@ describe('campaign mode', () => {
     assert.equal(state.hold, false);
     state.enemies = [];
     tickCampaign(state, 0.2);
-    assert.equal(state.commsText, WAVE_CLEAR.text);
+    assert.equal(state.commsText, WAVE_CLEAR_FIRST.text);
     assert.equal(state.commsMood, 'smiling');
     assert.equal(state.commsName, 'Vera');
     // A bark: the line plays over the next wave instead of stopping the fight.

@@ -71,6 +71,7 @@ export const NATIVE_SOUNDS = {
   'music-umbra-boss': { asset: require('../../assets/audio/music-umbra-boss.m4a'), seconds: 12.5852, loop: true },
   'music-finale': { asset: require('../../assets/audio/music-finale.m4a'), seconds: 10.8902, loop: true },
   'music-finale-boss': { asset: require('../../assets/audio/music-finale-boss.m4a'), seconds: 8.9165, loop: true },
+  'music-credits': { asset: require('../../assets/audio/music-credits.m4a'), seconds: 73.6073, loop: true },
   'music-ship-default': { asset: require('../../assets/audio/music-ship-default.m4a'), seconds: 9.5898, loop: true },
   'music-ship-default-boss': { asset: require('../../assets/audio/music-ship-default-boss.m4a'), seconds: 8.0573, loop: true },
   'music-ship-superpink': { asset: require('../../assets/audio/music-ship-superpink.m4a'), seconds: 14.3964, loop: true },
