@@ -452,3 +452,105 @@ describe('joystick controls', () => {
     assert.ok(Math.abs(diagonal.x - diagonal.y) < 1e-9);
   });
 });
+
+describe('gamepad input', () => {
+  const idle = { moveX: 0, moveY: 0, fire: false, aimActive: false, aimX: 0, aimY: 0 };
+
+  it('steers with an analog stick', () => {
+    const controls = new Controls();
+    controls.setPad({ ...idle, moveX: 0.5, moveY: -0.25 });
+    const frame = controls.frame();
+    assert.equal(frame.stickX, 0.5);
+    assert.equal(frame.stickY, -0.25);
+    assert.equal(frame.moveActive, false);
+  });
+
+  it('fires while the pad fires, and stops when it lets go', () => {
+    const controls = new Controls();
+    assert.equal(controls.frame().firing, false);
+    controls.setPad({ ...idle, fire: true });
+    assert.equal(controls.frame().firing, true);
+    controls.setPad({ ...idle });
+    assert.equal(controls.frame().firing, false);
+    controls.setPad(null);
+    assert.equal(controls.frame().stickX, 0);
+  });
+
+  it('lets a finger on the drag steer win over the pad', () => {
+    const controls = new Controls();
+    controls.setScheme('drag');
+    controls.pointerDown(1, 10, 10, 100, 100);
+    controls.setPad({ ...idle, moveX: 1 });
+    const frame = controls.frame();
+    assert.equal(frame.moveActive, true);
+    assert.equal(frame.stickX, 0);
+  });
+
+  it('lets a finger on the touch stick win over the pad', () => {
+    const controls = new Controls();
+    controls.setScheme('joystick');
+    controls.setActionRects({ x: 0, y: 500, w: 120, h: 120 }, null);
+    controls.pointerDown(1, 110, 560, 100, 100);
+    controls.setPad({ ...idle, moveX: -1 });
+    assert.ok(controls.frame().stickX > 0);
+  });
+
+  it('keeps a touch fire finger and a pad trigger both firing', () => {
+    const controls = new Controls();
+    controls.setActionRects(null, { x: 300, y: 500, w: 80, h: 80 });
+    controls.pointerDown(2, 320, 520, 100, 100);
+    controls.setPad({ ...idle, fire: true });
+    controls.pointerUp(2);
+    assert.equal(controls.frame().firing, true);
+  });
+
+  it('asks for a power-up slot by index, once', () => {
+    const controls = new Controls();
+    controls.requestPower(2);
+    assert.equal(controls.consumePower(), 2);
+    assert.equal(controls.consumePower(), null);
+    controls.requestPower(3);
+    controls.requestPower(-1);
+    controls.requestPower(0.5);
+    assert.equal(controls.consumePower(), null);
+  });
+
+  it('aims the laser with the right stick', () => {
+    const controls = new Controls();
+    controls.setPad({ ...idle, aimActive: true, aimX: 1, aimY: 0 });
+    const frame = controls.frame();
+    assert.equal(frame.laserAimActive, true);
+    assert.ok(frame.laserAimX > 0);
+    controls.setPad({ ...idle });
+    assert.equal(controls.frame().laserAimActive, false);
+  });
+
+  it('forgets the pad when input is cleared for a menu', () => {
+    const controls = new Controls();
+    controls.setPad({ ...idle, moveX: 1, fire: true });
+    controls.clearTransient();
+    assert.equal(controls.frame().firing, false);
+    assert.equal(controls.frame().stickX, 0);
+  });
+});
+
+describe('keyboard laser aim', () => {
+  it('swings the beam left with Q, right with E, and up with both', () => {
+    const controls = new Controls();
+    assert.equal(controls.frame().laserAimActive, false);
+    controls.keyDown('KeyQ');
+    const left = controls.frame();
+    assert.equal(left.laserAimActive, true);
+    assert.ok(left.laserAimX < 0 && left.laserAimY < 0);
+    controls.keyUp('KeyQ');
+    controls.keyDown('KeyE');
+    assert.ok(controls.frame().laserAimX > 0);
+    controls.keyDown('KeyQ');
+    const both = controls.frame();
+    assert.equal(both.laserAimX, 0);
+    assert.ok(both.laserAimY < 0);
+    controls.keyUp('KeyQ');
+    controls.keyUp('KeyE');
+    assert.equal(controls.frame().laserAimActive, false);
+  });
+});

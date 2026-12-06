@@ -1,4 +1,5 @@
 import { DRAG_FOLLOW } from './constants';
+import { LASER_AIM_RADIUS } from './laserAim';
 
 /** Fraction of the stick radius that does not move the ship. */
 export const STICK_DEAD_ZONE = 0.09;
@@ -52,6 +53,16 @@ export interface BombRect {
   h: number;
 }
 
+/** One frame of gamepad input. Steering is analog in [-1, 1]; aim is the right stick, already dead-zoned. */
+export interface PadControl {
+  moveX: number;
+  moveY: number;
+  fire: boolean;
+  aimActive: boolean;
+  aimX: number;
+  aimY: number;
+}
+
 export type PointerRole = 'play' | 'power' | 'chrome';
 export type ControlScheme = 'joystick' | 'drag';
 
@@ -89,6 +100,7 @@ export class Controls {
   private scheme: ControlScheme = 'drag';
   private powerRequest: number | null = null;
   private chromeRequest = false;
+  private pad: PadControl | null = null;
 
   setScheme(scheme: ControlScheme): void {
     if (this.scheme === scheme) return;
@@ -111,6 +123,17 @@ export class Controls {
 
   setChromeRects(rects: BombRect[]): void {
     this.chromeRects = rects;
+  }
+
+  /** Gamepad input for this frame, or null when no pad is steering. Touch and mouse keep priority while held. */
+  setPad(pad: PadControl | null): void {
+    this.pad = pad;
+  }
+
+  /** A gamepad button asked for power-up slot 0 to 2. Same request a tap on the icon makes. */
+  requestPower(slot: number): void {
+    if (!Number.isInteger(slot) || slot < 0 || slot > 2) return;
+    this.powerRequest = slot;
   }
 
   consumePower(): number | null {
@@ -363,6 +386,7 @@ export class Controls {
     this.hoverActive = false;
     this.powerRequest = null;
     this.chromeRequest = false;
+    this.pad = null;
   }
 
   /** Keep the ship from jumping after a restart or a resize while a finger is down. */
@@ -411,6 +435,12 @@ export class Controls {
     }
 
     const keyFire = this.keys.has('Space') || this.keys.has('KeyJ');
+    const pad = this.pad;
+    // A finger on the stick or dragging the ship wins; otherwise the pad steers.
+    if (pad && !moveActive && !stickHeld) {
+      stickX = pad.moveX;
+      stickY = pad.moveY;
+    }
     let fireDragX = 0;
     let fireDragY = 0;
     if (this.fireId != null) {
@@ -424,7 +454,7 @@ export class Controls {
       moveActive,
       targetX,
       targetY,
-      firing: this.fireId != null || this.mouseFire || keyFire,
+      firing: this.fireId != null || this.mouseFire || keyFire || (pad?.fire ?? false),
       keyX: moveActive || stickHeld ? 0 : keyX,
       keyY: moveActive || stickHeld ? 0 : keyY,
       fireDragX,
@@ -441,12 +471,31 @@ export class Controls {
   private laserAim(): { laserAimActive: boolean; laserAimX: number; laserAimY: number } {
     const rect = this.laserRect;
     const track = this.laserId == null ? undefined : this.pointers.get(this.laserId);
-    if (!rect || !track) return { laserAimActive: false, laserAimX: 0, laserAimY: 0 };
+    if (!rect || !track) return this.deviceAim();
     return {
       laserAimActive: true,
       laserAimX: track.x - (rect.x + rect.w / 2),
       laserAimY: track.y - (rect.y + rect.h / 2),
     };
+  }
+
+  /**
+   * Laser aim from the right stick, or Q and E on a keyboard (Q swings left, E right, both is
+   * straight up). Expressed as a stick offset so the simulation sees the same thing a thumb makes.
+   */
+  private deviceAim(): { laserAimActive: boolean; laserAimX: number; laserAimY: number } {
+    const pad = this.pad;
+    if (pad?.aimActive) {
+      return { laserAimActive: true, laserAimX: pad.aimX * LASER_AIM_RADIUS, laserAimY: pad.aimY * LASER_AIM_RADIUS };
+    }
+    const left = this.keys.has('KeyQ');
+    const right = this.keys.has('KeyE');
+    if (left || right) {
+      const swing = left && right ? 0 : left ? -1 : 1;
+      const r = LASER_AIM_RADIUS;
+      return { laserAimActive: true, laserAimX: swing * r * 0.75, laserAimY: -r * (swing === 0 ? 1 : 0.65) };
+    }
+    return { laserAimActive: false, laserAimX: 0, laserAimY: 0 };
   }
 
   private claimPad(id: number, x: number, y: number, shipX: number, shipY: number): PointerRole {
