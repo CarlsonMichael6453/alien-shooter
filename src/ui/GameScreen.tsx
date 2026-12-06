@@ -234,7 +234,7 @@ export function GameScreen() {
   onPressRef.current = () => {
     const current = stateRef.current;
     const mode = current?.mode;
-    // A campaign run never restarts from a tap: death has Retry, the ending has Main Menu and Credits.
+    // A campaign run never restarts from a tap: death has Retry, and the ending rolls the credits.
     const campaignDeath = current?.runKind === 'campaign';
     if (mode === 'ready') startRef.current = true;
     else if (mode === 'over' && !campaignDeath) restartRef.current = true;
@@ -485,6 +485,9 @@ export function GameScreen() {
           // Streak trail: looks only, so it is set outside the simulation step.
           state.trailId = trailRef.current;
           if (restarting) controlsRef.current.reanchor(state.shipX, state.shipY);
+          if (state.mode === 'over' && state.campaignCleared && campaignScreenRef.current !== 'credits') {
+            setCampaignScreen('credits');
+          }
           if (state.runKind === 'campaign') {
             const progress: CampaignProgress = {
               sector: state.campaignSector,
@@ -698,11 +701,12 @@ export function GameScreen() {
   };
 
   const inventoryCount = Math.max(3, stateRef.current?.inventory.length ?? 0);
-  const storyQuiet = campaignScreen === 'intro' || campaignScreen === 'transmission' || campaignScreen === 'prologue';
+  const storyQuiet = campaignScreen === 'intro' || campaignScreen === 'transmission' || campaignScreen === 'prologue' || campaignScreen === 'credits';
   storyQuietRef.current = storyQuiet;
   useEffect(() => {
-    if (storyQuiet) audio.rest();
-  }, [storyQuiet]);
+    // Credits plays its own theme; do not cut it when the roll opens.
+    if (storyQuiet && campaignScreen !== 'credits') audio.rest();
+  }, [storyQuiet, campaignScreen]);
 
   return (
     <View
@@ -846,8 +850,7 @@ export function GameScreen() {
               const search = Platform.OS === 'web' ? (globalThis.location?.search ?? '') : '';
               const jump = devSectorFromLocation(search);
               if (jump === 'finale') beginFinale(current);
-              else if (jump === 'ending') beginEnding(current);
-              else if (jump === 'credits') {
+              else if (jump === 'ending' || jump === 'credits') {
                 beginEnding(current);
                 setCampaignScreen('credits');
               }
@@ -891,7 +894,6 @@ export function GameScreen() {
               if (current && saved) resumeCheckpoint(current, saved);
               else restartRef.current = true;
             }}
-            onCredits={() => setCampaignScreen('credits')}
             onMenu={() => {
               const current = stateRef.current;
               if (current) quitToMenu(current);

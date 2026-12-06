@@ -111,7 +111,7 @@ export function devSectorFromLocation(search: string): number | 'breakout' | 'fi
   if (text === 'finale') return 'finale';
   if (text === 'breakout') return 'breakout';
   if (text === 'asteroids') return 'asteroids';
-  // ?sector=ending shows the end screen; ?sector=credits goes straight to the roll.
+  // ?sector=ending and ?sector=credits both jump to the end of the campaign, which rolls the credits.
   if (text === 'ending') return 'ending';
   if (text === 'credits') return 'credits';
   const value = Number(text);

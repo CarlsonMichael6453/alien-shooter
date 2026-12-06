@@ -11,7 +11,7 @@ export const WAVE_CLEAR_FIRST: VeraLine = { text: 'That wave is down. Stay with 
 
 export const WAVE_CLEAR_LINES: readonly VeraLine[] = [
   { text: 'Nice flying, scout. Keep it up.', mood: 'smiling' },
-  { text: 'First wave done. Eyes up.', mood: 'smiling' },
+  { text: "Sky's clear for now. Eyes up.", mood: 'smiling' },
   { text: 'Clean work. More are coming.', mood: 'smiling' },
   { text: "That's the way. Stay sharp.", mood: 'smiling' },
   { text: 'Good. Catch your breath, then keep moving.', mood: 'neutral' },

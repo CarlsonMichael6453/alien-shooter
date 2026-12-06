@@ -175,7 +175,6 @@ interface Props {
   onRestart: () => void;
   onRetry: () => void;
   onMenu: () => void;
-  onCredits: () => void;
   onOpenScores: () => void;
   onOpenShips: () => void;
   onOpenPrivacy: () => void;
@@ -267,7 +266,6 @@ export function Overlay({
   onRestart,
   onRetry,
   onMenu,
-  onCredits,
   onOpenScores,
   onOpenShips,
   onOpenPrivacy,
@@ -415,7 +413,7 @@ export function Overlay({
           onClose={onCloseUi}
         />
       ) : null}
-      {model.mode === 'over' && ui === 'none' ? <GameOver model={model} onRestart={onRestart} onRetry={onRetry} onMenu={onMenu} onCredits={onCredits} /> : null}
+      {model.mode === 'over' && ui === 'none' ? <GameOver model={model} onRestart={onRestart} onRetry={onRetry} onMenu={onMenu} /> : null}
       {ratingOffer && model.mode === 'over' && ui === 'none' ? (
         <RatingPrompt score={model.score} onRate={onRate} onLater={onLater} onNever={onNever} />
       ) : null}
@@ -931,18 +929,20 @@ function StartCard({ finePointer, scheme }: { finePointer: boolean; scheme: Cont
   );
 }
 
-function GameOver({ model, onRestart, onRetry, onMenu, onCredits }: { model: HudModel; onRestart: () => void; onRetry: () => void; onMenu: () => void; onCredits: () => void }) {
+function GameOver({ model, onRestart, onRetry, onMenu }: { model: HudModel; onRestart: () => void; onRetry: () => void; onMenu: () => void }) {
+  // The campaign ending rolls the credits on its own, so this card is only for a death or an endless run.
   const ending = model.story.length > 0 && !model.campaign;
-  const endless = model.endless && !ending;
-  const campaign = model.campaign && !ending;
-  const choices = endless || campaign || ending;
+  if (ending) return null;
+  const endless = model.endless;
+  const campaign = model.campaign;
+  const choices = endless || campaign;
   return (
     <View pointerEvents="box-none" style={[styles.cardWrap, styles.scrim]}>
       <View ref={choices ? markUi : undefined} collapsable={false} pointerEvents={choices ? 'auto' : 'none'} style={styles.card}>
-        <Text style={styles.kicker}>{ending ? 'THE ROUTES' : 'END OF RUN'}</Text>
-        <Text style={styles.title}>{ending ? 'LIGHT\nRETURNS' : 'GAME\nOVER'}</Text>
-        {ending ? <Text style={styles.best}>{model.story}</Text> : <Text style={styles.finalScore}>{formatScore(model.score)}</Text>}
-        {ending ? null : <Text style={styles.best}>BEST {formatScore(model.best)} · WAVE {model.wave}</Text>}
+        <Text style={styles.kicker}>END OF RUN</Text>
+        <Text style={styles.title}>GAME\nOVER</Text>
+        <Text style={styles.finalScore}>{formatScore(model.score)}</Text>
+        <Text style={styles.best}>BEST {formatScore(model.best)} · WAVE {model.wave}</Text>
         {endless ? <EndlessSummary run={model.run} /> : null}
         {endless ? (
           <>
@@ -962,16 +962,7 @@ function GameOver({ model, onRestart, onRetry, onMenu, onCredits }: { model: Hud
               <Text style={styles.overMenuText}>Main menu</Text>
             </Pressable>
           </>
-        ) : (
-          <>
-            <Pressable accessibilityRole="button" accessibilityLabel="Roll credits" onPress={onCredits} style={styles.overRestart}>
-              <Text style={styles.overRestartText}>Roll credits</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Main Menu" onPress={onMenu} style={styles.overMenu}>
-              <Text style={styles.overMenuText}>Main Menu</Text>
-            </Pressable>
-          </>
-        )}
+        ) : null}
       </View>
     </View>
   );

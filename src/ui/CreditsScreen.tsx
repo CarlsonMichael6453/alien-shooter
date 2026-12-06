@@ -101,7 +101,7 @@ export function CreditsScreen({ shipId, onDone }: { shipId: string; onDone: () =
     const opacity = creditOpacity(item, t);
     if (opacity <= 0.002) return null;
     const style =
-      item.kind === 'title' ? styles.title : item.kind === 'studio' ? styles.studio : item.kind === 'header' ? styles.header : item.kind === 'name' ? styles.name : item.kind === 'thanks' ? styles.thanks : item.kind === 'logo' ? styles.logo : styles.legal;
+      item.kind === 'opening' ? styles.opening : item.kind === 'title' ? styles.title : item.kind === 'studio' ? styles.studio : item.kind === 'header' ? styles.header : item.kind === 'name' ? styles.name : item.kind === 'thanks' ? styles.thanks : item.kind === 'logo' ? styles.logo : styles.legal;
     return (
       <Text key={item.id} style={[style, { opacity }]}>
         {item.text}
@@ -131,6 +131,7 @@ export function CreditsScreen({ shipId, onDone }: { shipId: string; onDone: () =
         ) : null}
       </View>
       <View pointerEvents="none" style={styles.textLayer}>
+        <View style={styles.block}>{group(['opening'])}</View>
         <View style={styles.block}>{group(['title', 'studio'])}</View>
         <View style={styles.block}>{group(['header', 'name'])}</View>
         <View style={styles.block}>{group(['thanks'])}</View>
@@ -164,6 +165,7 @@ const styles = StyleSheet.create({
   fill: { ...StyleSheet.absoluteFill },
   textLayer: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   block: { position: 'absolute', left: 24, right: 24, top: '36%', alignItems: 'center' },
+  opening: { color: '#F4FBFF', fontSize: 22, fontWeight: '700', lineHeight: 32, letterSpacing: 0.4, textAlign: 'center', textShadowColor: 'rgba(126, 240, 255, 0.55)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 14 },
   title: { color: '#F4FBFF', fontSize: 46, fontWeight: '800', letterSpacing: 9, textShadowColor: 'rgba(126, 240, 255, 0.75)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 22 },
   studio: { color: CYAN, fontSize: 14, fontWeight: '700', letterSpacing: 3, marginTop: 18, textAlign: 'center', textShadowColor: 'rgba(126, 240, 255, 0.5)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 8 },
   header: { color: CYAN, fontSize: 13, fontWeight: '700', letterSpacing: 4, marginBottom: 16, textAlign: 'center' },

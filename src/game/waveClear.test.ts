@@ -76,10 +76,13 @@ describe('wave clear line', () => {
   it('keeps every variation short, in voice, and free of reveal hints', () => {
     assert.ok(WAVE_CLEAR_LINES.length >= 6);
     const banned = /trust|promise|never leave|betray|secret|always be|little scout|prism|take|steal/i;
+    const waveNumber = /\bfirst wave\b|\bsecond wave\b|\bwave \d+\b/i;
+    assert.ok(WAVE_CLEAR_LINES.some((line) => line.text === "Sky's clear for now. Eyes up."));
     for (const line of WAVE_CLEAR_LINES) {
       assert.ok(line.text.length <= 48, line.text);
       assert.ok(line.mood === 'smiling' || line.mood === 'neutral');
       assert.doesNotMatch(line.text, banned, line.text);
+      assert.doesNotMatch(line.text, waveNumber, line.text);
     }
   });
 

@@ -76,6 +76,8 @@ describe('campaign mode', () => {
     assert.equal(devSectorFromLocation('?sector=finale'), 'finale');
     assert.equal(devSectorFromLocation('?sector=asteroids'), 'asteroids');
     assert.equal(devSectorFromLocation('?sector=breakout'), 'breakout');
+    assert.equal(devSectorFromLocation('?sector=ending'), 'ending');
+    assert.equal(devSectorFromLocation('?sector=credits'), 'credits');
     assert.equal(devSectorFromLocation(''), null);
   });
 

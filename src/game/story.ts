@@ -294,10 +294,13 @@ export const BETRAYAL_LINES: { name: string; text: string; mood: VeraMood; form:
 /** The MegaDark leader confirms the truth as the six factions arrive. */
 export const ALLY_CONFIRM_LINE = 'We told you, pilot. We were only ever defending our light. Now — let\'s take it back.';
 
+/** The last closing line of the campaign, shown at the start of the credits. Edit this string to change the wording. */
+export const ENDING_CLOSE_LINE = 'The hidden paths between worlds are safe once more.';
+
 export const ENDING_LINES = [
   'The Prism Engine goes quiet.',
   'The sector map lights back up, one world at a time.',
-  'The Veil Routes are just roads again.',
+  ENDING_CLOSE_LINE,
 ];
 
 /** Marshal Nox's gift in the last finale stage: a red nova that bursts from the ship. */

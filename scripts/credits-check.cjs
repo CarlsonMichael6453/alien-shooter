@@ -1,6 +1,7 @@
 /**
- * Browser check for the campaign ending: the end screen, the credits roll and the Main Menu
- * button, with touch (mouse), keyboard and a mocked controller.
+ * Browser check for the campaign ending: credits roll automatically, the opening
+ * lines play before the title, and Main Menu appears only at the end. Touch,
+ * keyboard and a mocked controller are covered.
  *   npm run export:web && PORT=4176 node scripts/preview-web.js &
  *   CREDITS_URL=http://127.0.0.1:4176/alien-shooter/ node scripts/credits-check.cjs
  */
@@ -65,7 +66,6 @@ const MOCK = () => {
   };
 };
 
-
 async function open(browser, query) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true });
   await context.addInitScript(MOCK);
@@ -88,10 +88,16 @@ async function open(browser, query) {
     await page.evaluate((n) => window.__pad.button(n, false), name);
     await run(120);
   };
-  const focused = () => page.evaluate(() => { const el = document.querySelector('[data-pad-focus]'); return el ? (el.getAttribute('aria-label') || el.textContent || '').trim() : null; });
+  const focused = () =>
+    page.evaluate(() => {
+      const el = document.querySelector('[data-pad-focus]');
+      return el ? (el.getAttribute('aria-label') || el.textContent || '').trim() : null;
+    });
   const has = (label) => page.evaluate((l) => !!document.querySelector(`[aria-label="${l}"]`), label);
-  const inCredits = (label) => page.evaluate((l) => !!document.querySelector(`[data-credits] [aria-label="${l}"], [data-credits][aria-label="${l}"]`), label);
-  return { page, errors, run, snap, tap, focused, has, inCredits };
+  const inCredits = (label) =>
+    page.evaluate((l) => !!document.querySelector(`[data-credits] [aria-label="${l}"], [data-credits][aria-label="${l}"]`), label);
+  const body = () => page.evaluate(() => document.body.innerText);
+  return { page, errors, run, snap, tap, focused, has, inCredits, body };
 }
 
 async function main() {
@@ -103,27 +109,70 @@ async function main() {
     console.log(`ok  ${name}`);
   };
 
-  // The end screen: Main Menu is a real button, and a tap on the field no longer restarts.
+  // The campaign ending rolls the credits on its own. There is no choice card.
   {
     const t = await open(browser, 'sector=ending');
-    await t.run(1500);
-    ok('end screen has Main Menu and Roll credits', (await t.has('Main Menu')) && (await t.has('Roll credits')));
-    ok('end screen no longer says tap to restart', !(await t.page.evaluate(() => document.body.innerText)).toLowerCase().includes('tap to restart'));
+    await t.run(4000);
+    const text = await t.body();
+    ok('the campaign ending starts the credits on its own', await t.inCredits('Speed up credits'));
+    ok('there is no Roll credits choice', !(await t.has('Roll credits')));
+    ok('Main Menu is hidden during the opening', !(await t.inCredits('Main Menu')));
+    ok('end of campaign no longer says tap to restart', !text.toLowerCase().includes('tap to restart'));
+    ok('the LIGHT RETURNS card is gone', !/LIGHT\s*RETURNS/.test(text));
+    ok('the opening line fades in first', text.includes('The Prism Engine goes quiet.'));
+    ok('the title has not appeared yet', !text.includes('AZHUREL'));
     await t.page.mouse.click(640, 120);
-    await t.run(900);
-    ok('tapping the field does not restart the ending', (await t.snap()).mode === 'over');
-    await t.tap('south');
-    await t.tap('down');
-    ok('pad focus can reach Main Menu', (await t.focused()) === 'Main Menu', String(await t.focused()));
-    await t.tap('south');
-    await t.run(600);
-    ok('A on Main Menu returns to the main menu', (await t.snap()).mode === 'ready' && (await t.page.getByRole('button', { name: 'Endless', exact: true }).count()) > 0);
-    ok('no page errors (end screen)', t.errors.length === 0, t.errors.join(' | '));
+    await t.run(800);
+    ok('tapping the field does not leave the credits', (await t.snap()).mode === 'over' && (await t.inCredits('Speed up credits')));
+    ok('no page errors (opening)', t.errors.length === 0, t.errors.join(' | '));
   }
-  // Keyboard on the end screen.
+
+  // Opening lines, then the title, then A speeds the roll up, then Main Menu.
   {
-    const t = await open(browser, 'sector=ending');
-    await t.run(1500);
+    const t = await open(browser, 'sector=credits');
+    await t.run(4000);
+    ok('credits are rolling with a speed-up control', await t.inCredits('Speed up credits'));
+    ok('Main Menu is hidden during the roll', !(await t.inCredits('Main Menu')));
+    let text = await t.body();
+    ok('the first ending line is on screen', text.includes('The Prism Engine goes quiet.'));
+    await t.run(17000);
+    text = await t.body();
+    ok(
+      'the closing line is on screen before the title',
+      text.includes('The hidden paths between worlds are safe once more.') && !text.includes('AZHUREL'),
+    );
+    await t.run(12000);
+    text = await t.body();
+    ok('the title follows the ending lines', text.includes('AZHUREL') && text.includes('A KoiFlame Studios Production'));
+    await t.tap('south');
+    await t.tap('south');
+    await t.run(1200);
+    ok('A has not finished the roll yet', !(await t.inCredits('Main Menu')));
+    await t.run(16000);
+    ok('A speeds the roll up (it ends in about 20 s of fast time)', await t.inCredits('Main Menu'));
+    text = await t.body();
+    ok('credits end on KoiFlame and the legal line', text.includes('KoiFlame') && text.includes('© 2026 KoiFlame Studios LLC. All rights reserved.'));
+    ok('no personal names in the credits', !/Michael|Carlson|Created by|Game Design|Art Direction|Music & Sound/.test(text));
+    let label = await t.focused();
+    if (label !== 'Main Menu') {
+      await t.tap('south');
+      await t.tap('down');
+      label = await t.focused();
+    }
+    ok('pad focus can reach Main Menu', label === 'Main Menu', String(label));
+    await t.tap('south');
+    await t.run(800);
+    ok('A on Main Menu leaves the credits for the main menu', (await t.snap()).mode === 'ready' && !(await t.inCredits('Main Menu')));
+    ok('no page errors (credits)', t.errors.length === 0, t.errors.join(' | '));
+  }
+
+  // Keyboard: Enter speeds the roll, then Enter on Main Menu returns to the menu.
+  {
+    const t = await open(browser, 'sector=credits');
+    await t.run(2000);
+    await t.page.keyboard.press('Enter');
+    await t.run(20000);
+    ok('Enter speeds the roll up', await t.inCredits('Main Menu'));
     let label = null;
     for (let i = 0; i < 4 && label !== 'Main Menu'; i += 1) {
       await t.page.keyboard.press('ArrowDown');
@@ -135,28 +184,7 @@ async function main() {
     await t.run(600);
     ok('Enter on Main Menu returns to the main menu', (await t.snap()).mode === 'ready');
   }
-  // Credits: roll, speed up with A, Main Menu at the end.
-  {
-    const t = await open(browser, 'sector=credits');
-    await t.run(2000);
-    ok('credits are rolling with a speed-up control', await t.inCredits('Speed up credits'));
-    ok('Main Menu is hidden during the roll', !(await t.inCredits('Main Menu')));
-    const text0 = await t.page.evaluate(() => document.body.innerText);
-    ok('credits show the title and studio line', text0.includes('AZHUREL'));
-    await t.tap('south');
-    await t.tap('south');
-    await t.run(1200);
-    ok('A has not finished the roll yet', !(await t.inCredits('Main Menu')));
-    await t.run(19000);
-    ok('A speeds the roll up (it ends in about 20 s instead of 69 s)', await t.inCredits('Main Menu'));
-    const text = await t.page.evaluate(() => document.body.innerText);
-    ok('credits end on KoiFlame and the legal line', text.includes('KoiFlame') && text.includes('© 2026 KoiFlame Studios LLC. All rights reserved.'));
-    ok('no personal names in the credits', !/Michael|Carlson|Created by|Game Design|Art Direction|Music & Sound/.test(text));
-    await t.tap('south');
-    await t.run(800);
-    ok('A on Main Menu leaves the credits for the main menu', (await t.snap()).mode === 'ready' && !(await t.inCredits('Main Menu')));
-    ok('no page errors (credits)', t.errors.length === 0, t.errors.join(' | '));
-  }
+
   // A tap speeds the roll up, and the full roll takes about a minute without it.
   {
     const t = await open(browser, 'sector=credits');
@@ -169,7 +197,7 @@ async function main() {
     const t = await open(browser, 'sector=credits');
     await t.run(60000);
     ok('the roll takes longer than a minute at normal speed', !(await t.inCredits('Main Menu')));
-    await t.run(12000);
+    await t.run(14000);
     ok('the Main Menu button appears at the end', await t.inCredits('Main Menu'));
   }
   await browser.close();
