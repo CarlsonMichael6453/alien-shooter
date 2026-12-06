@@ -106,16 +106,15 @@ function axis(c: Ctx, s: number, length: number): { x: number; y: number } {
 }
 
 /** A tapered ribbon along the axis. `wave` bends the centre line (used by the ribbons). */
-function ribbon(
+function ribbonPath(
   c: Ctx,
   length: number,
   width: number,
-  color: string,
   taper: number,
   jitter: number,
-  wave?: (s: number) => number,
-  segments = 9,
-): void {
+  wave: ((s: number) => number) | undefined,
+  segments: number,
+): Pt[] {
   const left: Pt[] = [];
   const right: Pt[] = [];
   for (let i = 0; i <= segments; i += 1) {
@@ -127,7 +126,31 @@ function ribbon(
     left.push([cx - w, a.y]);
     right.push([cx + w, a.y]);
   }
-  c.p.fillPolygon([...left, ...right.reverse()], color);
+  return [...left, ...right.reverse()];
+}
+
+/**
+ * A soft-edged ribbon: several nested copies, each narrower and shorter than the last, so the
+ * colour fades out toward the edges and the tip like an airbrushed stroke. `alpha` is the
+ * opacity at the centre; the layers are weighted so they add up to it.
+ */
+function soft(
+  c: Ctx,
+  length: number,
+  width: number,
+  rgb: string,
+  alpha: number,
+  taper: number,
+  jitter: number,
+  wave?: (s: number) => number,
+  segments = 9,
+  layers = 4,
+): void {
+  const each = 1 - Math.pow(1 - alpha, 1 / layers);
+  for (let i = 0; i < layers; i += 1) {
+    const k = 1 - (i / layers) * 0.72;
+    c.p.fillPolygon(ribbonPath(c, length * (1 - (i / layers) * 0.22), width * k, taper, jitter, wave, segments), rgba(rgb, each));
+  }
 }
 
 function embers(c: Ctx, count: number, rgbs: readonly string[], spread: number, reach: number, size: number, speed: number, seed: number): void {
@@ -145,71 +168,70 @@ function embers(c: Ctx, count: number, rgbs: readonly string[], spread: number, 
 }
 
 function emberWisp(c: Ctx): void {
-  const L = 52;
+  const L = 64;
   const head = axis(c, 0, L);
-  glow(c.p, head.x, head.y + 6, 12, 14, '255,120,40', 0.5);
-  ribbon(c, L, 8.5, rgba('255,90,30', 0.26), 0.9, 0.2);
-  ribbon(c, L * 0.82, 5.6, rgba('255,160,60', 0.5), 1, 0.25);
-  ribbon(c, L * 0.6, 3.2, rgba('255,226,160', 0.85), 1.1, 0.3);
-  embers(c, 6, ['255,150,60', '255,200,110', '255,100,40'], 14, 80, 2.2, 0.85, 11);
+  glow(c.p, head.x, head.y + 8, 17, 20, '255,110,30', 0.55);
+  soft(c, L, 12, '255,80,20', 0.4, 0.85, 0.22);
+  soft(c, L * 0.8, 8, '255,150,50', 0.6, 0.95, 0.26);
+  soft(c, L * 0.55, 4.6, '255,225,150', 0.9, 1.05, 0.3);
+  embers(c, 8, ['255,150,60', '255,205,110', '255,100,40'], 18, 96, 3, 0.8, 11);
 }
 
 function blueComet(c: Ctx): void {
-  const L = 104;
+  const L = 118;
   const head = axis(c, 0, L);
-  glow(c.p, head.x, head.y + 4, 15, 16, '90,170,255', 0.6);
-  ribbon(c, L, 12, rgba('60,120,255', 0.2), 0.8, 0.12);
-  ribbon(c, L * 0.88, 8, rgba('110,200,255', 0.42), 0.9, 0.16);
-  ribbon(c, L * 0.62, 4.6, rgba('200,240,255', 0.78), 1, 0.2);
-  ribbon(c, L * 0.38, 2, rgba('255,255,255', 0.95), 1.1, 0.25);
-  // Ice motes shed from the tail.
-  embers(c, 6, ['170,225,255', '255,255,255', '110,170,255'], 18, 108, 1.7, 0.7, 23);
+  glow(c.p, head.x, head.y + 6, 20, 22, '80,160,255', 0.65);
+  soft(c, L, 17, '50,110,255', 0.38, 0.8, 0.12);
+  soft(c, L * 0.88, 11, '110,200,255', 0.62, 0.9, 0.16);
+  soft(c, L * 0.64, 6.4, '205,242,255', 0.9, 1, 0.2);
+  soft(c, L * 0.4, 2.6, '255,255,255', 1, 1.1, 0.25, undefined, 8, 2);
+  embers(c, 9, ['170,225,255', '255,255,255', '110,170,255'], 24, 124, 2.4, 0.7, 23);
 }
 
 function plasmaRibbon(c: Ctx): void {
-  const L = 120;
+  const L = 136;
   const head = axis(c, 0, L);
-  glow(c.p, head.x, head.y + 4, 16, 16, '210,90,255', 0.5);
-  const amp = 9;
+  glow(c.p, head.x, head.y + 6, 22, 22, '210,90,255', 0.6);
+  const amp = 13;
   const phase = c.time * 9;
-  const a = (s: number) => Math.sin(s * 8 - phase) * amp * (0.3 + s * 0.9);
-  const b = (s: number) => -Math.sin(s * 8 - phase) * amp * (0.3 + s * 0.9);
-  // Soft underlay, then the two ribbons crossing, then their bright cores.
-  ribbon(c, L, 9, rgba('180,70,255', 0.18), 0.7, 0.1, undefined, 8);
-  ribbon(c, L, 5.6, rgba('255,70,210', 0.32), 0.8, 0.15, a, 14);
-  ribbon(c, L, 5.6, rgba('70,230,255', 0.32), 0.8, 0.15, b, 14);
-  ribbon(c, L * 0.9, 2.5, rgba('255,200,245', 0.9), 0.9, 0.2, a, 14);
-  ribbon(c, L * 0.9, 2.5, rgba('210,250,255', 0.9), 0.9, 0.2, b, 14);
+  const a = (s: number) => Math.sin(s * 8 - phase) * amp * (0.25 + s * 0.95);
+  const b = (s: number) => -Math.sin(s * 8 - phase) * amp * (0.25 + s * 0.95);
+  soft(c, L, 14, '170,60,255', 0.3, 0.7, 0.1, undefined, 8, 3);
+  soft(c, L, 8.5, '255,60,205', 0.55, 0.8, 0.15, a, 14, 3);
+  soft(c, L, 8.5, '60,225,255', 0.55, 0.8, 0.15, b, 14, 3);
+  soft(c, L * 0.92, 3.4, '255,205,246', 0.95, 0.9, 0.2, a, 14, 2);
+  soft(c, L * 0.92, 3.4, '210,250,255', 0.95, 0.9, 0.2, b, 14, 2);
   // Sparks thrown off the ribbons: a bright dot with a short streak behind it.
-  for (let j = 0; j < 8; j += 1) {
-    const ph = frac(c.time * 1.5 + hash01(40 + j));
-    const t = axis(c, 0.1 + ph * 0.8, L);
+  for (let j = 0; j < 10; j += 1) {
+    const ph = frac(c.time * 1.4 + hash01(40 + j));
+    const t = axis(c, 0.08 + ph * 0.82, L);
     const side = hash01(60 + j) > 0.5 ? 1 : -1;
-    const sx = t.x + side * (6 + ph * 26 * (0.5 + hash01(70 + j)));
+    const sx = t.x + side * (8 + ph * 34 * (0.5 + hash01(70 + j)));
     const alpha = 1 - ph;
-    c.p.fillPolygon([[sx - 0.8, t.y - 5], [sx + 0.8, t.y - 5], [sx, t.y + 1]], rgba('255,240,255', alpha * 0.6));
-    c.p.fillCircle(sx, t.y + 1, 1.6, rgba(j % 2 ? '255,120,230' : '120,240,255', alpha));
+    c.p.fillPolygon([[sx - 1.2, t.y + 1], [sx + 1.2, t.y + 1], [sx, t.y - 10]], rgba('255,240,255', alpha * 0.55));
+    c.p.fillCircle(sx, t.y + 1, 3, rgba(j % 2 ? '255,110,225' : '110,240,255', alpha * 0.3));
+    c.p.fillCircle(sx, t.y + 1, 1.8, rgba(j % 2 ? '255,170,240' : '170,250,255', alpha));
   }
 }
 
 function voidFire(c: Ctx): void {
-  const L = 128;
+  const L = 146;
   const head = axis(c, 0, L);
-  glow(c.p, head.x, head.y + 6, 18, 18, '140,50,255', 0.5);
+  glow(c.p, head.x, head.y + 8, 26, 24, '130,40,240', 0.55);
   // A violet rim first, so the black flame still reads against a dark sky.
-  ribbon(c, L, 15, rgba('150,60,255', 0.3), 0.75, 0.3);
-  ribbon(c, L * 0.96, 12, rgba('96,24,200', 0.55), 0.8, 0.34);
-  ribbon(c, L * 0.9, 9, rgba('34,8,64', 0.92), 0.85, 0.38);
-  ribbon(c, L * 0.74, 5, rgba('8,2,16', 0.96), 0.95, 0.4);
-  // Thin hot violet-pink seam down the middle.
-  ribbon(c, L * 0.5, 1.6, rgba('255,120,230', 0.7), 1, 0.4);
+  soft(c, L, 24, '150,60,255', 0.5, 0.7, 0.3, undefined, 10, 4);
+  soft(c, L * 0.97, 17, '84,18,190', 0.7, 0.78, 0.34, undefined, 10, 3);
+  soft(c, L * 0.92, 13, '30,6,58', 0.96, 0.82, 0.38, undefined, 10, 3);
+  soft(c, L * 0.76, 7.5, '6,1,12', 0.98, 0.95, 0.4, undefined, 10, 2);
+  // Hot violet-pink seam licking down the middle.
+  soft(c, L * 0.5, 2.6, '255,120,230', 0.8, 1, 0.4, undefined, 8, 2);
   // Smoke curling off the end.
   for (let j = 0; j < 3; j += 1) {
     const ph = frac(c.time * 0.55 + j / 3);
     const a = axis(c, 0.55 + ph * 0.45, L);
-    glow(c.p, a.x + Math.sin(c.time * 2 + j * 2) * 8 * ph, a.y, 8 + ph * 12, 9 + ph * 12, '40,10,70', 0.5 * (1 - ph), 3);
+    glow(c.p, a.x + Math.sin(c.time * 2 + j * 2) * 10 * ph, a.y, 11 + ph * 16, 12 + ph * 16, '50,12,90', 0.7 * (1 - ph), 3);
   }
-  embers(c, 9, ['255,70,190', '255,130,60', '190,90,255'], 22, 130, 2.5, 0.8, 31);
+  embers(c, 11, ['255,70,190', '255,140,60', '200,100,255'], 30, 150, 3.2, 0.8, 31);
 }
 
 /** Jagged line from a to b, drawn out and back so it works as an open stroke. */
@@ -218,7 +240,7 @@ function bolt(c: Ctx, from: Pt, to: Pt, seed: number, color: string, width: numb
   const steps = 5;
   for (let i = 1; i < steps; i += 1) {
     const k = i / steps;
-    const jag = (hash01(seed + i * 9.3) - 0.5) * 12;
+    const jag = (hash01(seed + i * 9.3) - 0.5) * 16;
     pts.push([from[0] + (to[0] - from[0]) * k + jag, from[1] + (to[1] - from[1]) * k + (hash01(seed + i) - 0.5) * 4]);
   }
   pts.push(to);
@@ -226,35 +248,36 @@ function bolt(c: Ctx, from: Pt, to: Pt, seed: number, color: string, width: numb
 }
 
 function novaWake(c: Ctx): void {
-  const L = 148;
+  const L = 170;
   const head = axis(c, 0, L);
-  // Afterimages: gold ghosts of the ship strung down the wake, fading as they go.
+  // Afterimages: gold ghosts of the ship strung down the wake, each fainter than the last.
   for (let i = 3; i >= 1; i -= 1) {
-    const lag = i * 0.075;
-    const past = c.hist.at(lag);
+    const past = c.hist.at(i * 0.075);
     const gx = past.x;
-    const gy = c.y + i * 26 + (past.y - c.y) * 0.9;
-    const alpha = 0.34 - i * 0.075;
-    c.p.fillPolygon([[gx, gy - 26], [gx + 18, gy + 12], [gx + 5, gy + 6], [gx - 5, gy + 6], [gx - 18, gy + 12]], rgba('255,214,110', alpha));
-    glow(c.p, gx, gy, 10, 18, '255,240,200', alpha * 0.8, 2);
+    const gy = c.y + i * 36 + (past.y - c.y) * 0.9;
+    const alpha = 0.5 - i * 0.12;
+    const hull: Pt[] = [[gx, gy - 26], [gx + 7, gy - 8], [gx + 19, gy + 12], [gx + 5, gy + 6], [gx - 5, gy + 6], [gx - 19, gy + 12], [gx - 7, gy - 8]];
+    glow(c.p, gx, gy, 22, 30, '255,226,150', alpha * 0.55, 3);
+    c.p.fillPolygon(hull, rgba('255,214,120', alpha * 0.7));
+    c.p.strokePolygon(hull, rgba('255,255,235', alpha), 1.4);
   }
-  glow(c.p, head.x, head.y + 6, 20, 20, '255,210,90', 0.65);
-  ribbon(c, L, 17, rgba('255,170,30', 0.22), 0.8, 0.22);
-  ribbon(c, L * 0.94, 12.5, rgba('255,206,90', 0.46), 0.85, 0.26);
-  ribbon(c, L * 0.8, 8, rgba('255,240,190', 0.8), 0.95, 0.3);
-  ribbon(c, L * 0.55, 3.8, rgba('255,255,255', 0.98), 1.05, 0.34);
+  glow(c.p, head.x, head.y + 8, 26, 26, '255,205,80', 0.7);
+  soft(c, L, 26, '255,160,20', 0.38, 0.8, 0.22, undefined, 10, 4);
+  soft(c, L * 0.94, 18, '255,205,90', 0.62, 0.85, 0.26, undefined, 10, 3);
+  soft(c, L * 0.8, 11, '255,238,185', 0.88, 0.95, 0.3, undefined, 10, 3);
+  soft(c, L * 0.55, 5, '255,255,255', 1, 1.05, 0.34, undefined, 8, 2);
   // Lightning: two forks that re-roll a dozen times a second.
   const tick = Math.floor(c.time * 13);
   for (let k = 0; k < 2; k += 1) {
     const side = k === 0 ? -1 : 1;
     const seed = tick * 7.7 + k * 31;
-    const top = axis(c, 0.08 + hash01(seed) * 0.15, L);
+    const top = axis(c, 0.06 + hash01(seed) * 0.14, L);
     const tip = axis(c, 0.45 + hash01(seed + 1) * 0.4, L);
-    const to: Pt = [tip.x + side * (16 + hash01(seed + 2) * 18), tip.y];
-    bolt(c, [top.x + side * 4, top.y], to, seed, rgba('255,250,225', 0.35), 3.2);
-    bolt(c, [top.x + side * 4, top.y], to, seed, rgba('255,255,255', 0.95), 1.2);
+    const to: Pt = [tip.x + side * (22 + hash01(seed + 2) * 22), tip.y];
+    bolt(c, [top.x + side * 6, top.y], to, seed, rgba('255,246,200', 0.4), 4);
+    bolt(c, [top.x + side * 6, top.y], to, seed, rgba('255,255,255', 0.98), 1.5);
   }
-  embers(c, 7, ['255,236,170', '255,255,255', '255,196,80'], 24, 150, 2.2, 0.9, 53);
+  embers(c, 9, ['255,236,170', '255,255,255', '255,196,80'], 32, 176, 2.8, 0.9, 53);
 }
 
 const PAINTERS: Record<TrailId, (c: Ctx) => void> = {
