@@ -1,3 +1,4 @@
+import { nextWaveClearLine } from './waveClear';
 import { markCheckpoint } from './checkpoint';
 import { noteAmmoDouble, scaledHp, scaledSpeed } from './threat';
 import type { CampaignCheckpoint, GameState, Tripwire } from './types';
@@ -26,7 +27,6 @@ import {
   SHATTER,
   SHATTER_LINES,
   SOCKET_LINE,
-  WAVE_CLEAR,
   STORY,
   STORY_SECTORS,
   VERA_JOIN,
@@ -1187,7 +1187,8 @@ export function tickCampaign(state: GameState, dt: number): void {
   if (state.enemies.length > 0) return;
   if (state.campaignStage === 'waves' && state.campaignWave === 1 && !state.waveNoted) {
     state.waveNoted = true;
-    bark(state, STORY.vera, WAVE_CLEAR);
+    const clear = nextWaveClearLine(() => state.rng.next());
+    if (clear) bark(state, STORY.vera, clear);
   }
   if (presentComms(state)) return;
   if (state.campaignStage === 'breakout') {

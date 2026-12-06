@@ -4,6 +4,7 @@
  */
 import { sampleCurvedShot, sampleDive, sampleThump, shotFor, shotGap, softClipCurve, THUMP_HANDOFF, type BellsShot, type CurvedShot, type DiveShot, type ThumpShot } from './shots';
 import { musicNotesDue, pewAllowed, shipMusic, type MusicVoice } from './shipThemes';
+import { CREDITS_ID, CREDITS_STEP, creditsStep, type CreditsNote } from './creditsTheme';
 import { WORLD_THEMES, worldStep, worldStepSeconds, type WorldId } from './worldThemes';
 
 export interface AudioSettings {
@@ -508,9 +509,10 @@ class ArcadeAudio {
   }
 
   /** Campaign places play their own theme; Endless plays the ship's theme. */
-  tickMusic(shipId: string, boss: boolean, world: WorldId | null = null): void {
+  tickMusic(shipId: string, boss: boolean, world: WorldId | typeof CREDITS_ID | null = null): void {
     try {
-      if (world) this.tickWorldMusic(world, boss);
+      if (world === CREDITS_ID) this.tickCreditsMusic();
+      else if (world) this.tickWorldMusic(world, boss);
       else this.tickMusicUnsafe(shipId, boss);
     } catch {
       // Music must not stop the game loop.
@@ -548,6 +550,168 @@ class ArcadeAudio {
       this.step += 1;
       this.nextBeat += interval;
       count += 1;
+    }
+  }
+
+  /** The credits piece: pads, theme, bells and timpani on the music bus, scheduled a little ahead like the world themes. */
+  private tickCreditsMusic(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.unlocked || !this.settings.musicOn) return;
+    const audioState = ctx.state as string;
+    if (audioState === 'suspended' || audioState === 'interrupted') void ctx.resume();
+    if (this.world !== CREDITS_ID) {
+      this.world = CREDITS_ID;
+      this.ship = '';
+      this.boss = false;
+      this.step = 0;
+      this.nextBeat = ctx.currentTime + 0.05;
+    }
+    if (this.nextBeat < ctx.currentTime - 0.25) this.nextBeat = ctx.currentTime + 0.02;
+    const horizon = ctx.currentTime + 0.12;
+    let count = 0;
+    while (this.nextBeat < horizon && count < 8) {
+      for (const note of creditsStep(this.step)) this.creditsVoice(note, this.nextBeat);
+      this.step += 1;
+      this.nextBeat += CREDITS_STEP;
+      count += 1;
+    }
+  }
+
+  private noiseBuffer: AudioBuffer | null = null;
+
+  private creditsVoice(note: CreditsNote, at: number): void {
+    const ctx = this.ctx;
+    const dest = this.musicGain;
+    if (!ctx || !dest) return;
+    const hold = (amp: GainNode, peak: number): void => {
+      // Fade in, hold, then a long release, so a pad or a bell blooms instead of clicking on.
+      amp.gain.setValueAtTime(0.0001, at);
+      amp.gain.linearRampToValueAtTime(peak, at + Math.max(0.004, note.attack));
+      amp.gain.setValueAtTime(peak, at + Math.max(note.attack, note.dur * 0.55));
+      amp.gain.exponentialRampToValueAtTime(0.0008, at + note.dur);
+    };
+    const osc = (type: OscillatorType, freq: number, detune: number, amp: GainNode, dur: number): OscillatorNode => {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, at);
+      o.detune.setValueAtTime(detune, at);
+      o.connect(amp);
+      o.start(at);
+      o.stop(at + dur + 0.05);
+      return o;
+    };
+    const filtered = (freq: number, q = 0.7): { input: BiquadFilterNode; amp: GainNode } => {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(freq, at);
+      filter.Q.setValueAtTime(q, at);
+      const amp = ctx.createGain();
+      filter.connect(amp);
+      amp.connect(dest);
+      return { input: filter, amp };
+    };
+    switch (note.voice) {
+      case 'pad': {
+        const { input, amp } = filtered(1300);
+        hold(amp, note.gain);
+        const bus = ctx.createGain();
+        bus.connect(input);
+        osc('triangle', note.freq, -5, bus, note.dur);
+        osc('triangle', note.freq, 6, bus, note.dur);
+        const last = osc('sine', note.freq / 2, 0, bus, note.dur);
+        releaseAudioNodes(last, [bus, input, amp, last]);
+        break;
+      }
+      case 'strings': {
+        const { input, amp } = filtered(2100, 0.5);
+        hold(amp, note.gain);
+        osc('sawtooth', note.freq, -7, input, note.dur);
+        const last = osc('sawtooth', note.freq, 7, input, note.dur);
+        releaseAudioNodes(last, [input, amp, last]);
+        break;
+      }
+      case 'bass': {
+        const amp = ctx.createGain();
+        amp.connect(dest);
+        hold(amp, note.gain);
+        osc('sine', note.freq, 0, amp, note.dur);
+        const last = osc('triangle', note.freq, 0, amp, note.dur);
+        releaseAudioNodes(last, [amp, last]);
+        break;
+      }
+      case 'lead': {
+        const { input, amp } = filtered(2600, 0.9);
+        amp.gain.setValueAtTime(0.0001, at);
+        amp.gain.linearRampToValueAtTime(note.gain, at + note.attack);
+        amp.gain.setValueAtTime(note.gain, at + note.dur - 0.28);
+        amp.gain.exponentialRampToValueAtTime(0.0008, at + note.dur);
+        osc('triangle', note.freq, 0, input, note.dur);
+        osc('sawtooth', note.freq, 4, input, note.dur);
+        const last = osc('sine', note.freq * 2, 0, input, note.dur);
+        releaseAudioNodes(last, [input, amp, last]);
+        break;
+      }
+      case 'bell': {
+        const amp = ctx.createGain();
+        amp.connect(dest);
+        amp.gain.setValueAtTime(0.0001, at);
+        amp.gain.linearRampToValueAtTime(note.gain, at + note.attack);
+        amp.gain.exponentialRampToValueAtTime(0.0008, at + note.dur);
+        osc('sine', note.freq, 0, amp, note.dur);
+        const partial = ctx.createGain();
+        partial.gain.setValueAtTime(0.28, at);
+        partial.connect(amp);
+        const last = osc('sine', note.freq * 2.76, 0, partial, note.dur);
+        releaseAudioNodes(last, [amp, partial, last]);
+        break;
+      }
+      case 'timpani': {
+        const amp = ctx.createGain();
+        amp.connect(dest);
+        amp.gain.setValueAtTime(0.0001, at);
+        amp.gain.exponentialRampToValueAtTime(note.gain, at + note.attack);
+        amp.gain.exponentialRampToValueAtTime(0.001, at + note.dur);
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(note.freq * 1.5, at);
+        o.frequency.exponentialRampToValueAtTime(note.freq * 0.55, at + 0.35);
+        o.connect(amp);
+        o.start(at);
+        o.stop(at + note.dur + 0.05);
+        releaseAudioNodes(o, [o, amp]);
+        break;
+      }
+      case 'crash':
+      case 'swell': {
+        if (!this.noiseBuffer || this.noiseBuffer.sampleRate !== ctx.sampleRate) {
+          const length = Math.floor(ctx.sampleRate * 3.5);
+          const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          // A fixed seed keeps every render of the piece identical.
+          let seed = 12345;
+          for (let i = 0; i < length; i += 1) {
+            seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+            data[i] = seed / 2147483648 - 1;
+          }
+          this.noiseBuffer = buffer;
+        }
+        const source = ctx.createBufferSource();
+        source.buffer = this.noiseBuffer;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'highpass';
+        filter.frequency.setValueAtTime(note.voice === 'swell' ? 3000 : 4500, at);
+        const amp = ctx.createGain();
+        amp.gain.setValueAtTime(0.0001, at);
+        amp.gain.linearRampToValueAtTime(note.gain, at + note.attack);
+        amp.gain.exponentialRampToValueAtTime(0.0008, at + note.dur);
+        source.connect(filter);
+        filter.connect(amp);
+        amp.connect(dest);
+        source.start(at);
+        source.stop(at + note.dur + 0.05);
+        releaseAudioNodes(source, [source, filter, amp]);
+        break;
+      }
     }
   }
 

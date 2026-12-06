@@ -194,8 +194,7 @@ export const VERA_LEAVES: VeraLine = {
   mood: 'smiling',
 };
 
-/** Spoken once, in the quiet after the first wave of a sector. */
-export const WAVE_CLEAR: VeraLine = { text: 'That wave is down. Stay with me.', mood: 'smiling' };
+/** The line after a sector's first wave lives in waveClear.ts: said once, then varied. */
 
 export const ROSE_OPEN: VeraLine = {
   text: 'Rosefall is SuperPink space. Pink hulls, little bows, and every one of them shoots.',

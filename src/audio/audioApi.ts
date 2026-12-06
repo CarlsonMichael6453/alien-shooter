@@ -1,4 +1,5 @@
 import type { AudioSettings } from './arcade';
+import type { CREDITS_ID } from './creditsTheme';
 import type { WorldId } from './worldThemes';
 
 /** What the game calls on its sound engine. Web synthesizes; iOS and Android play rendered files. */
@@ -19,5 +20,5 @@ export interface GameAudio {
   bossAttack(): void;
   bossDown(): void;
   bossWin(): void;
-  tickMusic(shipId: string, boss: boolean, world?: WorldId | null): void;
+  tickMusic(shipId: string, boss: boolean, world?: WorldId | typeof CREDITS_ID | null): void;
 }
