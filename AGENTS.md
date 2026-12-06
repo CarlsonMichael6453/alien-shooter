@@ -7,3 +7,4 @@ Expo SDK 58 game. One screen, no router. Read the versioned Expo docs before cha
 - iOS and Android draw with `@shopify/react-native-skia`, which ships in Expo Go for this SDK.
 - Web export uses `experiments.baseUrl` `/alien-shooter` for GitHub Pages. Do not drop that when changing `app.config.ts`.
 - `npx expo install` for SDK packages. `npm test` and `npm run typecheck` before finishing.
+- Sound: web synthesizes with WebAudio (`src/audio/arcade.ts`). iOS and Android have no WebAudio, so `src/audio/engine.native.ts` plays the same sounds rendered to `assets/audio/*.m4a` with expo-audio. After changing any sound or theme in `src/audio`, run `node scripts/render-native-audio.cjs` (needs Chrome and ffmpeg) and commit the regenerated files and `src/audio/nativeAssets.ts`. Game code imports `audio` from `src/audio/engine`.

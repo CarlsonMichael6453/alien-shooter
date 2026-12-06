@@ -15,7 +15,7 @@ export interface AudioSettings {
 }
 
 export const DEFAULT_AUDIO: AudioSettings = { music: 0.7, sfx: 0.85, musicOn: true, sfxOn: true, vibrate: true };
-const AUDIO_KEY = 'alien-shooter:audio';
+export const AUDIO_KEY = 'alien-shooter:audio';
 
 export function parseAudioSettings(raw: string | null): AudioSettings {
   if (!raw) return { ...DEFAULT_AUDIO };

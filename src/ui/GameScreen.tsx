@@ -52,7 +52,8 @@ import {
   type HudLayout,
 } from './hudLayout';
 import { createAppStore } from './storage';
-import { audio, loadAudio, saveAudio, type AudioSettings } from '../audio/arcade';
+import type { AudioSettings } from '../audio/arcade';
+import { audio, loadAudio, saveAudio } from '../audio/engine';
 import { DEFAULT_MESSAGES, loadMessageSettings, messageSeconds, saveMessageSettings, type MessageSettings } from './messageSettings';
 import { loadControlScheme, saveControlScheme, type ControlScheme } from './controlsMode';
 import { loadRatingMemory, recordDeath, rememberRatingChoice, saveRatingMemory, shouldAskForRating, type RatingMemory } from '../feedback/ratingPrompt';

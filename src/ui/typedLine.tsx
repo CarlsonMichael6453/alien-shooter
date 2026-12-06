@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
-import { audio } from '../audio/arcade';
+import { audio } from '../audio/engine';
 
 const TYPE_MS = 18;
 

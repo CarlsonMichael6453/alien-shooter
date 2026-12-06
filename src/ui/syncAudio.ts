@@ -1,4 +1,4 @@
-import { audio } from '../audio/arcade';
+import { audio } from '../audio/engine';
 import type { GameState } from '../game/types';
 import { musicWorld } from '../audio/worldThemes';
 
