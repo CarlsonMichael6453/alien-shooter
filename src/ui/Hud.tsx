@@ -33,6 +33,7 @@ import { TypedBlock, useTypedLine } from './typedLine';
 import { TutorialPrompt } from './TutorialPrompt';
 import { FireCatcher, LaserAimStick } from './FireControls';
 import { ButtonLayoutBar, EditorBar, SettingsMenu } from './HudMenus';
+import { currentPrompts, inputFamily, touchControlsVisible, useInputState } from '../input/inputMode';
 
 export interface HudModel {
   mode: Mode;
@@ -149,6 +150,13 @@ function markComms(node: unknown): void {
   element?.setAttribute?.('data-alien-comms', '1');
 }
 
+/** The gear and pause icons are touch chrome. Controller focus skips them; Start pauses and menus reach Settings. */
+function markPadSkip(node: unknown): void {
+  markUi(node);
+  const element = node as { setAttribute?: (name: string, value: string) => void } | null;
+  element?.setAttribute?.('data-pad-skip', '1');
+}
+
 function markSlot(node: unknown, index: number): void {
   const element = node as { setAttribute?: (name: string, value: string) => void } | null;
   element?.setAttribute?.('data-alien-slot', String(index));
@@ -212,6 +220,10 @@ export function Overlay({
   const inventoryCount = Math.max(model.inventory.length, editing ? 3 : 0);
   const showHud = playing || editing;
   const gear = gearRect(field);
+  // With a keyboard or controller in hand the on-screen fire, stick and aim controls step aside.
+  // The first touch or mouse click brings them back.
+  const input = useInputState();
+  const touchUi = touchControlsVisible(input.mode);
 
   return (
     <View pointerEvents="box-none" style={styles.overlay}>
@@ -222,6 +234,7 @@ export function Overlay({
             if (element.id === 'lowAmmo' && model.ammo > 30 && !editing) return null;
             if (editingButtons && element.id !== 'fire' && element.id !== 'inventory' && element.id !== 'joystick') return null;
             if (element.id === 'joystick' && scheme !== 'joystick' && !editingHud) return null;
+            if ((element.id === 'joystick' || element.id === 'fire') && !touchUi && !editing) return null;
             const count = element.id === 'inventory' ? Math.max(1, inventoryCount) : 1;
             const bounds = elementBounds(element, field, count);
             return (
@@ -250,7 +263,7 @@ export function Overlay({
         </Text>
       ) : null}
       {playing && !editing ? <FireCatcher layout={layout} field={field} /> : null}
-      {playing && model.laserTimer > 0 ? (
+      {playing && model.laserTimer > 0 && touchUi ? (
         <LaserAimStick field={field} layout={layout} aimX={model.laserAimX} aimY={model.laserAimY} hint={model.laserHint} armed />
       ) : null}
 
@@ -262,6 +275,7 @@ export function Overlay({
           inventory={inventory ?? null}
           count={Math.max(1, model.inventory.length)}
           scheme={scheme}
+          input={touchUi ? null : inputFamily(input)}
           guide={model.guideOn ? { x: model.guideX, y: model.guideY } : null}
         />
       ) : null}
@@ -302,6 +316,7 @@ export function Overlay({
       ) : null}
       {model.mode === 'ready' && ui === 'none' ? (
         <MainMenu
+          input={touchUi ? null : inputFamily(input)}
           onPlay={onPlay}
           onCampaign={onCampaign}
           campaignUnlocked={campaignUnlocked}
@@ -684,7 +699,7 @@ function ElementBody({
     const knob = Math.min(width, height) * 0.34;
     const travel = Math.min(width, height) * 0.22;
     return (
-      <View style={styles.pad}>
+      <View testID="touch-stick" style={styles.pad}>
         <View style={styles.stickBase} />
         <View
           style={[
@@ -703,7 +718,7 @@ function ElementBody({
   }
   if (element.id === 'fire') {
     return (
-      <View style={styles.pad}>
+      <View testID="touch-fire" style={styles.pad}>
         <View style={[styles.firePad, model.fireHeld ? styles.firePadHeld : null]}>
           <View style={styles.fireMark} />
         </View>
@@ -729,6 +744,8 @@ function ElementBody({
     );
   }
   const slots = model.inventory.length > 0 ? model.inventory : editing ? GHOSTS : [];
+  const input = useInputState();
+  const badges = !editing && !touchControlsVisible(input.mode) ? currentPrompts(input).slots : null;
   const slot = 46 * scale;
   const gap = 6 * scale;
   return (
@@ -750,6 +767,11 @@ function ElementBody({
           ]}
         >
           <AbilityGlyph kind={kind} size={slot} shipId={model.shipId} />
+          {badges && model.inventory.length > 0 ? (
+            <View pointerEvents="none" style={styles.slotBadge}>
+              <Text style={styles.slotBadgeText}>{badges[index]}</Text>
+            </View>
+          ) : null}
         </View>
       ))}
     </View>
@@ -758,7 +780,7 @@ function ElementBody({
 
 function PauseButton({ rect, onPress }: { rect: { x: number; y: number; w: number; h: number }; onPress: () => void }) {
   return (
-    <View ref={markUi} collapsable={false} style={[styles.gearButton, { left: rect.x, top: rect.y, width: rect.w, height: rect.h }]}>
+    <View ref={markPadSkip} collapsable={false} style={[styles.gearButton, { left: rect.x, top: rect.y, width: rect.w, height: rect.h }]}>
       <Pressable accessibilityRole="button" accessibilityLabel="Pause" onPress={onPress} style={styles.gearPress}>
         <View style={styles.pauseMark}>
           <View style={styles.pauseBar} />
@@ -771,7 +793,7 @@ function PauseButton({ rect, onPress }: { rect: { x: number; y: number; w: numbe
 
 function GearButton({ rect, onPress }: { rect: { x: number; y: number; w: number; h: number }; onPress: () => void }) {
   return (
-    <View ref={markUi} collapsable={false} style={[styles.gearButton, { left: rect.x, top: rect.y, width: rect.w, height: rect.h }]}>
+    <View ref={markPadSkip} collapsable={false} style={[styles.gearButton, { left: rect.x, top: rect.y, width: rect.w, height: rect.h }]}>
       <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={onPress} style={styles.gearPress}>
         <GearIcon />
       </Pressable>
