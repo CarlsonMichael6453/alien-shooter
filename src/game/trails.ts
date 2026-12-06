@@ -237,10 +237,10 @@ function voidFire(c: Ctx): void {
 /** Jagged line from a to b, drawn out and back so it works as an open stroke. */
 function bolt(c: Ctx, from: Pt, to: Pt, seed: number, color: string, width: number): void {
   const pts: Pt[] = [from];
-  const steps = 5;
+  const steps = 7;
   for (let i = 1; i < steps; i += 1) {
     const k = i / steps;
-    const jag = (hash01(seed + i * 9.3) - 0.5) * 16;
+    const jag = (hash01(seed + i * 9.3) - 0.5) * 14;
     pts.push([from[0] + (to[0] - from[0]) * k + jag, from[1] + (to[1] - from[1]) * k + (hash01(seed + i) - 0.5) * 4]);
   }
   pts.push(to);
@@ -250,32 +250,33 @@ function bolt(c: Ctx, from: Pt, to: Pt, seed: number, color: string, width: numb
 function novaWake(c: Ctx): void {
   const L = 170;
   const head = axis(c, 0, L);
-  // Afterimages: gold ghosts of the ship strung down the wake, each fainter than the last.
-  for (let i = 3; i >= 1; i -= 1) {
-    const past = c.hist.at(i * 0.075);
-    const gx = past.x;
-    const gy = c.y + i * 36 + (past.y - c.y) * 0.9;
-    const alpha = 0.5 - i * 0.12;
-    const hull: Pt[] = [[gx, gy - 26], [gx + 7, gy - 8], [gx + 19, gy + 12], [gx + 5, gy + 6], [gx - 5, gy + 6], [gx - 19, gy + 12], [gx - 7, gy - 8]];
-    glow(c.p, gx, gy, 22, 30, '255,226,150', alpha * 0.55, 3);
-    c.p.fillPolygon(hull, rgba('255,214,120', alpha * 0.7));
-    c.p.strokePolygon(hull, rgba('255,255,235', alpha), 1.4);
-  }
   glow(c.p, head.x, head.y + 8, 26, 26, '255,205,80', 0.7);
   soft(c, L, 26, '255,160,20', 0.38, 0.8, 0.22, undefined, 10, 4);
   soft(c, L * 0.94, 18, '255,205,90', 0.62, 0.85, 0.26, undefined, 10, 3);
   soft(c, L * 0.8, 11, '255,238,185', 0.88, 0.95, 0.3, undefined, 10, 3);
   soft(c, L * 0.55, 5, '255,255,255', 1, 1.05, 0.34, undefined, 8, 2);
+  // Afterimages: gold ghosts of the ship strung down the wake, each fainter than the last.
+  for (let i = 3; i >= 1; i -= 1) {
+    const past = c.hist.at(i * 0.11);
+    const gx = past.x;
+    const gy = c.y + 4 + i * 38 + (past.y - c.y) * 0.9;
+    const alpha = 0.9 - i * 0.22;
+    const hull: Pt[] = [[gx, gy - 26], [gx + 7, gy - 8], [gx + 19, gy + 12], [gx + 5, gy + 6], [gx - 5, gy + 6], [gx - 19, gy + 12], [gx - 7, gy - 8]];
+    glow(c.p, gx, gy, 24, 32, '255,226,150', alpha * 0.4, 3);
+    c.p.fillPolygon(hull, rgba('255,210,110', alpha * 0.4));
+    c.p.strokePolygon(hull, rgba('255,252,225', alpha), 1.6);
+  }
   // Lightning: two forks that re-roll a dozen times a second.
   const tick = Math.floor(c.time * 13);
   for (let k = 0; k < 2; k += 1) {
     const side = k === 0 ? -1 : 1;
     const seed = tick * 7.7 + k * 31;
-    const top = axis(c, 0.06 + hash01(seed) * 0.14, L);
-    const tip = axis(c, 0.45 + hash01(seed + 1) * 0.4, L);
-    const to: Pt = [tip.x + side * (22 + hash01(seed + 2) * 22), tip.y];
-    bolt(c, [top.x + side * 6, top.y], to, seed, rgba('255,246,200', 0.4), 4);
-    bolt(c, [top.x + side * 6, top.y], to, seed, rgba('255,255,255', 0.98), 1.5);
+    const s0 = 0.05 + hash01(seed) * 0.3;
+    const top = axis(c, s0, L);
+    const tip = axis(c, s0 + 0.2 + hash01(seed + 1) * 0.12, L);
+    const to: Pt = [tip.x + side * (24 + hash01(seed + 2) * 20), tip.y];
+    bolt(c, [top.x + side * 5, top.y], to, seed, rgba('255,246,200', 0.4), 4.5);
+    bolt(c, [top.x + side * 5, top.y], to, seed, rgba('255,255,255', 0.98), 1.6);
   }
   embers(c, 9, ['255,236,170', '255,255,255', '255,196,80'], 32, 176, 2.8, 0.9, 53);
 }
