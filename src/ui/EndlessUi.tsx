@@ -9,6 +9,8 @@ import { twistById } from '../game/twists';
 import { STORY_SECTORS } from '../game/story';
 import type { BoardEntry } from '../leaderboard/leaderboard';
 import type { RunHud } from './Hud';
+import { Flame, MedalIcon, TierBadge } from './StreakArt';
+import { MEDALS, TIERS, dateLabelWeek, nextTier, tierFor, type StreakView, type TrailChoice } from '../leaderboard/dailyStreak';
 
 const font = Platform.select({ ios: 'Avenir Next', android: 'sans-serif-condensed', default: 'system-ui' });
 
@@ -274,6 +276,8 @@ export function DailyScreen({
   attempts,
   history,
   allTime,
+  streak,
+  onTrail,
   onPlay,
   onClose,
 }: {
@@ -282,6 +286,8 @@ export function DailyScreen({
   attempts: number;
   history: BoardEntry[];
   allTime: number;
+  streak: StreakView;
+  onTrail: (choice: TrailChoice) => void;
   onPlay: () => void;
   onClose: () => void;
 }) {
@@ -290,6 +296,7 @@ export function DailyScreen({
   return (
     <View ref={(node) => { markUi(node); (node as { setAttribute?: (n: string, v: string) => void } | null)?.setAttribute?.('data-alien-menu', 'daily'); }} collapsable={false} pointerEvents="auto" style={[styles.fill, styles.scrim, styles.center]}>
       <View style={styles.card}>
+        <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
         <Text style={styles.kicker}>DAILY CHALLENGE · {dateLabel(dateKey).toUpperCase()}</Text>
         <Text style={styles.cardTitle}>SAME RUN FOR EVERYONE</Text>
         <Text style={styles.body}>
@@ -309,16 +316,37 @@ export function DailyScreen({
             <Text style={styles.statValue}>{fmt(allTime)}</Text>
           </View>
         </View>
-        <Text style={styles.section}>Your recent days</Text>
-        <ScrollView style={styles.history}>
-          {history.length === 0 ? <Text style={styles.row}>No daily runs yet.</Text> : null}
-          {history.map((entry) => (
-            <Text key={entry.dateKey} style={styles.row}>
-              {dateLabel(entry.dateKey ?? '')} · {fmt(entry.score)} · wave {entry.wave}
-            </Text>
+        <StreakPanel streak={streak} />
+        <Text style={styles.section}>Streak badges</Text>
+        <View style={styles.badgeRow}>
+          {TIERS.map((tier, index) => (
+            <View key={tier.id} style={styles.badgeCell}>
+              <TierBadge id={tier.id} size={44} locked={index >= streak.unlocked} />
+              <Text style={[styles.badgeDays, index >= streak.unlocked ? styles.dim : null]}>{tier.days}d</Text>
+            </View>
           ))}
-        </ScrollView>
+        </View>
+        <Text style={styles.section}>Ship trail</Text>
+        <TrailPicker streak={streak} onTrail={onTrail} />
+        <Text style={styles.section}>This week's medals</Text>
+        <MedalPanel streak={streak} />
+        <Text style={styles.section}>Your recent days</Text>
+        <View style={styles.history}>
+          {history.length === 0 ? <Text style={styles.row}>No daily runs yet.</Text> : null}
+          {history.map((entry) => {
+            const tier = tierFor(streak.reached[entry.dateKey ?? ''] ?? 0);
+            return (
+              <View key={entry.dateKey} style={styles.historyRow}>
+                <View style={styles.historyBadge}>{tier ? <TierBadge id={tier.id} size={22} /> : null}</View>
+                <Text style={styles.row}>
+                  {dateLabel(entry.dateKey ?? '')} · {fmt(entry.score)} · wave {entry.wave}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
         <Text style={styles.note}>Scores are kept on this device. Online rankings arrive with the App Store and Google Play release.</Text>
+        </ScrollView>
         <Pressable accessibilityRole="button" accessibilityLabel="Play daily challenge" onPress={onPlay} style={styles.primary}>
           <Text style={styles.primaryText}>PLAY DAILY</Text>
         </Pressable>
@@ -326,6 +354,94 @@ export function DailyScreen({
           <Text style={styles.buttonText}>Close</Text>
         </Pressable>
       </View>
+    </View>
+  );
+}
+
+function StreakPanel({ streak }: { streak: StreakView }) {
+  const next = nextTier(streak.current);
+  const note = streak.atRisk
+    ? 'Finish a daily run today to keep it going.'
+    : streak.current === 0
+      ? 'Finish a daily run to start a streak.'
+      : next
+        ? `${next.daysLeft} more ${next.daysLeft === 1 ? 'day' : 'days'} to ${next.tier.name}.`
+        : 'Every trail unlocked.';
+  return (
+    <View style={styles.streakPanel}>
+      <Flame size={46} lit={streak.current > 0} />
+      <View style={styles.streakCopy}>
+        <Text style={styles.streakBig}>
+          {streak.current} <Text style={styles.streakUnit}>{streak.current === 1 ? 'DAY STREAK' : 'DAY STREAK'}</Text>
+        </Text>
+        <Text style={styles.streakNote}>Best {streak.best} · {note}</Text>
+      </View>
+    </View>
+  );
+}
+
+function TrailPicker({ streak, onTrail }: { streak: StreakView; onTrail: (choice: TrailChoice) => void }) {
+  const chip = (label: string, choice: TrailChoice, on: boolean, locked = false, badge?: (typeof TIERS)[number]['id']) => (
+    <Pressable
+      key={choice}
+      accessibilityRole="button"
+      accessibilityLabel={locked ? `${label} trail, locked` : `${label} trail`}
+      accessibilityState={{ selected: on, disabled: locked }}
+      disabled={locked}
+      onPress={() => onTrail(choice)}
+      style={[styles.chip, on ? styles.chipOn : null, locked ? styles.chipLocked : null]}
+    >
+      {badge ? <TierBadge id={badge} size={22} locked={locked} /> : null}
+      <Text style={[styles.chipText, on ? styles.chipTextOn : null]}>{label}</Text>
+    </Pressable>
+  );
+  const autoOn = streak.choice === 'auto';
+  return (
+    <View>
+      <View style={styles.chipRow}>
+        {chip('Best', 'auto', autoOn)}
+        {chip('None', 'none', streak.choice === 'none')}
+        {TIERS.map((tier, index) => chip(tier.name, tier.id, !autoOn && streak.choice === tier.id && streak.trail === tier.id, index >= streak.unlocked, tier.id))}
+      </View>
+      <Text style={styles.note}>
+        {streak.trail ? `Showing ${TIERS.find((t) => t.id === streak.trail)?.name}. ` : 'No trail. '}
+        Trails are looks only and work on every ship.
+      </Text>
+    </View>
+  );
+}
+
+function MedalPanel({ streak }: { streak: StreakView }) {
+  const rank = streak.weekMedal ? MEDALS.findIndex((m) => m.id === streak.weekMedal) + 1 : 0;
+  const goal = streak.next?.medal.target ?? MEDALS[MEDALS.length - 1].target;
+  const floor = rank > 0 ? MEDALS[rank - 1].target : 0;
+  const fill = streak.next ? Math.max(0, Math.min(1, (streak.weekTotal - floor) / (goal - floor))) : 1;
+  return (
+    <View>
+      <View style={styles.badgeRow}>
+        {MEDALS.map((medal, index) => (
+          <View key={medal.id} style={styles.badgeCell}>
+            <MedalIcon medal={medal.id} size={44} empty={index >= rank} />
+            <Text style={[styles.badgeDays, index >= rank ? styles.dim : null]}>{fmt(medal.target)}</Text>
+          </View>
+        ))}
+      </View>
+      <View style={styles.medalTrack}>
+        <View style={[styles.medalFill, { width: `${Math.round(fill * 100)}%` }]} />
+      </View>
+      <Text style={styles.note}>
+        {fmt(streak.weekTotal)} this week (total of each day's best){streak.next ? ` · ${fmt(streak.next.remaining)} to ${streak.next.medal.name}` : ' · Gold earned'}.
+      </Text>
+      {streak.pastMedals.length > 0 ? (
+        <View style={styles.pastRow}>
+          {streak.pastMedals.map((past) => (
+            <View key={past.weekStart} style={styles.pastCell}>
+              <MedalIcon medal={past.medal} size={28} />
+              <Text style={styles.pastLabel}>{dateLabelWeek(past.weekStart)}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -367,7 +483,7 @@ const styles = StyleSheet.create({
   pickText: { color: '#C9D8EA', fontFamily: font, fontSize: 14, lineHeight: 19, marginTop: 2 },
   pickKey: { color: '#7EF0FF', fontFamily: font, fontSize: 11, fontWeight: '800', letterSpacing: 0.6, marginLeft: 'auto' },
   pickHint: { color: '#9BB0C9', fontFamily: font, fontSize: 12, textAlign: 'center', marginTop: 4 },
-  card: { width: '100%', maxWidth: 360, maxHeight: '90%', borderRadius: 22, borderWidth: 1, borderColor: 'rgba(126, 240, 255, 0.35)', backgroundColor: 'rgba(8, 14, 28, 0.95)', padding: 18 },
+  card: { width: '100%', maxWidth: 360, maxHeight: '94%', borderRadius: 22, borderWidth: 1, borderColor: 'rgba(126, 240, 255, 0.35)', backgroundColor: 'rgba(8, 14, 28, 0.95)', padding: 18 },
   cardTitle: { color: '#F4FBFF', fontFamily: font, fontSize: 24, fontWeight: '800', letterSpacing: 1, textAlign: 'center', marginTop: 6, marginBottom: 8 },
   body: { color: '#D5E2F2', fontFamily: font, fontSize: 14, lineHeight: 20, marginBottom: 10 },
   statRow: { flexDirection: 'row', gap: 8, marginBottom: 8 },
@@ -375,7 +491,30 @@ const styles = StyleSheet.create({
   statLabel: { color: '#9BB0C9', fontFamily: font, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   statValue: { color: '#F4FBFF', fontFamily: font, fontSize: 18, fontWeight: '800', marginTop: 2 },
   section: { color: '#7EF0FF', fontFamily: font, fontSize: 12, fontWeight: '800', letterSpacing: 1.5, marginTop: 4, marginBottom: 4 },
-  history: { maxHeight: 130 },
+  scroll: { flexShrink: 1 },
+  history: { marginBottom: 2 },
+  historyRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  historyBadge: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  streakPanel: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255, 170, 70, 0.35)', backgroundColor: 'rgba(40, 22, 8, 0.55)', padding: 10 },
+  streakCopy: { flex: 1 },
+  streakBig: { color: '#FFE2A8', fontFamily: font, fontSize: 28, fontWeight: '800' },
+  streakUnit: { color: '#FFB347', fontSize: 12, letterSpacing: 1.5 },
+  streakNote: { color: '#D5C2A6', fontFamily: font, fontSize: 12, lineHeight: 17 },
+  badgeRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 4 },
+  badgeCell: { flex: 1, alignItems: 'center' },
+  badgeDays: { color: '#E8F4FF', fontFamily: font, fontSize: 11, fontWeight: '800', marginTop: 2 },
+  dim: { color: '#6F8099' },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(232, 244, 255, 0.28)', paddingVertical: 5, paddingHorizontal: 10 },
+  chipOn: { borderColor: '#FFD36A', backgroundColor: 'rgba(60, 46, 12, 0.7)' },
+  chipLocked: { opacity: 0.45 },
+  chipText: { color: '#D5E2F2', fontFamily: font, fontSize: 12, fontWeight: '700' },
+  chipTextOn: { color: '#FFE9B0' },
+  medalTrack: { marginTop: 8, height: 6, borderRadius: 3, backgroundColor: 'rgba(8, 12, 20, 0.8)', overflow: 'hidden' },
+  medalFill: { height: 6, backgroundColor: '#FFD36A' },
+  pastRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 8 },
+  pastCell: { alignItems: 'center' },
+  pastLabel: { color: '#9BB0C9', fontFamily: font, fontSize: 10, fontWeight: '700' },
   row: { color: '#D5E2F2', fontFamily: font, fontSize: 14, lineHeight: 22 },
   note: { color: '#8597AD', fontFamily: font, fontSize: 12, lineHeight: 17, marginTop: 8 },
   primary: { marginTop: 10, backgroundColor: '#7EF0FF', borderRadius: 999, paddingVertical: 12, alignItems: 'center' },
