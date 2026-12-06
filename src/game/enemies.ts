@@ -6,6 +6,8 @@ import { scaledFireWait, scaledHp, scaledSpeed, threatScales } from './threat';
 import { bossBulletSpeed, bossHealth, nextBossScore } from './sectors';
 import type { Boss, Enemy, GameState, PowerKind } from './types';
 import { WAVE_BREAK, bossSectorForWave } from './waves';
+import { onEndlessBossDown } from './endless';
+import { stateTwistScale } from './twists';
 import { settleBossShots, tickHangarDoor, tickSignatureBoss } from './bossAttacks';
 import { BOSS_ART_SIZE, BOSS_DRAW_SIZE, bossArtKey, campaignBossId } from './bossArt';
 
@@ -82,7 +84,6 @@ function fireEnemyBullet(state: GameState, x: number, y: number, vx: number, vy:
  * cyan, Hollow Drift is teal crystal, Rime is white and pale blue, and Umbral is red.
  */
 function shotTint(state: GameState): string | undefined {
-  if (state.runKind !== 'campaign') return undefined;
   if (state.campaignStage === 'breakout' || state.campaignStage === 'shatter' || state.campaignStage === 'finale') return undefined;
   const roll = state.rng.next();
   if (state.campaignSector === 1) {
@@ -114,17 +115,17 @@ function shotTint(state: GameState): string | undefined {
 
 /** True while the campaign sector's darts and ships are the quick-firing kind. */
 function quickGuns(state: GameState): boolean {
-  return state.runKind === 'campaign' && (state.campaignSector === 1 || state.campaignSector === 5);
+  return state.campaignSector === 1 || state.campaignSector === 5;
 }
 
 /** Tidehollow and Rime lances shoot as they dive, a little faster than the rest. */
 function seaOrIceLance(state: GameState): boolean {
-  return state.runKind === 'campaign' && (state.campaignSector === 2 || state.campaignSector === 4);
+  return state.campaignSector === 2 || state.campaignSector === 4;
 }
 
 /** Tidehollow urchin pods and Hollow Drift vein chunks spit from their underside. */
 export function rockSpits(state: Pick<GameState, 'runKind' | 'campaignStage' | 'campaignSector'>): boolean {
-  return state.runKind === 'campaign' && state.campaignStage === 'waves' && (state.campaignSector === 2 || state.campaignSector === 3);
+  return state.campaignStage === 'waves' && (state.campaignSector === 2 || state.campaignSector === 3);
 }
 
 /** Shots per turret burst, the gap inside a burst, and the rest between bursts. */
@@ -208,8 +209,8 @@ export function tickHeavyGuns(state: GameState, dt: number): void {
     } else if (enemy.shape === 'dart') {
       // Rosefall and Umbral darts are the quick ones; the rest fire at a gentler pace.
       // Tidehollow needlefins fire quick cyan needles, and Rime needles fire thin white ones.
-      const sea = state.runKind === 'campaign' && state.campaignSector === 2;
-      const ice = state.runKind === 'campaign' && state.campaignSector === 4;
+      const sea = state.campaignSector === 2;
+      const ice = state.campaignSector === 4;
       enemy.gun = scaledFireWait(quickGuns(state) ? 1.15 : sea ? 1.6 : ice ? 2 : 2.4, state);
       fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, 0, sea ? 200 : ice ? 185 : 170, tint);
     } else if (enemy.shape === 'lance') {
@@ -236,7 +237,8 @@ export function tickHeavyGuns(state: GameState, dt: number): void {
 }
 
 export function moveEnemyBullets(state: GameState, dt: number): void {
-  const pace = warpPace(state);
+  // Quickened Fire (an endless loop twist) speeds every enemy shot up.
+  const pace = warpPace(state) * stateTwistScale(state).bullet;
   for (const bullet of state.enemyBullets) {
     if (bullet.homing != null && bullet.homing > 0) {
       // Tide torpedoes: steer toward the ship, capped turn rate, then fly straight.
@@ -380,22 +382,7 @@ export function damageBoss(state: GameState, amount: number): void {
     explode(state, x, y, '#F4FBFF');
     return;
   }
-  state.sector += 1;
-  state.bossScore = nextBossScore(state.sector);
-  state.sectorBanner = SECTOR_BANNER;
-  state.waveBreak = WAVE_BREAK;
-  explode(state, x, y, '#F4FBFF');
-  const kind = rollPower(state.rng.next());
-  state.pickups.push({
-    id: state.nextId++,
-    kind,
-    amount: 0,
-    x,
-    y: y + 40,
-    vy: 70,
-    r: 22,
-    spin: 0,
-  });
+  onEndlessBossDown(state, x, y, rollPower(state.run.dropRng.next()));
 }
 
 export function isCometBoss(state: GameState): boolean {

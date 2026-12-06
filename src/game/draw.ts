@@ -30,7 +30,7 @@ export function paintGame(painter: Painter, state: GameState): void {
     painter.fillVerticalGradient(0, 0, w, h, theme.sky);
     drawSpace(painter, state);
   }
-  if (!painted && state.runKind === 'campaign' && state.mode !== 'ready') {
+  if (!painted && state.mode !== 'ready') {
     const hangar = state.campaignStage === 'breakout' || state.breakoutBoss;
     const tint = state.campaignStage === 'shatter' ? SHATTER.tint : STORY_SECTORS[state.campaignSector]?.tint;
     if (tint && !hangar && state.campaignStage !== 'finale') painter.fillRect(0, 0, w, h, tint);
@@ -50,7 +50,7 @@ export function paintGame(painter: Painter, state: GameState): void {
       rgba(star.warm ? '#FFE0B8' : '#F4FBFF', star.alpha),
     );
   }
-  if (state.runKind === 'campaign' && state.mode !== 'ready') {
+  if (state.mode !== 'ready') {
     const hangar = state.campaignStage === 'breakout' || state.breakoutBoss;
     if (hangar) drawHangar(painter, state);
     else if (state.campaignSector === 2 && state.campaignStage !== 'finale' && state.campaignStage !== 'shatter') drawTide(painter, state);
@@ -82,7 +82,7 @@ export function paintGame(painter: Painter, state: GameState): void {
     } else if (state.runKind === 'campaign' && state.campaignStage === 'shatter') drawGiantAsteroid(painter, state);
     else if (state.breakoutBoss) drawHangarDoor(painter, state);
     else drawBoss(painter, state.boss, theme.enemy, state.time, look);
-    if (!painted && state.runKind === 'campaign' && state.campaignSector === 2 && state.campaignStage === 'boss') {
+    if (!painted && state.campaignSector === 2 && state.campaignStage === 'boss') {
       painter.fillCircle(state.boss.x, state.boss.y - 46, 7, '#E8FFF4');
       painter.strokeCircle(state.boss.x, state.boss.y - 46, 12, 'rgba(180, 255, 220, 0.7)', 2);
     }
@@ -899,7 +899,6 @@ function pointLineDistance(px: number, py: number, x1: number, y1: number, x2: n
 type SectorLook = 'plain' | 'rose' | 'dark';
 
 function sectorLook(state: GameState): SectorLook {
-  if (state.runKind !== 'campaign') return 'plain';
   if (state.campaignStage === 'breakout' || state.campaignStage === 'shatter' || state.campaignStage === 'finale') return 'plain';
   if (state.campaignSector === 1) return 'rose';
   if (state.campaignSector === 5) return 'dark';
@@ -1827,7 +1826,8 @@ const ENDLESS_BACKDROPS = ['deep', 'shatter', 'rose', 'ember', 'homeworld'] as c
 export function backdropKey(
   state: Pick<GameState, 'runKind' | 'mode' | 'campaignStage' | 'campaignSector' | 'breakoutBoss' | 'sector'>,
 ): string | null {
-  if (state.runKind === 'campaign' && state.mode !== 'ready') {
+  // Campaign and endless both fly the six painted worlds. The menu keeps the deep-space sky.
+  if (state.mode !== 'ready') {
     if (state.campaignStage === 'breakout' || state.breakoutBoss) return null;
     if (state.campaignStage === 'finale') return 'backdrop-finale';
     if (state.campaignStage === 'shatter') return 'backdrop-shatter';

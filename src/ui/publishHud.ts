@@ -38,7 +38,7 @@ export function publishHud(
         : state.campaignStage === 'finale'
           ? STORY.vera
           : (CAMPAIGN_SECTORS[state.campaignSector]?.name ?? 'Campaign')
-      : sectorTheme(state.sector).name;
+      : (CAMPAIGN_SECTORS[state.campaignSector]?.name ?? 'Endless');
   const story = state.introTimer > 0 || state.campaignCleared ? state.introText : '';
   // The "<level> complete" banner shows once the end-of-level lines are done.
   const levelDone = state.levelNext && !state.commsText && !state.veraLeaving ? state.levelDone : '';

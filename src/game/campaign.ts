@@ -668,7 +668,7 @@ export function openingGun(sector: number, shape: EnemyShape): number {
   return 1.4;
 }
 
-function spawnGrunt(state: GameState, shape: EnemyShape): void {
+export function spawnGrunt(state: GameState, shape: EnemyShape): void {
   const radius = shape === 'cruiser' || shape === 'carrier' ? 30 : shape === 'rock' ? 18 : 15;
   const pad = radius + 16;
   const x = pad + state.rng.next() * Math.max(8, state.width - pad * 2);
@@ -761,7 +761,7 @@ function spawnHangarDoor(state: GameState): void {
   };
 }
 
-function spawnBoss(state: GameState, name: string, hp: number): void {
+export function spawnBoss(state: GameState, name: string, hp: number): void {
   state.enemies = [];
   const scaled = scaledHp(hp, state);
   state.boss = {

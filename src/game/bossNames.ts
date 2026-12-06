@@ -9,7 +9,6 @@ export function bossName(
   state: Pick<GameState, 'runKind' | 'campaignStage' | 'campaignSector' | 'breakoutBoss' | 'boss' | 'sector'>,
 ): string {
   if (!state.boss) return '';
-  if (state.runKind !== 'campaign') return ENDLESS_BOSS_NAMES[((state.sector % 5) + 5) % 5];
   if (state.breakoutBoss) return 'Hangar Door';
   if (state.campaignStage === 'finale') return STORY.engine;
   if (state.campaignStage === 'shatter') return `${SHATTER.name.replace(/^The /, '')} Giant`;

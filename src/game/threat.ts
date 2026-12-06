@@ -1,4 +1,5 @@
 import type { GameState } from './types';
+import { stateTwistScale } from './twists';
 
 export type FireTier = 0 | 1 | 2;
 
@@ -49,10 +50,12 @@ export interface ThreatScale {
 
 export function threatScales(state: GameState): ThreatScale {
   const hp = Math.min(HP_CAP, progressFactor(state) * TIER_HP[fireRateTier(state)]);
+  // Endless loop twists push past the cap once the curve has topped out.
+  const twist = stateTwistScale(state);
   return {
-    hp,
-    speed: 1 + (hp - 1) * 0.28,
-    fire: 1 + (hp - 1) * 0.4,
+    hp: hp * twist.hp,
+    speed: (1 + (hp - 1) * 0.28) * twist.speed,
+    fire: (1 + (hp - 1) * 0.4) * twist.fire,
   };
 }
 

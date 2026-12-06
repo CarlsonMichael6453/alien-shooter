@@ -44,13 +44,16 @@ import {
   WINGMAN_INTERVAL,
 } from './constants';
 import { createRng } from './rng';
-import { bossBulletSpeed, bossHealth, nextBossScore, sectorTheme } from './sectors';
+import { freshRun, inventoryCap, offerOpen, startEndlessRun, tickEndless } from './endless';
+import { dropRateBonus, extraMissiles, fireRateBonus, magnetReach, pierceCount, powerDurationBonus, widePairs } from './runUpgrades';
+import { perkFireBonus, perkShipId, perkTractorReach } from './perks';
+import { nextBossScore } from './sectors';
 import { CAMPAIGN_SECTORS, campaignField, clearCampaignRun, resumeCampaign, tickCampaign } from './campaign';
 import { noteAmmoDouble, scaledFireWait, scaledHp, scaledSpeed } from './threat';
 import { clamp, easeOut, halfScreenRadius, hits, lerp, pointSegmentDistance } from './fieldMath';
 import { beamNose } from './beam';
 import { collide } from './combat';
-import { damageBoss, moveEnemyBullets, rollPower, spawnHeavy, startBoss, tickBoss, tickBossFx, tickHeavyGuns, tickWingmen } from './enemies';
+import { moveEnemyBullets, rollPower, tickBoss, tickBossFx, tickHeavyGuns, tickWingmen } from './enemies';
 import { chooseMissileTarget, tickMissiles } from './missiles';
 export type { MissileAim } from './missiles';
 export { chooseMissileTarget };
@@ -58,7 +61,6 @@ import { warpPace } from './pace';
 import { burst, explode, pushParticle } from './particles';
 import { driftStars, seedStars } from './stars';
 import { DEFAULT_SHIP } from './ships';
-import { WAVE_BREAK, bossSectorForWave, isBossWave, waveQuota } from './waves';
 import { whirlpoolPull } from './bossAttacks';
 import type { Blast, Bomb, Boss, Enemy, EnemyBullet, GameState, Intent, Missile, Pickup, PickupKind, PowerKind, Rng } from './types';
 
@@ -127,6 +129,7 @@ export function createGame(
 ): GameState {
   const state: GameState = {
     mode: 'ready',
+    run: freshRun(),
     runKind: 'endless',
     campaignSector: 0,
     campaignCleared: false,
@@ -371,6 +374,7 @@ export function step(state: GameState, intent: Intent, dt: number): void {
     state.spawnCooldown = 0.55;
     state.ammoCooldown = AMMO_FIRST_DELAY;
     state.powerCooldown = 8;
+    if (state.runKind === 'endless') startEndlessRun(state);
     applyDevStartScore(state);
   }
 
@@ -388,6 +392,14 @@ export function step(state: GameState, intent: Intent, dt: number): void {
       state.upgradeFlash = 1.5;
       noteAmmoDouble(state);
     }
+  }
+  if (offerOpen(state)) {
+    // The upgrade cards are up. Nothing moves until one is picked.
+    state.firing = false;
+    decayJuice(state, frame);
+    driftStars(state, frame);
+    moveParticles(state, frame);
+    return;
   }
   if (state.upgradeFlash > 0) {
     state.upgradeFlash = Math.max(0, state.upgradeFlash - frame);
@@ -488,6 +500,7 @@ function restart(state: GameState): void {
   else {
     clearCampaignRun(state);
     state.checkpoint = null;
+    startEndlessRun(state);
   }
   clampShip(state);
 }
@@ -557,12 +570,14 @@ function activatePower(state: GameState, intent: Intent): void {
   const stacks = kind === 'shield' || kind === 'warp';
   if (!stacks && exclusivePowerActive(state)) return;
   state.inventory.splice(intent.activateSlot, 1);
+  const endless = state.runKind === 'endless';
+  const longer = endless ? powerDurationBonus(state.run.upgrades) : 1;
   if (kind === 'rapid') {
-    state.rapidTimer = RAPID_DURATION;
+    state.rapidTimer = RAPID_DURATION * longer;
     return;
   }
   if (kind === 'laser') {
-    state.laserTimer = LASER_DURATION;
+    state.laserTimer = LASER_DURATION * longer;
     state.laserAngle = -Math.PI / 2;
     return;
   }
@@ -571,16 +586,16 @@ function activatePower(state: GameState, intent: Intent): void {
     return;
   }
   if (kind === 'wingman') {
-    state.wingmanTimer = WINGMAN_DURATION;
+    state.wingmanTimer = WINGMAN_DURATION * longer;
     state.wingmanCooldown = 0;
     return;
   }
   if (kind === 'warp') {
-    state.warpTimer = WARP_DURATION;
+    state.warpTimer = WARP_DURATION * longer;
     return;
   }
   if (kind === 'missiles') {
-    state.missileLeft = MISSILE_COUNT;
+    state.missileLeft = MISSILE_COUNT + (endless ? extraMissiles(state.run.upgrades) : 0);
     state.missileCooldown = 0;
     return;
   }
@@ -679,21 +694,38 @@ function fire(state: GameState, intent: Intent, dt: number): void {
   }
 
   const doubled = state.weaponsUpgrade || (state.runKind === 'campaign' && state.modFire);
-  const interval = (doubled ? FIRE_INTERVAL / 2 : FIRE_INTERVAL) / (rapid ? RAPID_RATE : 1);
+  const boost = fireBoost(state);
+  const interval = (doubled ? FIRE_INTERVAL / 2 : FIRE_INTERVAL) / (rapid ? RAPID_RATE : 1) / boost;
+  const cap = maxBullets(state);
+  const endless = state.runKind === 'endless';
+  const pairs = endless ? widePairs(state.run.upgrades) : 0;
+  const pierce = endless ? pierceCount(state.run.upgrades) : 0;
   let guard = 0;
-  while (state.fireCooldown <= 0 && state.bullets.length < MAX_BULLETS && (rapid || state.ammo > 0) && guard < 6) {
+  while (state.fireCooldown <= 0 && state.bullets.length < cap && (rapid || state.ammo > 0) && guard < 6) {
     const spread = rapid ? (state.rng.next() - 0.5) * RAPID_CONE : 0;
     const angle = -Math.PI / 2 + spread;
-    spawnBullet(state, state.shipX + Math.cos(angle) * 8, state.shipY - 24 + Math.sin(angle) * 8, angle);
+    spawnBullet(state, state.shipX + Math.cos(angle) * 8, state.shipY - 24 + Math.sin(angle) * 8, angle, pierce);
+    if (pairs > 0 && !rapid) {
+      // Wide Shot: an angled pair on every other shot. It costs no ammo.
+      state.run.wideTick = !state.run.wideTick;
+      if (state.run.wideTick) {
+        for (let p = 1; p <= pairs; p += 1) {
+          for (const side of [-1, 1]) {
+            const tilt = -Math.PI / 2 + side * WIDE_ANGLE * p;
+            spawnBullet(state, state.shipX + side * 6, state.shipY - 20, tilt, 0, true);
+          }
+        }
+      }
+    }
     if (!rapid) state.ammo -= 1;
     state.fireCooldown += interval;
     guard += 1;
   }
 
   if (!state.sideStreams) return;
-  const sideInterval = FIRE_INTERVAL / (rapid ? RAPID_RATE : 1);
+  const sideInterval = FIRE_INTERVAL / (rapid ? RAPID_RATE : 1) / boost;
   guard = 0;
-  while (state.sideCooldown < 0 && state.bullets.length < MAX_BULLETS && (rapid || state.ammo > 0) && guard < 6) {
+  while (state.sideCooldown < 0 && state.bullets.length < cap && (rapid || state.ammo > 0) && guard < 6) {
     const side = state.sideLeft ? -1 : 1;
     state.sideLeft = !state.sideLeft;
     spawnBullet(state, state.shipX + side * SIDE_OFFSET, state.shipY - 24, -Math.PI / 2);
@@ -703,16 +735,31 @@ function fire(state: GameState, intent: Intent, dt: number): void {
   }
 }
 
-function spawnBullet(state: GameState, x: number, y: number, angle: number): void {
+/** Wide Shot pair angle, per level, off straight up. */
+export const WIDE_ANGLE = 0.13;
+
+/** Endless upgrades and the Ember perk speed the guns up. Campaign stays as tuned. */
+export function fireBoost(state: GameState): number {
+  if (state.runKind !== 'endless') return 1;
+  return fireRateBonus(state.run.upgrades) * perkFireBonus(perkShipId(state));
+}
+
+/** Wide Shot adds bullets, so it gets more room under the on-screen cap. */
+export function maxBullets(state: GameState): number {
+  return MAX_BULLETS + (state.runKind === 'endless' ? widePairs(state.run.upgrades) * 30 : 0);
+}
+
+function spawnBullet(state: GameState, x: number, y: number, angle: number, pierce = 0, extra = false): void {
   state.bullets.push({
     id: state.nextId++,
     x,
     y,
     vx: Math.cos(angle) * BULLET_SPEED,
     vy: Math.sin(angle) * BULLET_SPEED,
-    r: BULLET_RADIUS,
+    r: extra ? BULLET_RADIUS - 1 : BULLET_RADIUS,
+    ...(pierce > 0 ? { pierce } : {}),
   });
-  state.shotsFired += 1;
+  if (!extra) state.shotsFired += 1;
   state.muzzle = 0.07;
 }
 
@@ -733,99 +780,32 @@ function spawnEnemies(state: GameState, dt: number): void {
     tickCampaign(state, dt);
     return;
   }
-  if (state.waveBreak > 0) {
-    state.waveBreak = Math.max(0, state.waveBreak - dt);
-    if (state.waveBreak === 0) beginWave(state);
-    return;
-  }
-  if (isBossWave(state.wave)) {
-    if (!state.boss && state.waveSpawned === 0 && state.enemies.length === 0) startBoss(state);
-    return;
-  }
-  if (state.boss) return;
-  if (state.waveSpawned >= waveQuota(state.wave)) {
-    if (state.enemies.length === 0) {
-      state.waveBreak = WAVE_BREAK;
-      state.sectorBanner = Math.max(state.sectorBanner, WAVE_BREAK);
-    }
-    return;
-  }
-  state.spawnCooldown -= dt;
-  if (state.spawnCooldown > 0) return;
-  const diff = difficulty(state.time);
-  state.spawnCooldown = diff.spawnInterval;
-  if (state.enemies.length >= diff.maxEnemies) return;
-
-  const roll = state.rng.next();
-  const theme = sectorTheme(state.sector);
-  if (state.sector >= 1 && roll < 0.1 + theme.loop * 0.02) {
-    spawnHeavy(state, diff.speed);
-    state.waveSpawned += 1;
-    return;
-  }
-  const tier: 5 | 10 | 15 =
-    roll < diff.cruiserChance ? 15 : roll < diff.cruiserChance + diff.saucerChance ? 10 : 5;
-  const radius = tier === 15 ? 36 : tier === 10 ? 24 : 15;
-  const speedJitter = 0.88 + state.rng.next() * 0.22;
-  const speed = diff.speed * speedJitter * (tier === 15 ? 0.55 : tier === 10 ? 0.9 : 1.28) * (1 + theme.loop * 0.12);
-  const wobble = tier === 15 ? 0 : diff.wobble * (tier === 5 ? 1.15 : 0.7);
-  const pad = radius + wobble + 10;
-  let x = pad + state.rng.next() * Math.max(8, state.width - pad * 2);
-  if (state.time < 2.5 && Math.abs(x - state.shipX) < 80) {
-    x = x < state.width / 2 ? Math.min(state.width - pad, x + 120) : Math.max(pad, x - 120);
-  }
-
-  state.enemies.push({
-    id: state.nextId++,
-    kind: tier === 15 ? 'asteroid' : 'alien',
-    shape: tier === 15 ? 'cruiser' : tier === 10 ? 'saucer' : 'dart',
-    x,
-    y: -radius - 8,
-    baseX: x,
-    vx: tier === 15 ? (state.rng.next() - 0.5) * 28 : 0,
-    vy: scaledSpeed(speed, state),
-    r: radius,
-    rot: state.rng.next() * Math.PI * 2,
-    rotSpeed: (state.rng.next() - 0.5) * (tier === 15 ? 0.8 : 0.7),
-    phase: state.rng.next() * Math.PI * 2,
-    wobbleAmp: wobble,
-    wobbleFreq: 1.1 + state.rng.next() * 1.1,
-    tint: state.rng.next(),
-    score: tier === 15 ? 200 : tier === 10 ? 100 : 50,
-    hp: scaledHp(tier, state),
-    maxHp: scaledHp(tier, state),
-    gun: scaledFireWait(tier === 5 ? 2.8 : 2.2, state),
-  });
-  state.waveSpawned += 1;
-}
-
-function beginWave(state: GameState): void {
-  state.wave += 1;
-  state.waveSpawned = 0;
-  state.spawnCooldown = 0.45;
-  state.sectorBanner = SECTOR_BANNER;
+  tickEndless(state, dt);
 }
 
 function spawnPickups(state: GameState, dt: number): void {
   const ramp = clamp(state.time / 80, 0, 1);
+  // Endless drops roll from their own seeded stream, so the daily drop order is the same for everyone.
+  const endless = state.runKind === 'endless';
+  const rng = endless ? state.run.dropRng : state.rng;
   state.ammoCooldown -= dt;
   if (state.ammoCooldown <= 0) {
     state.ammoCooldown = lerp(AMMO_INTERVAL_SLOW, AMMO_INTERVAL_FAST, ramp);
-    spawnPickup(state, 'ammo', rollAmmoAmount(state.rng));
+    spawnPickup(state, 'ammo', rollAmmoAmount(rng), rng);
   }
   state.powerCooldown -= dt;
   if (state.powerCooldown <= 0) {
-    state.powerCooldown = lerp(15, 11, ramp);
-    const roll = state.rng.next();
+    state.powerCooldown = lerp(15, 11, ramp) / (endless ? dropRateBonus(state.run.upgrades) : 1);
+    const roll = rng.next();
     const kind = rollPower(roll);
-    spawnPickup(state, kind, 0);
+    spawnPickup(state, kind, 0, rng);
   }
 }
 
-function spawnPickup(state: GameState, kind: PickupKind, amount: number): void {
+function spawnPickup(state: GameState, kind: PickupKind, amount: number, rng: Rng = state.rng): void {
   const r = 22;
   const pad = r + 16;
-  const x = pad + state.rng.next() * Math.max(8, state.width - pad * 2);
+  const x = pad + rng.next() * Math.max(8, state.width - pad * 2);
   const dropped = kind === 'ammo' && state.ammoDoubled ? amount * 2 : amount;
   state.pickups.push({
     id: state.nextId++,
@@ -835,7 +815,7 @@ function spawnPickup(state: GameState, kind: PickupKind, amount: number): void {
     y: -r - 4,
     vy: 72,
     r,
-    spin: state.rng.next() * Math.PI * 2,
+    spin: rng.next() * Math.PI * 2,
   });
 }
 
@@ -919,10 +899,29 @@ function moveEnemies(state: GameState, dt: number): void {
   });
 }
 
+/** Pull speed for the Ammo Magnet and the Violet Tractor Field, in px/s. */
+export const PICKUP_PULL = 320;
+
 function movePickups(state: GameState, dt: number): void {
+  const endless = state.runKind === 'endless' && state.mode === 'playing';
+  const tractor = endless ? perkTractorReach(perkShipId(state)) : 0;
+  const ammoReach = endless ? Math.max(magnetReach(state.run.upgrades), tractor) : 0;
+  const full = state.inventory.length >= inventoryCap(state);
   for (const pickup of state.pickups) {
-    pickup.y += pickup.vy * dt;
     pickup.spin += dt;
+    const reach = pickup.kind === 'ammo' ? ammoReach : full ? 0 : tractor;
+    if (reach > 0) {
+      const dx = state.shipX - pickup.x;
+      const dy = state.shipY - pickup.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < reach && dist > 1) {
+        const move = Math.min(dist, PICKUP_PULL * dt);
+        pickup.x += (dx / dist) * move;
+        pickup.y += (dy / dist) * move;
+        continue;
+      }
+    }
+    pickup.y += pickup.vy * dt;
   }
   state.pickups = state.pickups.filter((pickup) => pickup.y < state.height + pickup.r + 20);
 }
