@@ -1,3 +1,6 @@
+import type { TwistId } from './twists';
+import type { UpgradeId, UpgradeLevels } from './runUpgrades';
+
 export type Mode = 'ready' | 'playing' | 'over';
 
 export type EnemyKind = 'alien' | 'asteroid';
@@ -16,6 +19,11 @@ export interface Tripwire {
 export type PickupKind = 'ammo' | 'rapid' | 'bomb' | 'laser' | 'shield' | 'wingman' | 'warp' | 'missiles';
 
 export type PowerKind = 'rapid' | 'bomb' | 'laser' | 'shield' | 'wingman' | 'warp' | 'missiles';
+export const POWER_KINDS: readonly PowerKind[] = ['rapid', 'bomb', 'laser', 'shield', 'wingman', 'warp', 'missiles'];
+/** True for kinds that can sit in a power-up slot ('ammo' is applied on pickup, never stored). */
+export function isPowerKind(kind: unknown): kind is PowerKind {
+  return typeof kind === 'string' && (POWER_KINDS as readonly string[]).includes(kind);
+}
 
 export interface Enemy {
   id: number;
@@ -49,6 +57,10 @@ export interface Bullet {
   vx: number;
   vy: number;
   r: number;
+  /** Ships this shot can still pass through (Piercing Rounds). */
+  pierce?: number;
+  /** The last ship this shot passed through, so it is not hit twice. */
+  passed?: number;
   /** Colour for ally gifts such as Marshal Nox's Red Nova. Absent = the ship's own shot. */
   tint?: string;
 }
@@ -214,8 +226,46 @@ export interface CampaignCheckpoint {
   wave?: number;
 }
 
+/** Endless and daily-challenge run state. Reset with every endless run. */
+export interface EndlessRun {
+  /** The daily challenge: seeded from the UTC date, the same run for everyone. */
+  daily: boolean;
+  /** UTC day of the daily run, "2026-12-05". Empty for regular endless. */
+  dateKey: string;
+  seed: number;
+  /** Story world the run opens in. Regular endless opens in Cinder Reach. */
+  startWorld: number;
+  /** The daily run's opening twist. Null in regular endless. */
+  dailyTwist: TwistId | null;
+  /** Full passes through all six worlds so far. */
+  loop: number;
+  upgrades: UpgradeLevels;
+  /** Bosses and mini-bosses downed this run. Picks the next upgrade offer. */
+  bosses: number;
+  /** Three upgrade cards on screen. The fight is frozen until one is picked. */
+  offer: UpgradeId[] | null;
+  /** A boss just fell. The offer opens once its explosion is done. */
+  offerPending: boolean;
+  /** Kills since the last hit. */
+  streak: number;
+  /** Highest multiplier reached this run. */
+  bestMultiplier: number;
+  /** Seconds left on the loop or daily banner. */
+  banner: number;
+  bannerKicker: string;
+  bannerTitle: string;
+  bannerText: string;
+  /** Enemy spawns. Kept apart from combat noise so the daily order is the same for everyone. */
+  spawnRng: Rng;
+  /** Ammo and power-up drops. */
+  dropRng: Rng;
+  /** Wide Shot fires its pair on every other shot. */
+  wideTick: boolean;
+}
+
 export interface GameState {
   mode: Mode;
+  run: EndlessRun;
   /** Endless is the default run. Campaign is a separate five-sector trip. */
   runKind: 'endless' | 'campaign';
   campaignSector: number;

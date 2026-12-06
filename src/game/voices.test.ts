@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { LEVEL_BREAK, TURRET_HP, advanceComms, beginBreakout, beginCampaign, onCampaignBossDown, openingGun, resumeCheckpoint, shapesFor, tickCampaign } from './campaign';
-import { ENDLESS_BOSS_NAMES, bossLabelSize, bossName } from './bossNames';
+import { bossLabelSize, bossName } from './bossNames';
 import { TURRET_BURST, tickHeavyGuns } from './enemies';
 import { createGame, idleIntent, makeEnemy, step } from './logic';
 import {
@@ -98,8 +98,9 @@ describe('boss and mini-boss voices', () => {
     state.campaignStage = 'finale';
     assert.equal(bossName(state), 'Prism Engine');
     state.runKind = 'endless';
-    state.sector = 7;
-    assert.equal(bossName(state), ENDLESS_BOSS_NAMES[2]);
+    state.campaignSector = 2;
+    state.campaignStage = 'boss';
+    assert.equal(bossName(state), STORY_SECTORS[2].boss);
     state.boss = null;
     assert.equal(bossName(state), '');
     for (const place of STORY_SECTORS) {

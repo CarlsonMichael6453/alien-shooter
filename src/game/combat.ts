@@ -1,10 +1,12 @@
 import { wireHitsShip } from './campaign';
-import { BOMB_BLAST_TIME, BOMB_DAMAGE, BULLET_DAMAGE, INVULN_TIME, LASER_DPS, MAX_INVENTORY, MISSILE_DAMAGE, SHIP_HIT_RADIUS } from './constants';
+import { BOMB_BLAST_TIME, BOMB_DAMAGE, BULLET_DAMAGE, INVULN_TIME, LASER_DPS, MISSILE_DAMAGE, SHIP_HIT_RADIUS } from './constants';
 import { beamNose } from './beam';
 import { damageBoss } from './enemies';
 import { clamp, easeOut, hits, pointSegmentDistance } from './fieldMath';
 import { burst, explode, pushParticle } from './particles';
-import type { Enemy, GameState, Missile, Pickup } from './types';
+import { isPowerKind, type Enemy, type GameState, type Missile, type Pickup } from './types';
+import { inventoryCap, noteHit, scoreKill } from './endless';
+import { ammoBonus } from './runUpgrades';
 
 export function collide(state: GameState, dt: number): void {
   if (state.boss && !state.blast) state.boss.burned = false;
@@ -15,9 +17,16 @@ export function collide(state: GameState, dt: number): void {
     if (deadBullets.has(bullet.id)) continue;
     for (const enemy of state.enemies) {
       if (deadEnemies.has(enemy.id)) continue;
+      if (bullet.passed === enemy.id) continue;
       if (!hits(bullet.x, bullet.y, bullet.r, enemy.x, enemy.y, enemy.r)) continue;
-      deadBullets.add(bullet.id);
       hurt(state, enemy, BULLET_DAMAGE, deadEnemies, true);
+      if (bullet.pierce && bullet.pierce > 0) {
+        // Piercing Rounds: carry on through this ship.
+        bullet.pierce -= 1;
+        bullet.passed = enemy.id;
+        continue;
+      }
+      deadBullets.add(bullet.id);
       break;
     }
     if (deadBullets.has(bullet.id) || !state.boss) continue;
@@ -114,12 +123,14 @@ export function collide(state: GameState, dt: number): void {
     if (state.invuln > 0 || hitPlayer || state.mode !== 'playing') return;
     hitPlayer = true;
     if (state.shieldHits > 0) {
+      noteHit(state, true);
       state.shieldHits -= 1;
       state.invuln = 0.6;
       state.hitFlash = 0.16;
       burst(state, state.shipX, state.shipY, '#9DEBFF', 12);
       return;
     }
+    noteHit(state, false);
     state.lives -= 1;
     state.invuln = INVULN_TIME;
     state.hitFlash = 0.32;
@@ -213,7 +224,7 @@ function hurt(state: GameState, enemy: Enemy, amount: number, dead: Set<number>,
     else if (enemy.phase === 0 && enemy.r >= 20) splitRock(state, enemy);
   }
   dead.add(enemy.id);
-  state.score += enemy.score;
+  state.score += scoreKill(state, enemy.score);
   explode(state, enemy.x, enemy.y, enemy.shape === 'cruiser' ? '#FFD36A' : '#FF8CC8');
 }
 
@@ -274,11 +285,13 @@ function splitRock(state: GameState, enemy: Enemy): void {
 
 function collect(state: GameState, pickup: Pickup): boolean {
   if (pickup.kind === 'ammo') {
-    state.ammo += pickup.amount;
+    const amount = Number.isFinite(pickup.amount) ? pickup.amount : 0;
+    state.ammo += state.runKind === 'endless' ? Math.round(amount * ammoBonus(state.run.upgrades)) : amount;
     burst(state, pickup.x, pickup.y, '#7EF0FF', 10);
     return true;
   }
-  if (state.inventory.length >= MAX_INVENTORY) return false;
+  if (!isPowerKind(pickup.kind)) return true;
+  if (state.inventory.length >= inventoryCap(state)) return false;
   state.inventory.push(pickup.kind);
   burst(state, pickup.x, pickup.y, pickup.kind === 'laser' ? '#FF4A2A' : '#FFE7B0', 8);
   return true;

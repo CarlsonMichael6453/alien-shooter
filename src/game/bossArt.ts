@@ -73,8 +73,8 @@ export const HURT_AT: Record<BossId, number> = {
 };
 
 /** Which painted boss or mini-boss is on the field right now, or null for the belt and endless. */
-export function campaignBossId(state: Pick<GameState, 'runKind' | 'campaignStage' | 'campaignSector' | 'breakoutBoss' | 'boss'>): BossId | null {
-  if (state.runKind !== 'campaign' || !state.boss) return null;
+export function campaignBossId(state: Pick<GameState, 'campaignStage' | 'campaignSector' | 'breakoutBoss' | 'boss'>): BossId | null {
+  if (!state.boss) return null;
   if (state.breakoutBoss && state.campaignStage === 'boss') return 'hangar';
   if (state.campaignStage === 'finale') return 'prism';
   if (state.campaignStage === 'miniboss') return SECTOR_MINIBOSSES[state.campaignSector] ?? null;

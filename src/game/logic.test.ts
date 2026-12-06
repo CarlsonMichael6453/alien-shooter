@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { AMMO_INTERVAL_SLOW, BULLET_SPEED, KEYBOARD_SPEED, LASER_DPS, RAPID_CONE, SHIP_MARGIN, SIDE_OFFSET, START_AMMO, STICK_SPEED } from './constants';
 import { LASER_AIM_RADIUS, laserAngleFromStick } from './laserAim';
+import { syncWorld } from './endless';
+import { bossName } from './bossNames';
 import { beamNose, chooseMissileTarget, createGame, difficulty, ensureTutorialDrop, halfScreenRadius, idleIntent, makeEnemy, quitToMenu, rollAmmoAmount, step } from './logic';
 import { createRng } from './rng';
 
@@ -589,14 +591,16 @@ describe('simulation', () => {
     assert.ok(moved > 4 && moved < 6, `warp moved the bullet ${moved}`);
   });
 
-  it('starts a boss on every third wave and opens the next sector when it falls', () => {
+  it('starts a boss on every third wave: the world mini-boss, then the world boss', () => {
     const state = playing();
     state.wave = 3;
+    syncWorld(state);
     state.waveSpawned = 0;
     state.enemies = [];
     step(state, idleIntent(), 0.05);
     assert.ok(state.boss);
-    assert.equal(state.boss?.maxHp, 50);
+    assert.equal(state.campaignStage, 'miniboss');
+    assert.equal(bossName(state), 'Ember Smith');
     assert.equal(state.sector, 0);
     const during = state.enemies.length;
     state.spawnCooldown = 0;
@@ -606,11 +610,10 @@ describe('simulation', () => {
     state.bullets.push({ id: 8, x: state.boss!.x, y: state.boss!.y, vx: 0, vy: 0, r: 8 });
     step(state, idleIntent(), 0.05);
     assert.equal(state.boss, null);
-    assert.equal(state.sector, 1);
-    assert.equal(state.bossScore, 2000);
     assert.ok(state.sectorBanner > 1);
     assert.equal(state.pickups.length, 1);
     assert.notEqual(state.pickups[0].kind, 'ammo');
+    assert.ok(state.run.offerPending, 'an upgrade pick follows the boss');
   });
 
   it('launches a homing missile swarm that prefers the closer threat and hits for 8', () => {

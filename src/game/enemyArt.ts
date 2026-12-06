@@ -67,7 +67,6 @@ const SECTOR_ART: Partial<Record<number, Partial<Record<EnemyShape, EnemyArtId>>
 
 /** The story sector whose grunts are painted right now, or null in endless, the Breakout, the belt and the finale. */
 export function enemyArtSector(state: Pick<GameState, 'runKind' | 'campaignStage' | 'campaignSector'>): number | null {
-  if (state.runKind !== 'campaign') return null;
   if (state.campaignStage !== 'waves' && state.campaignStage !== 'miniboss' && state.campaignStage !== 'boss') return null;
   return state.campaignSector;
 }

@@ -1,0 +1,291 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { createGame, idleIntent, step } from './logic';
+import { createRng } from './rng';
+import { dailySetup, utcDateKey } from './daily';
+import {
+  LOOP_WAVES,
+  beginEndlessWave,
+  chooseUpgrade,
+  endlessQuota,
+  endlessStage,
+  endlessWorld,
+  inventoryCap,
+  noteHit,
+  openOffer,
+  prepareEndless,
+  scoreKill,
+  startEndlessRun,
+  syncWorld,
+} from './endless';
+import { offerUpgrades, UPGRADES } from './runUpgrades';
+import { formatMultiplier, streakAfterHit, streakMultiplier } from './streak';
+import { activeTwists, stateTwistScale, twistForLoop, twistScale, TWISTS } from './twists';
+import { perkShipId, shipPerk } from './perks';
+import { threatScales } from './threat';
+import { SHIPS } from './ships';
+import type { GameState } from './types';
+
+function endless(seed = 3): GameState {
+  const state = createGame(390, 700, createRng(seed));
+  state.mode = 'playing';
+  startEndlessRun(state);
+  return state;
+}
+
+function daily(dateKey: string, seed = 3): GameState {
+  const state = createGame(390, 700, createRng(seed));
+  prepareEndless(state, { daily: true, dateKey });
+  state.mode = 'playing';
+  startEndlessRun(state);
+  return state;
+}
+
+/** Runs a scripted, untouched fight and records what spawned. */
+function spawnLog(state: GameState, frames: number): string[] {
+  const seen = new Set<number>();
+  const log: string[] = [];
+  for (let i = 0; i < frames; i += 1) {
+    step(state, idleIntent(), 1 / 30);
+    state.lives = 3;
+    state.invuln = 1;
+    for (const enemy of state.enemies) {
+      if (seen.has(enemy.id)) continue;
+      seen.add(enemy.id);
+      log.push(`${enemy.shape}@${Math.round(enemy.x)}`);
+    }
+    for (const pickup of state.pickups) {
+      if (seen.has(-pickup.id)) continue;
+      seen.add(-pickup.id);
+      log.push(`${pickup.kind}:${pickup.amount}@${Math.round(pickup.x)}`);
+    }
+  }
+  return log;
+}
+
+describe('endless worlds', () => {
+  it('flies the six campaign worlds in order, six waves each, with the mini-boss on 3 and the boss on 6', () => {
+    const worlds = Array.from({ length: LOOP_WAVES + 1 }, (_, i) => endlessWorld(0, i + 1));
+    assert.deepEqual(worlds.slice(0, 7), [0, 0, 0, 0, 0, 0, 1]);
+    assert.equal(worlds[35], 5);
+    assert.equal(worlds[36], 0, 'wave 37 loops back to Cinder Reach');
+    assert.deepEqual([1, 2, 3, 4, 5, 6].map(endlessStage), ['waves', 'waves', 'miniboss', 'waves', 'waves', 'boss']);
+    for (let wave = 1; wave <= 12; wave += 1) assert.equal(endlessStage(wave) !== 'waves', wave % 3 === 0, `wave ${wave}`);
+  });
+
+  it('points the campaign tables at the current world', () => {
+    const state = endless();
+    state.wave = 14;
+    syncWorld(state);
+    assert.equal(state.campaignSector, 2);
+    assert.equal(state.campaignStage, 'waves');
+    state.wave = 18;
+    syncWorld(state);
+    assert.equal(state.campaignStage, 'boss');
+  });
+
+  it('spawns the painted world bosses with their names', () => {
+    const state = endless();
+    state.wave = 12;
+    syncWorld(state);
+    state.enemies = [];
+    state.waveSpawned = 0;
+    step(state, idleIntent(), 0.05);
+    assert.ok(state.boss);
+    assert.equal(state.introText, 'Bloom Matriarch');
+  });
+});
+
+describe('loop twists', () => {
+  it('adds one twist per finished loop and cycles the list', () => {
+    assert.equal(twistForLoop(0), null);
+    assert.equal(twistForLoop(1)?.id, TWISTS[0].id);
+    assert.equal(twistForLoop(TWISTS.length + 1)?.id, TWISTS[0].id);
+    assert.deepEqual(activeTwists(2), [TWISTS[0].id, TWISTS[1].id]);
+    const doubled = twistScale(activeTwists(TWISTS.length + 1));
+    assert.ok(Math.abs(doubled.hp - 1.25 * 1.25) < 1e-9, 'hardened hulls stacks on the second cycle');
+    const far = twistScale(activeTwists(60));
+    assert.ok(far.bullet <= 1.9 && far.speed <= 1.75 && far.density <= 2.4, 'far loops stay capped');
+  });
+
+  it('shows a banner and toughens enemies past the threat cap when a new loop starts', () => {
+    const state = endless();
+    state.wave = LOOP_WAVES;
+    syncWorld(state);
+    const before = threatScales(state).hp;
+    beginEndlessWave(state);
+    assert.equal(state.run.loop, 1);
+    assert.equal(state.campaignSector, 0);
+    assert.ok(state.run.banner > 0);
+    assert.equal(state.run.bannerTitle, TWISTS[0].name);
+    assert.ok(threatScales(state).hp > before);
+    assert.ok(stateTwistScale(state).hp > 1);
+  });
+
+  it('never touches the campaign', () => {
+    const state = endless();
+    state.run.loop = 4;
+    state.runKind = 'campaign';
+    assert.deepEqual(stateTwistScale(state), twistScale([]));
+  });
+
+  it('sends more ships per wave under Swarm Tide', () => {
+    const state = endless();
+    state.wave = 4;
+    syncWorld(state);
+    const plain = endlessQuota(state);
+    state.run.loop = 3;
+    assert.ok(endlessQuota(state) > plain);
+  });
+});
+
+describe('daily challenge seeding', () => {
+  it('keys the day off the UTC date', () => {
+    assert.equal(utcDateKey(new Date(Date.UTC(2026, 11, 5, 23, 59))), '2026-12-05');
+    assert.equal(utcDateKey(new Date('2026-12-06T07:30:00-08:00')), '2026-12-06');
+  });
+
+  it('gives everyone the same setup, spawns and drops on the same day', () => {
+    assert.deepEqual(dailySetup('2026-12-05'), dailySetup('2026-12-05'));
+    const a = spawnLog(daily('2026-12-05', 1), 900);
+    const b = spawnLog(daily('2026-12-05', 999), 900);
+    assert.ok(a.length > 10);
+    assert.deepEqual(a, b);
+  });
+
+  it('changes from day to day', () => {
+    const days = ['2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08'].map((key) => JSON.stringify(spawnLog(daily(key), 600)));
+    assert.ok(new Set(days).size > 1);
+  });
+
+  it('restarts the daily run on the same seed', () => {
+    const state = daily('2026-12-05');
+    const first = state.run.seed;
+    state.mode = 'over';
+    state.overTimer = 1;
+    step(state, idleIntent({ restart: true }), 0.05);
+    assert.equal(state.run.daily, true);
+    assert.equal(state.run.seed, first);
+  });
+
+  it('turns ship perks off in the daily and the campaign, on in endless', () => {
+    const state = endless();
+    state.shipId = 'gold';
+    assert.equal(perkShipId(state), 'gold');
+    state.run.daily = true;
+    assert.equal(perkShipId(state), 'classic');
+    state.run.daily = false;
+    state.runKind = 'campaign';
+    assert.equal(perkShipId(state), 'classic');
+  });
+});
+
+describe('upgrade picks', () => {
+  it('offers three distinct cards, the same for the same seed and boss', () => {
+    const a = offerUpgrades(42, 0, {}, 3);
+    assert.equal(a.length, 3);
+    assert.equal(new Set(a).size, 3);
+    assert.deepEqual(offerUpgrades(42, 0, {}, 3), a);
+    const many = new Set(Array.from({ length: 20 }, (_, i) => offerUpgrades(42, i, {}, 3).join()));
+    assert.ok(many.size > 5);
+    assert.ok(!a.includes('repair'), 'no repair at full health');
+  });
+
+  it('respects caps and fills with the score cache once everything is maxed', () => {
+    const maxed = Object.fromEntries(UPGRADES.map((def) => [def.id, def.cap]));
+    assert.deepEqual(offerUpgrades(7, 3, maxed, 3), ['cache', 'cache', 'cache']);
+    const picks = offerUpgrades(7, 3, { pierce: 1, battery: 1 }, 3);
+    assert.ok(!picks.includes('pierce') && !picks.includes('battery'));
+  });
+
+  it('opens after a boss falls, freezes the fight, and applies the pick', () => {
+    const state = endless();
+    state.run.bosses = 1;
+    openOffer(state);
+    assert.ok(state.run.offer);
+    const enemyY = 120;
+    state.enemies = [{ ...{ id: 99, kind: 'alien', shape: 'dart', x: 100, y: enemyY, baseX: 100, vx: 0, vy: 200, r: 14, rot: 0, rotSpeed: 0, phase: 0, wobbleAmp: 0, wobbleFreq: 1, tint: 0, score: 50, hp: 3, maxHp: 3, gun: 999 } }];
+    step(state, idleIntent(), 0.05);
+    assert.equal(state.enemies[0].y, enemyY, 'frozen while choosing');
+    state.run.offer = ['slot', 'wide', 'overclock'];
+    assert.equal(chooseUpgrade(state, 0), 'slot');
+    assert.equal(state.run.offer, null);
+    assert.equal(inventoryCap(state), 4);
+    state.run.offer = ['slot', 'wide', 'overclock'];
+    chooseUpgrade(state, 0);
+    state.run.offer = ['slot', 'wide', 'overclock'];
+    chooseUpgrade(state, 0);
+    assert.equal(inventoryCap(state), 5, 'two extra slots at most');
+  });
+
+  it('resets upgrades with the run and keeps them deterministic in the daily', () => {
+    const a = daily('2026-12-05');
+    const b = daily('2026-12-05', 77);
+    a.run.bosses = 2;
+    b.run.bosses = 2;
+    openOffer(a);
+    openOffer(b);
+    assert.deepEqual(a.run.offer, b.run.offer);
+    a.run.upgrades = { wide: 2 };
+    startEndlessRun(a);
+    assert.deepEqual(a.run.upgrades, {});
+  });
+});
+
+describe('kill-streak multiplier', () => {
+  it('grows every 10 kills to x4, drops a step on a shield hit and resets on a life lost', () => {
+    assert.equal(streakMultiplier(0), 1);
+    assert.equal(streakMultiplier(9), 1);
+    assert.equal(streakMultiplier(10), 1.5);
+    assert.equal(streakMultiplier(500), 4);
+    assert.equal(streakAfterHit(34, true), 20);
+    assert.equal(streakAfterHit(34, false), 0);
+    assert.equal(formatMultiplier(2.5), 'x2.5');
+    assert.equal(formatMultiplier(2), 'x2');
+  });
+
+  it('multiplies endless kill scores and leaves campaign scores alone', () => {
+    const state = endless();
+    for (let i = 0; i < 10; i += 1) assert.equal(scoreKill(state, 100), 100);
+    assert.equal(scoreKill(state, 100), 150);
+    noteHit(state, false);
+    assert.equal(state.run.streak, 0);
+    assert.equal(state.run.bestMultiplier, 1.5);
+    state.run.loop = 1;
+    assert.equal(scoreKill(state, 100), 125, 'each loop adds a quarter');
+    state.runKind = 'campaign';
+    state.run.streak = 50;
+    assert.equal(scoreKill(state, 100), 100);
+  });
+});
+
+describe('ship perks', () => {
+  it('gives the three free score ships a distinct perk and the paid ships none', () => {
+    const perks = SHIPS.filter((ship) => !ship.premium && ship.id !== 'classic').map((ship) => shipPerk(ship.id).id);
+    assert.equal(new Set(perks).size, 3);
+    assert.ok(perks.every((id) => id !== 'none'));
+    for (const ship of SHIPS.filter((item) => item.premium)) assert.equal(shipPerk(ship.id).id, 'none');
+    assert.equal(shipPerk('classic').id, 'none');
+  });
+
+  it('starts a Gold endless run with a shield', () => {
+    const state = createGame(390, 700, createRng(2));
+    state.shipId = 'gold';
+    state.mode = 'playing';
+    startEndlessRun(state);
+    assert.equal(state.shieldHits, 1);
+  });
+});
+
+it('an ammo pickup tops up ammo and never lands in a power-up slot', () => {
+  const state = endless();
+  const before = state.ammo;
+  state.pickups.push({ id: 9001, kind: 'ammo', amount: 100, x: state.shipX, y: state.shipY, vy: 0, r: 22, spin: 0 });
+  step(state, idleIntent(), 1 / 60);
+  assert.ok(state.ammo >= before + 100 - 5);
+  assert.ok(!(state.inventory as string[]).includes('ammo'));
+  (state.inventory as string[]).push('ammo');
+  state.pickups = [];
+  step(state, idleIntent(), 1 / 60);
+  assert.ok(!(state.inventory as string[]).includes('ammo'));
+});

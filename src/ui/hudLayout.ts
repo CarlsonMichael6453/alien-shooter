@@ -4,7 +4,9 @@ export const LAYOUT_KEY = 'alien-shooter:hud-layout';
 export const GEAR_SIZE = 44;
 export const PAUSE_SIZE = 44;
 
-export const HUD_IDS = ['score', 'ammo', 'lowAmmo', 'lives', 'inventory', 'sector', 'joystick', 'fire'] as const;
+export const HUD_IDS = ['score', 'ammo', 'lowAmmo', 'lives', 'inventory', 'sector', 'joystick', 'fire', 'streak'] as const;
+/** Endless upgrades can raise the power-up row to five slots. */
+export const MAX_SLOTS = 5;
 export const JOYSTICK_SIZE = 118;
 export const FIRE_BUTTON_SIZE = 80;
 export const SLOT_SIZE = 46;
@@ -62,6 +64,7 @@ export function elementLabel(id: HudElementId): string {
   if (id === 'sector') return 'Sector';
   if (id === 'joystick') return 'Joystick';
   if (id === 'fire') return 'Fire button';
+  if (id === 'streak') return 'Streak';
   return 'Power-ups';
 }
 
@@ -73,7 +76,8 @@ export function elementSize(id: HudElementId, scale: number, inventoryCount: num
   if (id === 'sector') return { w: 118 * scale, h: 22 * scale };
   if (id === 'joystick') return { w: JOYSTICK_SIZE * scale, h: JOYSTICK_SIZE * scale };
   if (id === 'fire') return { w: FIRE_BUTTON_SIZE * scale, h: FIRE_BUTTON_SIZE * scale };
-  const count = Math.max(1, Math.min(3, inventoryCount));
+  if (id === 'streak') return { w: 96 * scale, h: 44 * scale };
+  const count = Math.max(1, Math.min(MAX_SLOTS, inventoryCount));
   const slot = SLOT_SIZE * scale;
   const gap = SLOT_GAP * scale;
   return { w: slot * count + gap * (count - 1), h: slot };
@@ -191,6 +195,8 @@ export function defaultLayout(field: Field): HudLayout {
       opacity: 1,
       visible: true,
     },
+    // Endless kill-streak multiplier: under the ammo column, clear of the boss bar and the timers.
+    { id: 'streak', x: 16 / width, y: (pause.y + pause.h + 160) / height, scale: 1, opacity: 1, visible: true },
   ];
   return clampLayout({ elements }, field, 3).layout;
 }
@@ -286,7 +292,7 @@ const INVENTORY_ANCHOR = 3;
  * stores the left edge of that full row.
  */
 export function inventoryOrigin(element: HudElement, field: Field, count: number): { x: number; y: number; slot: number; gap: number; w: number; h: number } {
-  const shown = Math.max(0, Math.min(INVENTORY_ANCHOR, count));
+  const shown = Math.max(0, Math.min(MAX_SLOTS, count));
   const placed = clampElement(element, field, INVENTORY_ANCHOR);
   const slot = SLOT_SIZE * placed.scale;
   const gap = SLOT_GAP * placed.scale;
@@ -302,7 +308,7 @@ export function inventoryOrigin(element: HudElement, field: Field, count: number
 export function inventoryRects(element: HudElement, field: Field, count: number, offsetX: number): HudRect[] {
   if (!element.visible || count <= 0) return [];
   const origin = inventoryOrigin(element, field, count);
-  return Array.from({ length: Math.min(INVENTORY_ANCHOR, count) }, (_, index) => ({
+  return Array.from({ length: Math.min(MAX_SLOTS, count) }, (_, index) => ({
     x: origin.x + offsetX + index * (origin.slot + origin.gap),
     y: origin.y,
     w: origin.slot,
@@ -390,4 +396,29 @@ export function fitLabelSize(text: string, width: number, base: number, tracking
   if (!text) return base;
   const fit = (width - 2 - tracking * text.length) / (text.length * 0.62);
   return Math.max(8, Math.min(base, Math.floor(fit * 10) / 10));
+}
+
+/** Height of the lives row plus one line per running power-up timer (RAPID, LASER, WING, WARP, SWARM). */
+export function livesStackHeight(scale: number, timers: number): number {
+  return (22 + Math.max(0, timers) * 19) * scale;
+}
+
+/**
+ * Where the boss name and health bar go. The power-up timers stack under the
+ * lives, and they used to run straight through the bar. The bar now ends left
+ * of that stack, or drops under it when that would leave it too narrow.
+ */
+export function bossBarRect(field: Field, layout: HudLayout | null, timers: number): HudRect {
+  const left = 108;
+  const height = 26;
+  let rect: HudRect = { x: left, y: Math.max(8, field.top) + 28, w: Math.max(60, field.width - left - 70), h: height };
+  const lives = layout?.elements.find((element) => element.id === 'lives' && element.visible);
+  if (!lives) return rect;
+  const box = elementBounds(lives, field, 1);
+  const stack: HudRect = { x: box.x, y: box.y, w: box.w, h: livesStackHeight(lives.scale, timers) };
+  if (!rectsOverlap(rect, stack)) return rect;
+  const narrow = stack.x - 8 - rect.x;
+  if (narrow >= 110) return { ...rect, w: narrow };
+  rect = { ...rect, y: stack.y + stack.h + 6 };
+  return rect;
 }

@@ -5,8 +5,9 @@ import { WORLD_THEMES, musicWorld, worldStep, worldStepSeconds, type WorldId } f
 const base = { runKind: 'campaign' as const, mode: 'playing' as const, campaignStage: 'waves', campaignSector: 0, breakoutBoss: false };
 
 describe('world music', () => {
-  it('picks a theme for every place in the campaign and none for Endless', () => {
-    assert.equal(musicWorld({ ...base, runKind: 'endless' }), null);
+  it('picks a theme for every place, in the campaign and in Endless', () => {
+    assert.equal(musicWorld({ ...base, runKind: 'endless', campaignSector: 3 }), 'drift');
+    assert.equal(musicWorld({ ...base, runKind: 'endless', mode: 'ready' }), null);
     assert.equal(musicWorld({ ...base, mode: 'ready' }), null);
     assert.equal(musicWorld({ ...base, campaignStage: 'breakout' }), 'breakout');
     assert.equal(musicWorld({ ...base, campaignStage: 'boss', breakoutBoss: true }), 'breakout');

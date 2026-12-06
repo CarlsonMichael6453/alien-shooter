@@ -31,7 +31,7 @@ const NAV_KEYS: Record<string, FocusDir> = {
 const CONFIRM_KEYS = new Set(['Enter', 'NumpadEnter', 'Space']);
 const PAUSE_KEYS = new Set(['Escape', 'KeyP']);
 /** Keys that mean "the keyboard is playing". Browser shortcuts and bare modifiers do not. */
-const KEYBOARD_KEYS = new Set([...Object.keys(NAV_KEYS), ...CONFIRM_KEYS, ...PAUSE_KEYS, 'Tab', 'KeyJ', 'KeyQ', 'KeyE', 'Digit1', 'Digit2', 'Digit3']);
+const KEYBOARD_KEYS = new Set([...Object.keys(NAV_KEYS), ...CONFIRM_KEYS, ...PAUSE_KEYS, 'Tab', 'KeyJ', 'KeyQ', 'KeyE', 'Digit1', 'Digit2', 'Digit3', 'KeyX', 'KeyY', 'KeyB']);
 
 function readPads(): Array<GamepadLike | null> {
   if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return [];

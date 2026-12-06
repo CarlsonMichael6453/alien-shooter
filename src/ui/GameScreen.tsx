@@ -29,7 +29,10 @@ import { IntroScreen, PrologueScreen, SectorSelect, TransmissionScreen } from '.
 import { purchases } from '../purchases';
 import { EMPTY_ENTITLEMENTS, rememberTestMode, startScoreFromLocation, testModeActive, type Entitlements } from '../game/premium';
 import { FRESH_PROFILE, loadProfile, playableShipId, recordCampaign, recordRun, saveProfile, selectShip, type Profile } from './profile';
-import { Overlay, type HudModel, type UiMode } from './Hud';
+import { EMPTY_RUN_HUD, Overlay, type DailyInfo, type HudModel, type UiMode } from './Hud';
+import { LocalLeaderboard, dailyHistory } from '../leaderboard/leaderboard';
+import { chooseUpgrade, prepareEndless } from '../game/endless';
+import { utcDateKey } from '../game/daily';
 import { publishDebug } from './gameDebug';
 import { syncAudio } from './syncAudio';
 import { nativeTouchProps, useBrowserInsets, useFinePointer } from './screenInput';
@@ -75,6 +78,7 @@ import { LASER_HINT_SECONDS, loadLaserHintSeen, saveLaserHintSeen } from './lase
 import { LASER_AIM_RADIUS } from '../game/laserAim';
 import { useGameInput } from '../input/useGameInput';
 import { ControlHints } from '../input/ControlHints';
+import { gameInputContext } from './gameInputContext';
 
 const INITIAL_HUD: HudModel = {
   mode: 'ready',
@@ -117,6 +121,8 @@ const INITIAL_HUD: HudModel = {
   warpTimer: 0,
   missileLeft: 0,
   wave: 1,
+  run: EMPTY_RUN_HUD,
+  timers: 0,
 };
 
 
@@ -188,6 +194,24 @@ export function GameScreen() {
   const [scheme, setScheme] = useState<ControlScheme>('drag');
   const schemeRef = useRef<ControlScheme>('drag');
   const audioPrev = useRef({ shots: 0, score: 0, lives: 3, blast: false, boss: false, pickups: 0, shield: 0, wing: 0, warp: 0, rapid: 0, laser: 0, enemyShots: 0, missileLeft: 0, primed: false });
+  const leaderboardRef = useRef<LocalLeaderboard | null>(null);
+  if (!leaderboardRef.current) leaderboardRef.current = new LocalLeaderboard(storeRef.current);
+  const [daily, setDaily] = useState<DailyInfo>({ dateKey: utcDateKey(new Date()), todayBest: null, attempts: 0, history: [], allTime: 0 });
+  const refreshDailyRef = useRef(async () => {});
+  refreshDailyRef.current = async () => {
+    const board = leaderboardRef.current;
+    if (!board) return;
+    const dateKey = utcDateKey(new Date());
+    const boards = await board.load();
+    const today = boards.days[dateKey];
+    setDaily({
+      dateKey,
+      todayBest: today ? today.best : null,
+      attempts: today?.attempts ?? 0,
+      history: dailyHistory(boards, 7),
+      allTime: Math.max(boards.endless?.best ?? 0, profileRef.current.bestScore),
+    });
+  };
   const topRef = useRef(14);
   const fieldRef = useRef<Field>({ width: 0, height: 0, top: 14, bottom: 14 });
   playfieldRef.current = playfield;
@@ -262,11 +286,7 @@ export function GameScreen() {
   // Gamepad and keyboard: steering, fire, power-ups, pause and menu focus.
   useGameInput({
     controls: controlsRef.current,
-    context: () => {
-      if (uiRef.current === 'pause') return 'pause';
-      if (uiRef.current !== 'none' || campaignScreenRef.current != null || stateRef.current?.mode !== 'playing') return 'menu';
-      return 'play';
-    },
+    context: () => gameInputContext(uiRef.current, campaignScreenRef.current, stateRef.current),
     pause: () => {
       returnRef.current = 'none';
       openUiRef.current('pause');
@@ -354,6 +374,7 @@ export function GameScreen() {
       controlsRef.current.setScheme(savedScheme);
       ratingLoadedRef.current = true;
       loadedRef.current = true;
+      void refreshDailyRef.current();
     })();
     return () => {
       cancel = true;
@@ -508,6 +529,17 @@ export function GameScreen() {
           const board = state.runKind === 'campaign'
             ? recordCampaign(profileRef.current, state.score, state.campaignSector + 1, now)
             : recordRun(profileRef.current, state.score, state.wave, now);
+          if (state.runKind === 'endless') {
+            const result = { score: state.score, wave: state.wave, at: now };
+            const leaderboard = leaderboardRef.current;
+            if (leaderboard) {
+              void (async () => {
+                if (state.run.daily) await leaderboard.submit({ kind: 'daily', dateKey: state.run.dateKey }, result);
+                await leaderboard.submit({ kind: 'endless' }, result);
+                await refreshDailyRef.current();
+              })().catch(() => {});
+            }
+          }
           profileRef.current = board;
           setProfile(board);
           void saveProfile(storeRef.current, board);
@@ -754,9 +786,32 @@ export function GameScreen() {
             onResetLayout={() => commitLayout(defaultLayout(field), true)}
             profile={profile}
             entitlements={entitlements}
+            onChooseUpgrade={(index) => {
+              const current = stateRef.current;
+              if (current) chooseUpgrade(current, index);
+              controlsRef.current.clearTransient();
+            }}
+            daily={daily}
+            onOpenDaily={() => {
+              void refreshDailyRef.current();
+              openUi('daily', 'none');
+            }}
+            onPlayDaily={() => {
+              const current = stateRef.current;
+              if (current) prepareEndless(current, { daily: true, dateKey: utcDateKey(new Date()) });
+              openUi('none');
+              startRef.current = true;
+              if (Platform.OS === 'web') {
+                try {
+                  audio.unlock();
+                } catch {
+                  // Starting the audio context must not block Play.
+                }
+              }
+            }}
             onPlay={() => {
               const current = stateRef.current;
-              if (current) current.runKind = 'endless';
+              if (current) prepareEndless(current, { daily: false });
               startRef.current = true;
               if (Platform.OS === 'web') {
                 try {
@@ -801,6 +856,9 @@ export function GameScreen() {
               openUi('none');
             }}
             onRestart={() => {
+              const current = stateRef.current;
+              // A daily restart after midnight UTC moves on to the new day's run.
+              if (current?.run.daily) current.run.dateKey = utcDateKey(new Date());
               restartRef.current = true;
             }}
             onRetry={() => {
@@ -885,7 +943,7 @@ export function GameScreen() {
             onClose={() => setCampaignScreen(null)}
           />
         ) : null}
-        {storyQuiet ? null : <ControlHints context={ui !== 'none' || campaignScreen != null || hud.mode !== 'playing' ? 'menu' : 'play'} canBack={ui !== 'none' || campaignScreen === 'select'} field={field} />}
+        {storyQuiet ? null : <ControlHints context={(gameInputContext(ui, campaignScreen, { mode: hud.mode, run: { offer: hud.run.offer } }) === 'play' ? 'play' : 'menu')} canBack={ui !== 'none' || campaignScreen === 'select'} field={field} />}
       </View>
     </View>
   );

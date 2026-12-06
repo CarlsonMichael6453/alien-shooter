@@ -101,7 +101,7 @@ export function musicWorld(state: {
   campaignSector: number;
   breakoutBoss: boolean;
 }): WorldId | null {
-  if (state.runKind !== 'campaign' || state.mode === 'ready') return null;
+  if (state.mode === 'ready') return null;
   if (state.campaignStage === 'breakout' || state.breakoutBoss) return 'breakout';
   if (state.campaignStage === 'finale') return 'finale';
   if (state.campaignStage === 'shatter') return 'shatter';

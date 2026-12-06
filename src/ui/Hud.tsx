@@ -2,11 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Image, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import type { VeraMood } from '../game/story';
 import type { Mode, PowerKind } from '../game/types';
+import type { UpgradeId } from '../game/runUpgrades';
 import { veraPortrait } from './veraPortrait';
 import { bossPortrait } from './bossPortrait';
 import { skipAction, useSkipKeys } from './skip';
 import { bossLabelSize } from '../game/bossNames';
 import {
+  bossBarRect,
   elementBounds,
   elementLabel,
   fitLabelSize,
@@ -33,6 +35,8 @@ import { TypedBlock, useTypedLine } from './typedLine';
 import { TutorialPrompt } from './TutorialPrompt';
 import { FireCatcher, LaserAimStick } from './FireControls';
 import { ButtonLayoutBar, EditorBar, SettingsMenu } from './HudMenus';
+import { DailyScreen, EndlessSummary, RunBanner, StreakBody, UpgradePick } from './EndlessUi';
+import type { BoardEntry } from '../leaderboard/leaderboard';
 import { currentPrompts, inputFamily, touchControlsVisible, useInputState } from '../input/inputMode';
 
 export interface HudModel {
@@ -82,9 +86,50 @@ export interface HudModel {
   guideOn: boolean;
   guideX: number;
   guideY: number;
+  /** Endless run extras: streak, upgrade cards, loop banner. */
+  run: RunHud;
+  /** Running power-up timers, for placing the boss bar clear of them. */
+  timers: number;
 }
 
-export type UiMode = 'none' | 'settings' | 'editor' | 'buttons' | 'feedback' | 'pause' | 'scores' | 'ships' | 'privacy';
+export interface RunHud {
+  daily: boolean;
+  dateKey: string;
+  loop: number;
+  streak: number;
+  multiplier: number;
+  /** 0..1 toward the next multiplier step. */
+  progress: number;
+  bestMultiplier: number;
+  offer: UpgradeId[] | null;
+  /** "II of III" per offered card, '' when it has no levels. */
+  offerLevels: string[];
+  banner: boolean;
+  bannerKicker: string;
+  bannerTitle: string;
+  bannerText: string;
+  /** "Wide Shot II" and so on. */
+  owned: string[];
+}
+
+export const EMPTY_RUN_HUD: RunHud = {
+  daily: false,
+  dateKey: '',
+  loop: 0,
+  streak: 0,
+  multiplier: 1,
+  progress: 0,
+  bestMultiplier: 1,
+  offer: null,
+  offerLevels: [],
+  banner: false,
+  bannerKicker: '',
+  bannerTitle: '',
+  bannerText: '',
+  owned: [],
+};
+
+export type UiMode = 'none' | 'settings' | 'editor' | 'buttons' | 'feedback' | 'pause' | 'scores' | 'ships' | 'privacy' | 'daily';
 
 interface Props {
   model: HudModel;
@@ -135,6 +180,19 @@ interface Props {
   onSelectShip: (id: string) => void;
   closeLabel: string;
   onAdvanceComms: () => void;
+  onChooseUpgrade: (index: number) => void;
+  onOpenDaily: () => void;
+  onPlayDaily: () => void;
+  daily: DailyInfo;
+}
+
+/** What the daily screen and the menu button show. */
+export interface DailyInfo {
+  dateKey: string;
+  todayBest: number | null;
+  attempts: number;
+  history: BoardEntry[];
+  allTime: number;
 }
 
 const GHOSTS: PowerKind[] = ['rapid', 'bomb', 'laser'];
@@ -211,6 +269,10 @@ export function Overlay({
   onSelectShip,
   closeLabel,
   onAdvanceComms,
+  onChooseUpgrade,
+  onOpenDaily,
+  onPlayDaily,
+  daily,
 }: Props) {
   const playing = model.mode === 'playing';
   const editingHud = ui === 'editor';
@@ -234,6 +296,8 @@ export function Overlay({
             if (element.id === 'lowAmmo' && model.ammo > 30 && !editing) return null;
             if (editingButtons && element.id !== 'fire' && element.id !== 'inventory' && element.id !== 'joystick') return null;
             if (element.id === 'joystick' && scheme !== 'joystick' && !editingHud) return null;
+            if (element.id === 'streak' && !editing && !model.endless) return null;
+            if (element.id === 'streak' && editingButtons) return null;
             if ((element.id === 'joystick' || element.id === 'fire') && !touchUi && !editing) return null;
             const count = element.id === 'inventory' ? Math.max(1, inventoryCount) : 1;
             const bounds = elementBounds(element, field, count);
@@ -285,7 +349,7 @@ export function Overlay({
       ) : null}
 
       {model.mode === 'playing' && model.bossMax > 0 ? (
-        <View pointerEvents="none" style={[styles.bossWrap, { top: field.top + 28 }]}>
+        <View pointerEvents="none" style={[styles.bossWrap, bossBarStyle(field, layout, model.timers)]}>
           <Text numberOfLines={1} style={[styles.bossLabel, bossLabelSize(model.bossName || 'Boss')]}>{(model.bossName || 'Boss').toUpperCase()}</Text>
           <View style={styles.bossTrack}>
             <View style={[styles.bossFill, { width: `${Math.max(0, Math.min(1, model.bossHp / model.bossMax)) * 100}%` }]} />
@@ -304,7 +368,8 @@ export function Overlay({
           <Text style={[styles.bannerTitle, styles.levelDone]}>{model.levelDone}</Text>
         </View>
       ) : null}
-      {model.mode === 'playing' && model.upgradeFlash <= 0 && !model.commsText && !model.levelDone && (model.sectorBanner > 0.15 || model.story) ? (
+      {model.mode === 'playing' && model.run.banner && !model.run.offer && model.upgradeFlash <= 0 && !model.commsText ? <RunBanner run={model.run} /> : null}
+      {model.mode === 'playing' && !model.run.banner && !model.run.offer && model.upgradeFlash <= 0 && !model.commsText && !model.levelDone && (model.sectorBanner > 0.15 || model.story) ? (
         <View pointerEvents="none" style={styles.bannerWrap}>
           {model.story && model.story.toLowerCase().startsWith(model.sectorName.toLowerCase()) ? null : (
             <Text style={styles.kicker}>{model.story ? model.sectorName.toUpperCase() : `WAVE ${model.wave}`}</Text>
@@ -325,6 +390,20 @@ export function Overlay({
           onScores={onOpenScores}
           onSettings={onOpenSettings}
           onPrivacy={onOpenPrivacy}
+          onDaily={onOpenDaily}
+          dailyBest={daily.todayBest}
+        />
+      ) : null}
+      {playing && model.run.offer && ui === 'none' ? <UpgradePick run={model.run} onChoose={onChooseUpgrade} /> : null}
+      {ui === 'daily' ? (
+        <DailyScreen
+          dateKey={daily.dateKey}
+          todayBest={daily.todayBest}
+          attempts={daily.attempts}
+          history={daily.history}
+          allTime={daily.allTime}
+          onPlay={onPlayDaily}
+          onClose={onCloseUi}
         />
       ) : null}
       {model.mode === 'over' && ui === 'none' ? <GameOver model={model} onRestart={onRestart} onRetry={onRetry} onMenu={onMenu} /> : null}
@@ -334,7 +413,7 @@ export function Overlay({
 
       {playing && ui === 'none' ? <PauseButton rect={pauseRect(field)} onPress={onPause} /> : null}
       {ui === 'none' && model.mode !== 'ready' ? <GearButton rect={gear} onPress={onOpenSettings} /> : null}
-      {ui === 'pause' ? <PauseMenu onResume={onResume} onSettings={onOpenSettings} onQuit={onQuit} /> : null}
+      {ui === 'pause' ? <PauseMenu onResume={onResume} onSettings={onOpenSettings} onQuit={onQuit} notes={model.endless ? model.run.owned : []} /> : null}
       {ui === 'scores' ? <ScoreBoard profile={profile} onClose={onCloseUi} /> : null}
       {ui === 'ships' ? <ShipSelect profile={profile} entitlements={entitlements} onSelect={onSelectShip} onClose={onCloseUi} /> : null}
       {ui === 'privacy' ? <PrivacyPage onClose={onCloseUi} /> : null}
@@ -688,6 +767,9 @@ function ElementBody({
       </View>
     );
   }
+  if (element.id === 'streak') {
+    return <StreakBody run={model.run} scale={scale} />;
+  }
   if (element.id === 'sector') {
     return (
       <Text style={[styles.sectorName, { fontSize: fitLabelSize(model.sectorName, width, 12 * scale) }]} numberOfLines={1}>
@@ -852,6 +934,7 @@ function GameOver({ model, onRestart, onRetry, onMenu }: { model: HudModel; onRe
         <Text style={styles.title}>{ending ? 'LIGHT\nRETURNS' : 'GAME\nOVER'}</Text>
         {ending ? <Text style={styles.best}>{model.story}</Text> : <Text style={styles.finalScore}>{formatScore(model.score)}</Text>}
         {ending ? null : <Text style={styles.best}>BEST {formatScore(model.best)} · WAVE {model.wave}</Text>}
+        {endless ? <EndlessSummary run={model.run} /> : null}
         {endless ? (
           <>
             <Pressable accessibilityRole="button" accessibilityLabel="Restart" onPress={onRestart} style={styles.overRestart}>
@@ -876,6 +959,11 @@ function GameOver({ model, onRestart, onRetry, onMenu }: { model: HudModel; onRe
       </View>
     </View>
   );
+}
+
+function bossBarStyle(field: Field, layout: HudLayout, timers: number) {
+  const rect = bossBarRect(field, layout, timers);
+  return { top: rect.y, left: rect.x, width: rect.w, right: undefined };
 }
 
 function formatScore(value: number): string {

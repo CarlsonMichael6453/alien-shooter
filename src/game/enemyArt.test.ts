@@ -34,7 +34,8 @@ describe('painted grunts', () => {
   it('only paints in campaign waves, mini-boss and boss stages', () => {
     const state = createGame(390, 700);
     state.runKind = 'endless';
-    assert.equal(enemyArtSector(state), null);
+    state.campaignSector = 4;
+    assert.equal(enemyArtSector(state), 4, 'endless flies the painted worlds too');
     state.runKind = 'campaign';
     state.campaignSector = 3;
     for (const stage of ['breakout', 'shatter', 'finale'] as const) {
@@ -77,8 +78,8 @@ describe('painted grunts', () => {
     }
   });
 
-  it('keeps rocks silent in other sectors, the belt and endless', () => {
-    for (const [runKind, sector, stage] of [['campaign', 4, 'waves'], ['campaign', 2, 'shatter'], ['endless', 2, 'waves']] as const) {
+  it('keeps rocks silent in other sectors and the belt', () => {
+    for (const [runKind, sector, stage] of [['campaign', 4, 'waves'], ['campaign', 2, 'shatter'], ['endless', 4, 'waves']] as const) {
       const state = createGame(390, 700);
       state.mode = 'playing';
       state.runKind = runKind;
