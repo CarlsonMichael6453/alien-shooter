@@ -347,6 +347,13 @@ export function streakView(state: StreakState, today: string, pastLimit = 6): St
   };
 }
 
+/** "Dec 7" for a week that starts on that Monday. */
+export function dateLabelWeek(weekStart: string): string {
+  const [, m, d] = weekStart.split('-').map(Number);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${months[m - 1] ?? ''} ${d}`;
+}
+
 export class DailyStreakStore {
   private cache: StreakState | null = null;
   constructor(private store: Kv) {}
