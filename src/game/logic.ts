@@ -232,6 +232,7 @@ export function createGame(
     waveSpawned: 0,
     waveBreak: 0,
     shipId: DEFAULT_SHIP,
+    trailId: null,
     spark: 0,
     hold: false,
     hitStop: 0,

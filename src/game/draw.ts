@@ -1,3 +1,4 @@
+import { paintStateTrail } from './trails';
 import { hexPoints } from './abilityArt';
 import { FINALE_POWERS, FINALE_TELEGRAPH, WIRE_COLOR, WIRE_THICKNESS, wireSpan } from './campaign';
 import { SHATTER, STORY_SECTORS } from './story';
@@ -462,6 +463,8 @@ function drawShip(painter: Painter, state: GameState): void {
   const idle = state.mode === 'ready';
   const calm = idle && prefersReducedMotion();
   const flick = calm ? 1 : 0.72 + Math.sin(state.time * (idle ? 18 : 42)) * 0.28;
+  // Streak trail: looks only, painted under the hull, on every ship and in every mode.
+  if (state.trailId && state.mode !== 'over') paintStateTrail(painter, state, calm);
   painter.save();
   painter.translate(state.shipX, state.shipY + (idle ? menuShipBob(state.time, calm) : 0));
   if (state.laserTimer > 0) painter.rotate(state.laserAngle + Math.PI / 2);
