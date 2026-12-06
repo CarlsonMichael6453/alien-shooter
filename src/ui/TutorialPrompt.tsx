@@ -5,6 +5,8 @@ import { elementBounds, type Field, type HudElement } from './hudLayout';
 import { styles } from './hudStyles';
 import type { ControlScheme } from './controlsMode';
 import type { TutorialCue } from './tutorial';
+import type { InputFamily } from '../input/padMap';
+import { tutorialLine } from '../input/hints';
 
 export function TutorialPrompt({
   cue,
@@ -13,6 +15,7 @@ export function TutorialPrompt({
   inventory,
   count,
   scheme,
+  input = null,
   guide,
 }: {
   cue: Exclude<TutorialCue, null>;
@@ -21,6 +24,8 @@ export function TutorialPrompt({
   inventory: HudElement | null;
   count: number;
   scheme: ControlScheme;
+  /** Keyboard or controller family when one is the active input; null for touch and mouse. */
+  input?: InputFamily | null;
   guide: { x: number; y: number } | null;
 }) {
   const drift = useRef(new Animated.Value(0)).current;
@@ -72,7 +77,7 @@ export function TutorialPrompt({
     const arrowTop = pointDown ? Math.max(field.top + 8, bounds.y - 28) : bounds.y + bounds.h + 6;
     return (
       <View ref={markIgnoresPointer} pointerEvents="none" style={styles.overlay}>
-        <Text style={[styles.powerText, { top: Math.max(field.top + 28, field.height * 0.3) }]}>Tap the icon to use it</Text>
+        <Text style={[styles.powerText, { top: Math.max(field.top + 28, field.height * 0.3) }]}>{input ? tutorialLine('power', input).title : 'Tap the icon to use it'}</Text>
         <Animated.View
           style={[
             styles.arrow,
@@ -85,6 +90,15 @@ export function TutorialPrompt({
         >
           <Chevron />
         </Animated.View>
+      </View>
+    );
+  }
+  if (input && (cue === 'move' || cue === 'shoot')) {
+    const line = tutorialLine(cue === 'shoot' ? 'fire' : 'move', input);
+    return (
+      <View ref={markIgnoresPointer} pointerEvents="none" style={[styles.prompt, { top: Math.max(field.top + 28, field.height * 0.3) }]}>
+        <Text style={styles.promptTitle}>{line.title}</Text>
+        {line.detail ? <Text style={styles.promptDetail}>{line.detail}</Text> : null}
       </View>
     );
   }

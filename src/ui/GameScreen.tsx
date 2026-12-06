@@ -76,6 +76,9 @@ import {
 } from './tutorial';
 import { LASER_HINT_SECONDS, loadLaserHintSeen, saveLaserHintSeen } from './laserHint';
 import { LASER_AIM_RADIUS } from '../game/laserAim';
+import { useGameInput } from '../input/useGameInput';
+import { ControlHints } from '../input/ControlHints';
+import { gameInputContext } from './gameInputContext';
 
 const INITIAL_HUD: HudModel = {
   mode: 'ready',
@@ -215,6 +218,9 @@ export function GameScreen() {
   offsetRef.current = Math.max(0, (window.width - playfield.width) / 2);
   fineRef.current = finePointer;
 
+  const campaignScreenRef = useRef<typeof campaignScreen>(null);
+  campaignScreenRef.current = campaignScreen;
+
   const onPressRef = useRef(() => {});
   onPressRef.current = () => {
     const current = stateRef.current;
@@ -276,6 +282,17 @@ export function GameScreen() {
     if (Platform.OS !== 'web') return;
     return installWebGestureLock();
   }, []);
+
+  // Gamepad and keyboard: steering, fire, power-ups, pause and menu focus.
+  useGameInput({
+    controls: controlsRef.current,
+    context: () => gameInputContext(uiRef.current, campaignScreenRef.current, stateRef.current),
+    pause: () => {
+      returnRef.current = 'none';
+      openUiRef.current('pause');
+    },
+    press: () => onPressRef.current(),
+  });
 
   useEffect(() => {
     if (Platform.OS !== 'web') return;
@@ -926,6 +943,7 @@ export function GameScreen() {
             onClose={() => setCampaignScreen(null)}
           />
         ) : null}
+        {storyQuiet ? null : <ControlHints context={(gameInputContext(ui, campaignScreen, { mode: hud.mode, run: { offer: hud.run.offer } }) === 'play' ? 'play' : 'menu')} canBack={ui !== 'none' || campaignScreen === 'select'} field={field} />}
       </View>
     </View>
   );

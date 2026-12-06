@@ -44,7 +44,8 @@
     "preview:web": "node scripts/preview-web.js",
     "test:touch": "node scripts/multitouch-check.cjs",
     "test:power": "node scripts/power-touch-check.cjs",
-    "test:webkit": "node scripts/webkit-fire-check.cjs"
+    "test:webkit": "node scripts/webkit-fire-check.cjs",
+    "test:pad": "node scripts/pad-check.cjs"
   },
   "private": true
 }

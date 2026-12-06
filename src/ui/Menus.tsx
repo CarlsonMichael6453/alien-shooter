@@ -9,6 +9,22 @@ import { usePurchasesState } from '../purchases/usePurchases';
 import { SHIPS, shipUnlocked, type ShipStyle } from '../game/ships';
 import { shipPerk } from '../game/perks';
 import type { Profile } from './profile';
+import type { InputFamily } from '../input/padMap';
+import { menuBody } from '../input/hints';
+
+/** Restore purchases is a store-app control. It also shows in the web debug build so pad tests can reach it. */
+function restorePurchasesVisible(): boolean {
+  if (Platform.OS !== 'web') return true;
+  if (typeof document === 'undefined') return false;
+  return document.documentElement.getAttribute('data-alien-show-restore') === '1';
+}
+
+function markShip(node: unknown, selected: boolean): void {
+  const element = node as { setAttribute?: (name: string, value: string) => void; removeAttribute?: (name: string) => void } | null;
+  if (!element?.setAttribute) return;
+  if (selected) element.setAttribute('aria-selected', 'true');
+  else element.removeAttribute?.('aria-selected');
+}
 
 function markUi(node: unknown): void {
   const element = node as { setAttribute?: (name: string, value: string) => void } | null;
@@ -16,6 +32,7 @@ function markUi(node: unknown): void {
 }
 
 export function MainMenu({
+  input,
   onPlay,
   onCampaign,
   campaignUnlocked,
@@ -29,6 +46,8 @@ export function MainMenu({
 }: {
   onDaily: () => void;
   dailyBest: number | null;
+  /** Keyboard or controller family when one is the active input; null for touch and mouse. */
+  input?: InputFamily | null;
   onPlay: () => void;
   onCampaign: () => void;
   campaignUnlocked: boolean;
@@ -44,7 +63,7 @@ export function MainMenu({
       <View style={styles.card}>
         <Text style={styles.title}>AZHUREL</Text>
         <Text style={styles.best}>{menuBestLabel(bestScore)}</Text>
-        <Text style={styles.body}>Drag to move. Hold the fire button. Pick up a power-up, then tap it.</Text>
+        <Text style={styles.body}>{menuBody(input ?? null)}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Endless" onPress={onPlay} style={styles.primary}>
           <Text style={styles.primaryText}>ENDLESS</Text>
         </Pressable>
@@ -220,6 +239,7 @@ export function ShipSelect({
             return (
               <Pressable
                 key={ship.id}
+                ref={(node) => markShip(node, selected)}
                 accessibilityRole="button"
                 accessibilityLabel={ship.premium && !open ? `${ship.name} ${shipPrice(ship)}` : ship.name}
                 accessibilityState={{ selected }}
@@ -253,7 +273,7 @@ export function ShipSelect({
             );
           })}
         </ScrollView>
-        {Platform.OS !== 'web' ? (
+        {restorePurchasesVisible() ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Restore purchases" disabled={busy} onPress={() => void restore()} style={[styles.button, busy ? styles.disabled : null]}>
             <Text style={styles.buttonText}>Restore purchases</Text>
           </Pressable>
