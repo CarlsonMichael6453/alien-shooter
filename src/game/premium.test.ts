@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { SHIPS, shipUnlocked } from './ships';
 import { TEST_BUILD_UNLOCK_SHIPS } from './testBuild';
-import { BUNDLE_PRICE_LABEL, EMPTY_ENTITLEMENTS, PREMIUM_PRODUCTS, SHIP_PRICE_LABEL, devUnlockAllFromLocation, hasEntitlement, purchaseProduct, startScoreFromLocation, testModeActive } from './premium';
+import { BUNDLE_PRICE_LABEL, EMPTY_ENTITLEMENTS, PREMIUM_PRODUCTS, SHIP_PRICE_LABEL, devUnlockAllFromLocation, bundleOffered, hasEntitlement, ownedFromEntitlements, ownedShipCount, startScoreFromLocation, testModeActive } from './premium';
 
 describe('premium ships', () => {
   it('keeps score ships free and locks the three themes until an entitlement exists', () => {
@@ -21,8 +21,6 @@ describe('premium ships', () => {
     assert.equal(hasEntitlement({ owned: [], unlockAll: true }, PREMIUM_PRODUCTS.festive), true);
     assert.equal(TEST_BUILD_UNLOCK_SHIPS, true);
     for (const ship of SHIPS) assert.equal(shipUnlocked(ship, 0, 1, EMPTY_ENTITLEMENTS), true);
-    assert.equal(purchaseProduct(PREMIUM_PRODUCTS.festive).message, 'Coming soon');
-    assert.equal(purchaseProduct(PREMIUM_PRODUCTS.festive).ok, false);
     assert.equal(BUNDLE_PRICE_LABEL, '$3.99');
     assert.equal(devUnlockAllFromLocation('?debug=1&unlockAll=1'), true);
     assert.equal(devUnlockAllFromLocation('?debug=1'), false);
@@ -32,5 +30,21 @@ describe('premium ships', () => {
     assert.equal(startScoreFromLocation('?startScore=19990.8'), 19990);
     assert.equal(startScoreFromLocation('?startScore=-4'), 0);
     assert.equal(startScoreFromLocation(''), 0);
+  });
+
+  it('uses the koiflame store product ids and maps entitlements to owned products', () => {
+    assert.equal(PREMIUM_PRODUCTS.superpink, 'com.koiflame.azhurel.ship.superpink');
+    assert.equal(PREMIUM_PRODUCTS.bundle, 'com.koiflame.azhurel.bundle.allships');
+    assert.deepEqual(ownedFromEntitlements(['ship_festive']), [PREMIUM_PRODUCTS.festive]);
+    assert.deepEqual(ownedFromEntitlements(['ship_all']), [PREMIUM_PRODUCTS.bundle]);
+    assert.deepEqual(ownedFromEntitlements(['something_else']), []);
+  });
+
+  it('offers the bundle only while no premium ship is owned', () => {
+    assert.equal(bundleOffered(EMPTY_ENTITLEMENTS), true);
+    assert.equal(bundleOffered({ owned: [PREMIUM_PRODUCTS.festive], unlockAll: false }), false);
+    assert.equal(bundleOffered({ owned: [PREMIUM_PRODUCTS.bundle], unlockAll: false }), false);
+    assert.equal(ownedShipCount([PREMIUM_PRODUCTS.bundle]), 3);
+    assert.equal(ownedShipCount([PREMIUM_PRODUCTS.superpink, PREMIUM_PRODUCTS.megadark]), 2);
   });
 });

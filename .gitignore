@@ -40,3 +40,7 @@ yarn-error.*
 /ios
 /android
 boss-shots/
+
+# local env files with API keys (use .env.example as the template)
+.env
+.env.local

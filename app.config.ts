@@ -12,11 +12,15 @@ const config: ExpoConfig = {
   ios: {
     supportsTablet: true,
     requireFullScreen: true,
-    bundleIdentifier: 'com.placeholder.alienshooter',
+    bundleIdentifier: 'com.koiflame.azhurel',
+    infoPlist: {
+      // The game only uses Apple's built-in encryption (HTTPS), which is exempt. Skips the export-compliance question on every upload.
+      ITSAppUsesNonExemptEncryption: false,
+    },
     backgroundColor: '#070B14',
   },
   android: {
-    package: 'com.placeholder.alienshooter',
+    package: 'com.koiflame.azhurel',
     adaptiveIcon: {
       backgroundColor: '#07111F',
       foregroundImage: './assets/android-icon-foreground.png',
@@ -36,6 +40,8 @@ const config: ExpoConfig = {
   plugins: [
     ['expo-screen-orientation', { initialOrientation: 'PORTRAIT_UP' }],
     'expo-system-ui',
+    // Purchases: react-native-purchases links itself. This only changes the Android launchMode so a Play purchase isn't cancelled.
+    './plugins/withAndroidLaunchMode',
   ],
   experiments: {
     baseUrl: '/alien-shooter',

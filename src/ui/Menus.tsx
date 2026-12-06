@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ShipIcon } from './ShipIcon';
 import { CAMPAIGN_UNLOCK_SCORE, campaignCountLabel, campaignProgress, menuBestLabel } from '../game/campaign';
-import { BUNDLE_NAME, BUNDLE_PRICE_LABEL, PREMIUM_PRODUCTS, purchaseProduct, type Entitlements } from '../game/premium';
+import { BUNDLE_NAME, BUNDLE_PRICE_LABEL, PREMIUM_PRODUCTS, bundleOffered, type Entitlements } from '../game/premium';
+import { purchases } from '../purchases';
+import type { PurchasesService } from '../purchases/types';
+import { usePurchasesState } from '../purchases/usePurchases';
 import { SHIPS, shipUnlocked, type ShipStyle } from '../game/ships';
 import type { Profile } from './profile';
 
@@ -142,14 +145,50 @@ export function ShipSelect({
   entitlements,
   onSelect,
   onClose,
+  store = purchases,
 }: {
   profile: Profile;
   entitlements: Entitlements;
   onSelect: (id: string) => void;
   onClose: () => void;
+  /** The purchases service. Tests and screenshots can pass a stand-in. */
+  store?: PurchasesService;
 }) {
   const [offer, setOffer] = useState<ShipStyle | 'bundle' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  usePurchasesState(store);
+  const showBundle = bundleOffered(entitlements);
+  const bundlePrice = store.priceLabel(PREMIUM_PRODUCTS.bundle, BUNDLE_PRICE_LABEL);
+  const shipPrice = (ship: ShipStyle) => store.priceLabel(ship.productId ?? '', ship.priceLabel ?? '');
+
+  async function buy(productId: string, shipId: string | null) {
+    if (busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const outcome = await store.buy(productId);
+      if (outcome.kind === 'purchased' || outcome.kind === 'already-owned') {
+        setOffer(null);
+        if (shipId) onSelect(shipId);
+      }
+      if (outcome.message) setNotice(outcome.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function restore() {
+    if (busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const outcome = await store.restore();
+      if (outcome.message) setNotice(outcome.message);
+    } finally {
+      setBusy(false);
+    }
+  }
   const offerShip = offer && offer !== 'bundle' ? offer : SHIPS.find((ship) => ship.id === 'superpink')!;
   return (
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, styles.scrim]}>
@@ -157,10 +196,12 @@ export function ShipSelect({
         <Text style={styles.kicker}>SAME HANDLING</Text>
         <Text style={styles.menuTitle}>SHIPS</Text>
         <Text style={styles.body}>Same handling. SuperPink, Festive, and MegaDark are optional. This game has no ads.</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={`All three ${BUNDLE_PRICE_LABEL}`} onPress={() => { setNotice(null); setOffer('bundle'); }} style={styles.bundle}>
-          <Text style={styles.bundleName}>{BUNDLE_NAME}</Text>
-          <Text style={styles.bundlePrice}>{BUNDLE_PRICE_LABEL}</Text>
-        </Pressable>
+        {showBundle ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`All three ${bundlePrice}`} onPress={() => { setNotice(null); setOffer('bundle'); }} style={styles.bundle}>
+            <Text style={styles.bundleName}>{BUNDLE_NAME}</Text>
+            <Text style={styles.bundlePrice}>{bundlePrice}</Text>
+          </Pressable>
+        ) : null}
         <ScrollView style={styles.list}>
           {SHIPS.map((ship) => {
             const open = shipUnlocked(ship, profile.bestScore, profile.bestWave, entitlements);
@@ -170,7 +211,7 @@ export function ShipSelect({
               <Pressable
                 key={ship.id}
                 accessibilityRole="button"
-                accessibilityLabel={ship.premium && !open ? `${ship.name} ${ship.priceLabel}` : ship.name}
+                accessibilityLabel={ship.premium && !open ? `${ship.name} ${shipPrice(ship)}` : ship.name}
                 accessibilityState={{ selected }}
                 onPress={() => {
                   if (ship.premium && !open) {
@@ -190,13 +231,19 @@ export function ShipSelect({
                 {ship.premium && !open ? (
                   <View style={styles.priceTag}>
                     <LockMark />
-                    <Text style={styles.priceText}>{ship.priceLabel}</Text>
+                    <Text style={styles.priceText}>{shipPrice(ship)}</Text>
                   </View>
                 ) : null}
               </Pressable>
             );
           })}
         </ScrollView>
+        {Platform.OS !== 'web' ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Restore purchases" disabled={busy} onPress={() => void restore()} style={[styles.button, busy ? styles.disabled : null]}>
+            <Text style={styles.buttonText}>Restore purchases</Text>
+          </Pressable>
+        ) : null}
+        {notice && !offer ? <Text style={styles.notice}>{notice}</Text> : null}
         <Pressable accessibilityRole="button" onPress={onClose} style={styles.primary}>
           <Text style={styles.primaryText}>CLOSE</Text>
         </Pressable>
@@ -215,18 +262,19 @@ export function ShipSelect({
             )}
             <Text style={styles.sheetTitle}>{offer === 'bundle' ? BUNDLE_NAME : offerShip.name}</Text>
             <Text style={styles.body}>{offer === 'bundle' ? 'SuperPink, Festive, and MegaDark.' : 'Same handling. This theme restyles shots and power-ups.'}</Text>
-            <Text style={styles.sheetPrice}>{offer === 'bundle' ? BUNDLE_PRICE_LABEL : offerShip.priceLabel}</Text>
+            <Text style={styles.sheetPrice}>{offer === 'bundle' ? bundlePrice : shipPrice(offerShip)}</Text>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Buy"
-              onPress={() => setNotice(purchaseProduct(offer === 'bundle' ? PREMIUM_PRODUCTS.bundle : offerShip.productId ?? PREMIUM_PRODUCTS.bundle).message)}
-              style={styles.primary}
+              disabled={busy}
+              onPress={() => void (offer === 'bundle' ? buy(PREMIUM_PRODUCTS.bundle, null) : buy(offerShip.productId ?? PREMIUM_PRODUCTS.bundle, offerShip.id))}
+              style={[styles.primary, busy ? styles.disabled : null]}
             >
-              <Text style={styles.primaryText}>Buy {offer === 'bundle' ? BUNDLE_PRICE_LABEL : offerShip.priceLabel}</Text>
+              <Text style={styles.primaryText}>Buy {offer === 'bundle' ? bundlePrice : shipPrice(offerShip)}</Text>
             </Pressable>
-            {offer !== 'bundle' ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Bundle" onPress={() => setNotice(purchaseProduct(PREMIUM_PRODUCTS.bundle).message)} style={styles.button}>
-                <Text style={styles.buttonText}>Bundle {BUNDLE_PRICE_LABEL}</Text>
+            {offer !== 'bundle' && showBundle ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Bundle" disabled={busy} onPress={() => void buy(PREMIUM_PRODUCTS.bundle, offerShip.id)} style={[styles.button, busy ? styles.disabled : null]}>
+                <Text style={styles.buttonText}>Bundle {bundlePrice}</Text>
               </Pressable>
             ) : null}
             {notice ? <Text style={styles.notice}>{notice}</Text> : null}
@@ -261,6 +309,9 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
           </Text>
           <Text style={styles.body}>
             Feedback opens your mail app. That message leaves the device only if you send it. Vibration, if you leave it on, stays on the phone.
+          </Text>
+          <Text style={styles.body}>
+            Premium ships are bought through Apple or Google. RevenueCat records each purchase against an anonymous id so Restore purchases works. It is not tied to your name, and nothing else is sent.
           </Text>
           <Text style={styles.body}>Publisher, the public privacy URL, and the store listing name are still placeholders.</Text>
         </ScrollView>
@@ -544,6 +595,9 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '800',
     marginBottom: 8,
+  },
+  disabled: {
+    opacity: 0.5,
   },
   notice: {
     color: '#9BB0C9',

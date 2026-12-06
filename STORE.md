@@ -1,17 +1,15 @@
 # Store prep
 
-This game has no ads. Do not add an ad SDK, an ad placeholder, or a product that removes ads. Monetization is optional premium ships only: SuperPink, Festive, and MegaDark at $1.99 each, or all three for $3.99. Purchases are not connected yet.
+This game has no ads. Do not add an ad SDK, an ad placeholder, or a product that removes ads. Monetization is optional premium ships only: SuperPink, Festive, and MegaDark at $1.99 each, or all three for $3.99. Purchases are built on RevenueCat (`docs/PURCHASES.md`) and stay off until the API keys exist. The step-by-step launch list is `docs/LAUNCH_CHECKLIST.md`.
 
 
 
-The native listing is not final. Placeholders are in `app.config.ts` and `eas.json`. The public site is published from `main`.
+The native listing is not final. `eas.json` is a profile skeleton until `eas init` runs. The public site is published from `main`.
 
 ## Still needed before a store submit
 
-- App display name. `app.config.ts` uses `PLACEHOLDER`.
-- Publisher / developer name. Not chosen.
-- A real iOS bundle id. Current value: `com.placeholder.alienshooter`.
-- A real Android application id. Current value: `com.placeholder.alienshooter`.
+- App display name: Azhurel (set). Publisher: KoiFlame Studios.
+- Bundle id and Android application id: `com.koiflame.azhurel` (set in `app.config.ts`).
 - Apple Team ID and an App Store Connect app.
 - A Google Play Console app and a service account for EAS Submit.
 - `eas init` so the project has an EAS project id. `eas.json` is only the build profile skeleton.
