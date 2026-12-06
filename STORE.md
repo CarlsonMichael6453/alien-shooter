@@ -15,8 +15,8 @@ The native listing is not final. Placeholders are in `app.config.ts` and `eas.js
 - Apple Team ID and an App Store Connect app.
 - A Google Play Console app and a service account for EAS Submit.
 - `eas init` so the project has an EAS project id. `eas.json` is only the build profile skeleton.
-- A public URL for `public/privacy.html` after the publisher and app name are filled in.
-- A support URL and the final feedback address. `src/config.ts` still has the demo inbox.
+- Privacy policy and support pages are written (`public/privacy.html`, `public/support.html`; live at `/alien-shooter/privacy.html` and `/alien-shooter/support.html`). Replace the two TODO contact placeholders (email, mailing address) once the publisher details are confirmed.
+- The final feedback address. `src/config.ts` still has the demo inbox.
 - Age rating, category, and the store description.
 - Approval of `assets/icon.png` (1024, original 2D ship on a glossy badge).
 
