@@ -4,7 +4,9 @@ import { SHATTER, STORY } from '../game/story';
 import { sectorTheme } from '../game/sectors';
 import type { GameState } from '../game/types';
 import type { ControlScheme } from './controlsMode';
-import type { HudModel } from './Hud';
+import type { HudModel, RunHud } from './Hud';
+import { levelLabel, ownedLabels } from '../game/runUpgrades';
+import { streakMultiplier, streakProgress } from '../game/streak';
 
 export function publishHud(
   state: GameState,
@@ -63,8 +65,29 @@ export function publishHud(
               ? 'Hold Space or the fire button'
               : 'Hold the fire button'
             : null;
+  const run = state.run;
+  const endless = state.runKind === 'endless';
+  const runHud: RunHud = {
+    daily: endless && run.daily,
+    dateKey: run.dateKey,
+    loop: run.loop,
+    streak: endless ? run.streak : 0,
+    multiplier: endless ? streakMultiplier(run.streak) : 1,
+    progress: endless ? Math.round(streakProgress(run.streak) * 20) / 20 : 0,
+    bestMultiplier: run.bestMultiplier,
+    offer: endless && run.offer ? run.offer.slice() : null,
+    offerLevels: endless && run.offer ? run.offer.map((id) => levelLabel(run.upgrades, id)) : [],
+    banner: endless && run.banner > 0,
+    bannerKicker: run.bannerKicker,
+    bannerTitle: run.bannerTitle,
+    bannerText: run.bannerText,
+    owned: endless ? ownedLabels(run.upgrades) : [],
+  };
+  const timers = [state.rapidTimer, state.laserTimer, state.wingmanTimer, state.warpTimer, state.missileLeft].filter((value) => value > 0).length;
   const prev = hudRef.current;
   if (
+    prev.timers === timers &&
+    JSON.stringify(prev.run) === JSON.stringify(runHud) &&
     prev.mode === state.mode &&
     prev.score === state.score &&
     prev.lives === state.lives &&
@@ -148,6 +171,8 @@ export function publishHud(
     guideOn: guide != null,
     guideX: guide?.x ?? 0,
     guideY: guide?.y ?? 0,
+    run: runHud,
+    timers,
   };
   hudRef.current = next;
   setHud(next);

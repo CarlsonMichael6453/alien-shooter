@@ -183,6 +183,7 @@ export function tickEndless(state: GameState, dt: number): void {
   if (state.mode !== 'playing' || state.runKind !== 'endless') return;
   const run = state.run;
   if (run.offer) return;
+  run.banner = Math.max(0, run.banner - dt);
   if (state.introTimer > 0) state.introTimer = Math.max(0, state.introTimer - dt);
   if (run.offerPending) {
     if (!state.bossFx && state.hitStop <= 0) openOffer(state);

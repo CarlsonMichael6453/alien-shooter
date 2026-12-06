@@ -7,6 +7,7 @@ import { purchases } from '../purchases';
 import type { PurchasesService } from '../purchases/types';
 import { usePurchasesState } from '../purchases/usePurchases';
 import { SHIPS, shipUnlocked, type ShipStyle } from '../game/ships';
+import { shipPerk } from '../game/perks';
 import type { Profile } from './profile';
 
 function markUi(node: unknown): void {
@@ -23,7 +24,11 @@ export function MainMenu({
   onScores,
   onSettings,
   onPrivacy,
+  onDaily,
+  dailyBest,
 }: {
+  onDaily: () => void;
+  dailyBest: number | null;
   onPlay: () => void;
   onCampaign: () => void;
   campaignUnlocked: boolean;
@@ -42,6 +47,10 @@ export function MainMenu({
         <Text style={styles.body}>Drag to move. Hold the fire button. Pick up a power-up, then tap it.</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Endless" onPress={onPlay} style={styles.primary}>
           <Text style={styles.primaryText}>ENDLESS</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Daily challenge" onPress={onDaily} style={styles.button}>
+          <Text style={styles.buttonText}>Daily challenge</Text>
+          <Text style={styles.dailySub}>{dailyBest == null ? 'New run today' : `Today's best ${dailyBest.toLocaleString('en-US')}`}</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -87,12 +96,13 @@ export function MainMenu({
   );
 }
 
-export function PauseMenu({ onResume, onSettings, onQuit }: { onResume: () => void; onSettings: () => void; onQuit: () => void }) {
+export function PauseMenu({ onResume, onSettings, onQuit, notes = [] }: { onResume: () => void; onSettings: () => void; onQuit: () => void; notes?: string[] }) {
   return (
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, styles.scrim]}>
       <View style={styles.card}>
         <Text style={styles.kicker}>PAUSED</Text>
         <Text style={styles.menuTitle}>HOLDING</Text>
+        {notes.length > 0 ? <Text style={styles.body}>Upgrades: {notes.join(' · ')}</Text> : null}
         <Pressable accessibilityRole="button" accessibilityLabel="Resume" onPress={onResume} style={styles.primary}>
           <Text style={styles.primaryText}>RESUME</Text>
         </Pressable>
@@ -193,9 +203,9 @@ export function ShipSelect({
   return (
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, styles.scrim]}>
       <View style={styles.card}>
-        <Text style={styles.kicker}>SAME HANDLING</Text>
+        <Text style={styles.kicker}>HANGAR</Text>
         <Text style={styles.menuTitle}>SHIPS</Text>
-        <Text style={styles.body}>Same handling. SuperPink, Festive, and MegaDark are optional. This game has no ads.</Text>
+        <Text style={styles.body}>Ember, Violet and Gold carry a small perk in Endless. SuperPink, Festive and MegaDark are optional and change looks only. This game has no ads.</Text>
         {showBundle ? (
           <Pressable accessibilityRole="button" accessibilityLabel={`All three ${bundlePrice}`} onPress={() => { setNotice(null); setOffer('bundle'); }} style={styles.bundle}>
             <Text style={styles.bundleName}>{BUNDLE_NAME}</Text>
@@ -227,6 +237,11 @@ export function ShipSelect({
                 <View style={styles.shipCopy}>
                   <Text style={styles.shipName}>{ship.name}</Text>
                   <Text style={styles.shipNeed}>{!open ? need : selected ? 'Selected' : 'Unlocked'}</Text>
+                  {shipPerk(ship.id).id !== 'none' ? (
+                    <Text style={styles.shipPerk}>{shipPerk(ship.id).name}: {shipPerk(ship.id).text}</Text>
+                  ) : ship.premium ? (
+                    <Text style={styles.shipPerkMuted}>Looks only</Text>
+                  ) : null}
                 </View>
                 {ship.premium && !open ? (
                   <View style={styles.priceTag}>
@@ -324,6 +339,24 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  dailySub: {
+    color: '#9BB0C9',
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  shipPerk: {
+    color: '#FFD36A',
+    fontSize: 11,
+    fontWeight: '700',
+    marginTop: 2,
+  },
+  shipPerkMuted: {
+    color: '#7D8FA6',
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 2,
+  },
   wrap: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
