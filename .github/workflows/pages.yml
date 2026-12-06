@@ -44,6 +44,16 @@ jobs:
         env:
           EXPO_NO_TELEMETRY: '1'
 
+      - name: Credits checks
+        if: github.event_name == 'pull_request'
+        run: |
+          PORT=4176 node scripts/preview-web.js > /tmp/preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4176/alien-shooter/ > /dev/null && break; sleep 1; done
+          export CREDITS_URL=http://127.0.0.1:4176/alien-shooter/
+          export CHROME_PATH=$(command -v google-chrome || echo /opt/google/chrome/chrome)
+          node scripts/credits-perf.cjs
+          node scripts/credits-check.cjs
+
       - name: Upload web export
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4

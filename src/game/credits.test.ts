@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { CREDIT_FAST, CREDIT_LEGAL, CREDIT_LOGO, CREDIT_STUDIO, CREDIT_THANKS, CREDIT_TITLE, SPECIAL_THANKS, creditOpacity, creditsPlan } from './credits';
+import { CREDIT_CROSSFADE, CREDIT_FAST, CREDIT_LEGAL, CREDIT_LOGO, CREDIT_STUDIO, CREDIT_THANKS, CREDIT_TITLE, CREDIT_WORLDS, SPECIAL_THANKS, creditOpacity, creditsPlan, visibleCredits, worldWindow } from './credits';
 import { CREDITS_SECONDS } from '../audio/creditsTheme';
 import { ENDING_LINES, ENDING_CLOSE_LINE } from './story';
 
@@ -65,5 +65,34 @@ describe('credits', () => {
     assert.ok(creditOpacity(item, 11) > 0 && creditOpacity(item, 11) < 1);
     assert.equal(creditOpacity(item, 23), 0);
     assert.equal(creditOpacity({ show: 5, hide: Infinity }, 1000), 1);
+  });
+});
+
+describe('credits scenery', () => {
+  it('always has one world fully painted under the crossfades', () => {
+    const { end } = creditsPlan();
+    const windows = Array.from({ length: CREDIT_WORLDS }, (_, index) => worldWindow(index, end));
+    for (let t = 0; t <= end + 5; t += 0.25) {
+      assert.ok(windows.some((w) => w.full <= t && t < w.gone), `no world fully shown at ${t}s`);
+    }
+  });
+
+  it('fades each world in over the crossfade, finishing just as the one before it is covered', () => {
+    const { end } = creditsPlan();
+    for (let index = 1; index < CREDIT_WORLDS; index += 1) {
+      const w = worldWindow(index, end);
+      assert.ok(Math.abs(w.full - w.start - CREDIT_CROSSFADE) < 1e-9);
+      assert.equal(worldWindow(index - 1, end).gone, w.full);
+    }
+    assert.equal(worldWindow(CREDIT_WORLDS - 1, end).gone, Infinity);
+  });
+
+  it('lists only the lines on screen, with one ending line handing over to the next', () => {
+    const { items } = creditsPlan();
+    assert.deepEqual(visibleCredits(items, 0), []);
+    assert.deepEqual(visibleCredits(items, 5), ['opening-0']);
+    assert.deepEqual(visibleCredits(items, 9.5), ['opening-0', 'opening-1']);
+    assert.deepEqual(visibleCredits(items, 13), ['opening-1']);
+    assert.deepEqual(visibleCredits(items, 1000), ['logo', 'legal']);
   });
 });

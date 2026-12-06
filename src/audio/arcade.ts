@@ -7,6 +7,9 @@ import { musicNotesDue, pewAllowed, shipMusic, type MusicVoice } from './shipThe
 import { CREDITS_ID, CREDITS_STEP, creditsStep, type CreditsNote } from './creditsTheme';
 import { WORLD_THEMES, worldStep, worldStepSeconds, type WorldId } from './worldThemes';
 
+/** Seconds of credits music scheduled ahead of the audio clock. */
+export const CREDITS_LOOKAHEAD = 0.5;
+
 export interface AudioSettings {
   music: number;
   sfx: number;
@@ -95,6 +98,11 @@ class ArcadeAudio {
     };
     window.addEventListener('pointerdown', unlock, { capture: true });
     window.addEventListener('touchstart', unlock, { capture: true });
+    // Phones only let a page start sound when a finger lifts (touchend, pointerup, click),
+    // so listen for those too: a touch that only lands may not wake the audio.
+    window.addEventListener('touchend', unlock, { capture: true });
+    window.addEventListener('pointerup', unlock, { capture: true });
+    window.addEventListener('click', unlock, { capture: true });
     window.addEventListener('keydown', unlock);
   }
 
@@ -102,7 +110,8 @@ class ArcadeAudio {
     try {
       const ctx = this.ensure();
       if (!ctx) return;
-      if (ctx.state === 'suspended') void ctx.resume();
+      // iOS Safari also reports 'interrupted' after a call or a trip to the home screen.
+      if ((ctx.state as string) !== 'running') void ctx.resume();
       this.unlocked = true;
     } catch {
       // iOS only allows AudioContext from a gesture, and may still throw. Ignore it.
@@ -567,7 +576,9 @@ class ArcadeAudio {
       this.nextBeat = ctx.currentTime + 0.05;
     }
     if (this.nextBeat < ctx.currentTime - 0.25) this.nextBeat = ctx.currentTime + 0.02;
-    const horizon = ctx.currentTime + 0.12;
+    // Nothing on the credits reacts to input, so schedule half a second ahead: a slow phone
+    // frame or a busy moment can no longer drop or bunch the notes.
+    const horizon = ctx.currentTime + CREDITS_LOOKAHEAD;
     let count = 0;
     while (this.nextBeat < horizon && count < 8) {
       for (const note of creditsStep(this.step)) this.creditsVoice(note, this.nextBeat);
