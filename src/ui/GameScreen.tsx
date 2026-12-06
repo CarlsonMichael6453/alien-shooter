@@ -26,6 +26,7 @@ import { checkpointLabel, clearCheckpoint, loadCheckpoint, saveCheckpoint } from
 import type { CampaignCheckpoint } from '../game/types';
 import { TEST_BUILD_UNLOCK_CAMPAIGN } from '../game/testBuild';
 import { IntroScreen, PrologueScreen, SectorSelect, TransmissionScreen } from './StoryScreen';
+import { purchases } from '../purchases';
 import { EMPTY_ENTITLEMENTS, rememberTestMode, startScoreFromLocation, testModeActive, type Entitlements } from '../game/premium';
 import { FRESH_PROFILE, loadProfile, playableShipId, recordCampaign, recordRun, saveProfile, selectShip, type Profile } from './profile';
 import { Overlay, type HudModel, type UiMode } from './Hud';
@@ -219,6 +220,23 @@ export function GameScreen() {
   }, []);
 
   useEffect(() => {
+    // Store ownership (RevenueCat) flows in here. On web and in builds without keys it never changes.
+    return purchases.subscribe((state) => {
+      const next = { owned: state.owned, unlockAll: entitlementsRef.current.unlockAll };
+      entitlementsRef.current = next;
+      setEntitlements(next);
+      const playable = playableShipId(profileRef.current, next);
+      if (playable !== profileRef.current.shipId) {
+        const reset = { ...profileRef.current, shipId: playable };
+        profileRef.current = reset;
+        setProfile(reset);
+        if (stateRef.current) stateRef.current.shipId = playable;
+        void saveProfile(storeRef.current, reset);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
     SystemUI.setBackgroundColorAsync('#070B14').catch(() => {});
   }, []);
 
@@ -294,6 +312,11 @@ export function GameScreen() {
       tutorialRef.current = progress;
       savedLayoutRef.current = saved;
       ratingRef.current = rating;
+      // Load saved purchases before judging the saved ship, so an owned premium ship is not reset to Classic.
+      await purchases.init(store);
+      if (cancel) return;
+      entitlementsRef.current = { owned: purchases.getState().owned, unlockAll: entitlementsRef.current.unlockAll };
+      setEntitlements(entitlementsRef.current);
       const playable = playableShipId(savedProfile, entitlementsRef.current);
       const ready = playable === savedProfile.shipId ? savedProfile : { ...savedProfile, shipId: playable };
       profileRef.current = ready;

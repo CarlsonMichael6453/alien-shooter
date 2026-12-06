@@ -1,12 +1,24 @@
 /**
  * Optional premium ships. There are no ads and no product that removes ads.
- * Real purchases are not wired. A later native build can grant these product ids.
+ * These are the store product ids. Create the same ids in App Store Connect and Play Console
+ * (non-consumable / one-time in-app products). See docs/PURCHASES.md.
  */
 export const PREMIUM_PRODUCTS = {
+  superpink: 'com.koiflame.azhurel.ship.superpink',
+  festive: 'com.koiflame.azhurel.ship.festive',
+  megadark: 'com.koiflame.azhurel.ship.megadark',
+  bundle: 'com.koiflame.azhurel.bundle.allships',
+} as const;
+
+/**
+ * RevenueCat entitlement ids. Each single product unlocks its own entitlement.
+ * The bundle product is attached to all four, so it unlocks every ship.
+ */
+export const PREMIUM_ENTITLEMENTS = {
   superpink: 'ship_superpink',
   festive: 'ship_festive',
   megadark: 'ship_megadark',
-  bundle: 'bundle_premium_ships',
+  all: 'ship_all',
 } as const;
 
 export const SHIP_PRICE_LABEL = '$1.99';
@@ -14,6 +26,16 @@ export const BUNDLE_PRICE_LABEL = '$3.99';
 export const BUNDLE_NAME = 'All three';
 
 const SHIP_PRODUCTS = new Set<string>([PREMIUM_PRODUCTS.superpink, PREMIUM_PRODUCTS.festive, PREMIUM_PRODUCTS.megadark]);
+
+/** Maps the active RevenueCat entitlement ids to the product ids the game checks. */
+export function ownedFromEntitlements(active: readonly string[]): string[] {
+  const owned: string[] = [];
+  if (active.includes(PREMIUM_ENTITLEMENTS.superpink)) owned.push(PREMIUM_PRODUCTS.superpink);
+  if (active.includes(PREMIUM_ENTITLEMENTS.festive)) owned.push(PREMIUM_PRODUCTS.festive);
+  if (active.includes(PREMIUM_ENTITLEMENTS.megadark)) owned.push(PREMIUM_PRODUCTS.megadark);
+  if (active.includes(PREMIUM_ENTITLEMENTS.all)) owned.push(PREMIUM_PRODUCTS.bundle);
+  return owned;
+}
 
 export interface Entitlements {
   /** Product ids the player owns. Empty until a store purchase is recorded. */
@@ -30,9 +52,18 @@ export function hasEntitlement(entitlements: Entitlements, productId: string): b
   return entitlements.owned.includes(PREMIUM_PRODUCTS.bundle) && SHIP_PRODUCTS.has(productId);
 }
 
-/** The only purchase result until RevenueCat is connected. It grants nothing. */
-export function purchaseProduct(productId: string): { ok: false; productId: string; message: 'Coming soon' } {
-  return { ok: false, productId, message: 'Coming soon' };
+/** How many single ships a player owns by purchase. The bundle counts as all three. */
+export function ownedShipCount(owned: readonly string[]): number {
+  if (owned.includes(PREMIUM_PRODUCTS.bundle)) return SHIP_PRODUCTS.size;
+  return [...SHIP_PRODUCTS].filter((id) => owned.includes(id)).length;
+}
+
+/**
+ * The bundle is only offered while the player owns no premium ship. Stores have no upgrade pricing for
+ * a non-consumable bundle, so after one ship the remaining two cost less or the same bought one by one.
+ */
+export function bundleOffered(entitlements: Entitlements): boolean {
+  return ownedShipCount(entitlements.owned) === 0;
 }
 
 export function devUnlockAllFromLocation(search: string): boolean {
