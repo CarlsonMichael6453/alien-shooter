@@ -174,6 +174,7 @@ interface Props {
   onRestart: () => void;
   onRetry: () => void;
   onMenu: () => void;
+  onCredits: () => void;
   onOpenScores: () => void;
   onOpenShips: () => void;
   onOpenPrivacy: () => void;
@@ -263,6 +264,7 @@ export function Overlay({
   onRestart,
   onRetry,
   onMenu,
+  onCredits,
   onOpenScores,
   onOpenShips,
   onOpenPrivacy,
@@ -406,7 +408,7 @@ export function Overlay({
           onClose={onCloseUi}
         />
       ) : null}
-      {model.mode === 'over' && ui === 'none' ? <GameOver model={model} onRestart={onRestart} onRetry={onRetry} onMenu={onMenu} /> : null}
+      {model.mode === 'over' && ui === 'none' ? <GameOver model={model} onRestart={onRestart} onRetry={onRetry} onMenu={onMenu} onCredits={onCredits} /> : null}
       {ratingOffer && model.mode === 'over' && ui === 'none' ? (
         <RatingPrompt score={model.score} onRate={onRate} onLater={onLater} onNever={onNever} />
       ) : null}
@@ -922,11 +924,11 @@ function StartCard({ finePointer, scheme }: { finePointer: boolean; scheme: Cont
   );
 }
 
-function GameOver({ model, onRestart, onRetry, onMenu }: { model: HudModel; onRestart: () => void; onRetry: () => void; onMenu: () => void }) {
+function GameOver({ model, onRestart, onRetry, onMenu, onCredits }: { model: HudModel; onRestart: () => void; onRetry: () => void; onMenu: () => void; onCredits: () => void }) {
   const ending = model.story.length > 0 && !model.campaign;
   const endless = model.endless && !ending;
   const campaign = model.campaign && !ending;
-  const choices = endless || campaign;
+  const choices = endless || campaign || ending;
   return (
     <View pointerEvents="box-none" style={[styles.cardWrap, styles.scrim]}>
       <View ref={choices ? markUi : undefined} collapsable={false} pointerEvents={choices ? 'auto' : 'none'} style={styles.card}>
@@ -954,7 +956,14 @@ function GameOver({ model, onRestart, onRetry, onMenu }: { model: HudModel; onRe
             </Pressable>
           </>
         ) : (
-          <Text style={styles.cta}>TAP TO RESTART</Text>
+          <>
+            <Pressable accessibilityRole="button" accessibilityLabel="Roll credits" onPress={onCredits} style={styles.overRestart}>
+              <Text style={styles.overRestartText}>Roll credits</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Main Menu" onPress={onMenu} style={styles.overMenu}>
+              <Text style={styles.overMenuText}>Main Menu</Text>
+            </Pressable>
+          </>
         )}
       </View>
     </View>

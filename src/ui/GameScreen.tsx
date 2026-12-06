@@ -21,7 +21,7 @@ import { bindControls } from '../web/bindControls';
 import { installWebGestureLock } from '../web/gestureLock';
 import { pulseHaptic } from './haptics';
 import { ArenaPickups, type ArenaPickupHandle } from './AbilityGlyph';
-import { CAMPAIGN_SECTORS, advanceComms, beginBreakout, beginCampaign, beginFinale, beginShatter, campaignUnlocked as campaignIsOpen, devCampaignFromLocation, devSectorFromLocation, loadCampaign, resumeCheckpoint, saveCampaign, type CampaignProgress } from '../game/campaign';
+import { CAMPAIGN_SECTORS, advanceComms, beginBreakout, beginCampaign, beginFinale, beginShatter, campaignUnlocked as campaignIsOpen, devCampaignFromLocation, devSectorFromLocation, beginEnding, loadCampaign, resumeCheckpoint, saveCampaign, type CampaignProgress } from '../game/campaign';
 import { checkpointLabel, clearCheckpoint, loadCheckpoint, saveCheckpoint } from '../game/checkpoint';
 import type { CampaignCheckpoint } from '../game/types';
 import { TEST_BUILD_UNLOCK_CAMPAIGN } from '../game/testBuild';
@@ -58,6 +58,8 @@ import {
 import { createAppStore } from './storage';
 import type { AudioSettings } from '../audio/arcade';
 import { audio, loadAudio, saveAudio } from '../audio/engine';
+import { loadWaveClear } from '../game/waveClear';
+import { CreditsScreen } from './CreditsScreen';
 import { DEFAULT_MESSAGES, loadMessageSettings, messageSeconds, saveMessageSettings, type MessageSettings } from './messageSettings';
 import { loadControlScheme, saveControlScheme, type ControlScheme } from './controlsMode';
 import { loadRatingMemory, recordDeath, rememberRatingChoice, saveRatingMemory, shouldAskForRating, type RatingMemory } from '../feedback/ratingPrompt';
@@ -170,7 +172,7 @@ export function GameScreen() {
   const profileRef = useRef<Profile>(FRESH_PROFILE);
   const [entitlements, setEntitlements] = useState<Entitlements>(EMPTY_ENTITLEMENTS);
   const [campaignDev, setCampaignDev] = useState(false);
-  const [campaignScreen, setCampaignScreen] = useState<null | 'intro' | 'transmission' | 'prologue' | 'select'>(null);
+  const [campaignScreen, setCampaignScreen] = useState<null | 'intro' | 'transmission' | 'prologue' | 'select' | 'credits'>(null);
   const [testMode, setTestMode] = useState(false);
   const campaignRef = useRef<CampaignProgress>({ sector: 0, cleared: false, breakout: false, finale: false, belt: false });
   const checkpointRef = useRef<CampaignCheckpoint | null>(null);
@@ -225,7 +227,8 @@ export function GameScreen() {
   onPressRef.current = () => {
     const current = stateRef.current;
     const mode = current?.mode;
-    const campaignDeath = current?.runKind === 'campaign' && !current.campaignCleared;
+    // A campaign run never restarts from a tap: death has Retry, the ending has Main Menu and Credits.
+    const campaignDeath = current?.runKind === 'campaign';
     if (mode === 'ready') startRef.current = true;
     else if (mode === 'over' && !campaignDeath) restartRef.current = true;
     if (controlsRef.current.frame().firing) triggerPulseRef.current = true;
@@ -344,6 +347,7 @@ export function GameScreen() {
         loadLaserHintSeen(store),
         loadCampaign(store),
         loadCheckpoint(store),
+        loadWaveClear(store),
       ]);
       if (cancel) return;
       laserHintSeenRef.current = laserSeen;
@@ -827,6 +831,11 @@ export function GameScreen() {
               const search = Platform.OS === 'web' ? (globalThis.location?.search ?? '') : '';
               const jump = devSectorFromLocation(search);
               if (jump === 'finale') beginFinale(current);
+              else if (jump === 'ending') beginEnding(current);
+              else if (jump === 'credits') {
+                beginEnding(current);
+                setCampaignScreen('credits');
+              }
               else if (jump === 'breakout') beginBreakout(current);
               else if (jump === 'asteroids') beginShatter(current, campaignRef.current.sector);
               else if (typeof jump === 'number') beginCampaign(current, jump);
@@ -867,6 +876,7 @@ export function GameScreen() {
               if (current && saved) resumeCheckpoint(current, saved);
               else restartRef.current = true;
             }}
+            onCredits={() => setCampaignScreen('credits')}
             onMenu={() => {
               const current = stateRef.current;
               if (current) quitToMenu(current);
@@ -884,6 +894,18 @@ export function GameScreen() {
               setProfile(next);
               if (stateRef.current) stateRef.current.shipId = next.shipId;
               void saveProfile(storeRef.current, next);
+            }}
+          />
+        ) : null}
+        {campaignScreen === 'credits' ? (
+          <CreditsScreen
+            shipId={profile.shipId}
+            onDone={() => {
+              const current = stateRef.current;
+              if (current) quitToMenu(current);
+              controlsRef.current.clearTransient();
+              audio.rest();
+              setCampaignScreen(null);
             }}
           />
         ) : null}

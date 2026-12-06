@@ -22,6 +22,7 @@ import {
   voicesFor,
   VoiceRing,
 } from './nativeMixer';
+import type { CREDITS_ID } from './creditsTheme';
 import type { WorldId } from './worldThemes';
 
 type SoundName = keyof typeof NATIVE_SOUNDS;
@@ -237,7 +238,7 @@ class NativeAudio implements GameAudio {
     this.endLaser(false);
   }
 
-  tickMusic(shipId: string, boss: boolean, world: WorldId | null = null): void {
+  tickMusic(shipId: string, boss: boolean, world: WorldId | typeof CREDITS_ID | null = null): void {
     safe(() => {
       this.lastTick = now();
       if (!this.settings.musicOn) return;

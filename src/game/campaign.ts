@@ -104,13 +104,16 @@ export function devCampaignFromLocation(search: string): boolean {
 }
 
 /** `?sector=1`..`6`, `breakout`, `finale`, or `asteroids`. */
-export function devSectorFromLocation(search: string): number | 'breakout' | 'finale' | 'asteroids' | null {
+export function devSectorFromLocation(search: string): number | 'breakout' | 'finale' | 'asteroids' | 'ending' | 'credits' | null {
   const raw = new URLSearchParams(search).get('sector');
   if (raw == null) return null;
   const text = raw.trim().toLowerCase();
   if (text === 'finale') return 'finale';
   if (text === 'breakout') return 'breakout';
   if (text === 'asteroids') return 'asteroids';
+  // ?sector=ending shows the end screen; ?sector=credits goes straight to the roll.
+  if (text === 'ending') return 'ending';
+  if (text === 'credits') return 'credits';
   const value = Number(text);
   if (!Number.isFinite(value)) return null;
   const index = Math.floor(value) - 1;
@@ -574,6 +577,12 @@ function finishFinale(state: GameState): void {
   state.introText = ENDING_LINES.join(' ');
   state.introTimer = 0;
   clearComms(state);
+}
+
+/** Dev jump: the campaign as it stands the moment the Prism Engine falls. */
+export function beginEnding(state: GameState): void {
+  beginFinale(state);
+  finishFinale(state);
 }
 
 export function beginFinale(state: GameState, stage = 1): void {

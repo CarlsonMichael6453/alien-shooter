@@ -159,6 +159,8 @@ function crossLoop(x, s, L, F) {
     const ships = ${JSON.stringify(THEME_SHIPS)};
     const out = { worlds: {}, ships: {} };
     for (const id of Object.keys(w.WORLD_THEMES)) out.worlds[id] = { steps: w.WORLD_THEMES[id].bars.length * 8, normal: w.worldStepSeconds(w.WORLD_THEMES[id], false), boss: w.worldStepSeconds(w.WORLD_THEMES[id], true) };
+    const c = require(${JSON.stringify(path.join(ROOT, 'src/audio/creditsTheme.ts'))});
+    out.credits = { steps: c.CREDITS_STEPS, step: c.CREDITS_STEP };
     for (const [id, ship] of Object.entries(ships)) { const t = s.shipMusic(ship); out.ships[id] = { len: t.scale.length, normal: t.interval, boss: Math.max(0.14, t.interval * 0.7) }; }
     console.log(JSON.stringify(out));
   `], { cwd: ROOT }).toString());
@@ -173,6 +175,14 @@ function crossLoop(x, s, L, F) {
       const { x } = await render({ kind: 'music', ship: 'classic', boss, world, len: s + cycle * reps + 1.2 });
       sounds.push({ name: `music-${world}${boss ? '-boss' : ''}`, cat: 'music', x: slice(x, s, s + cycle * reps), loop: { seconds: cycle * reps, cycle } });
     }
+  }
+  {
+    // The credits piece is one 20-bar loop. Pads and bells ring across the seam, so the second cycle is the steady state.
+    const { steps, step } = themes.credits;
+    const cycle = steps * step;
+    const s = START + 0.05 + cycle - 0.006;
+    const { x } = await render({ kind: 'music', ship: 'classic', boss: false, world: 'credits', len: s + cycle + 1.2 });
+    sounds.push({ name: 'music-credits', cat: 'music', x: slice(x, s, s + cycle), loop: { seconds: cycle, cycle } });
   }
   for (const [theme, ship] of Object.entries(THEME_SHIPS)) {
     for (const boss of [false, true]) {

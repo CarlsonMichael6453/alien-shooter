@@ -5,12 +5,14 @@
 import type { AudioSettings } from './arcade';
 import { pewAllowed, shipMusic } from './shipThemes';
 import { shotFor, shotGap } from './shots';
+import { CREDITS_ID } from './creditsTheme';
 import type { WorldId } from './worldThemes';
 
 export const NATIVE_POWERS = ['shield', 'warp', 'wingman', 'missiles', 'rapid', 'laser'] as const;
 
 /** Campaign places play their world theme; Endless plays the ship's theme. Boss fights use the boss loop. */
-export function musicTrack(shipId: string, boss: boolean, world: WorldId | null): string {
+export function musicTrack(shipId: string, boss: boolean, world: WorldId | typeof CREDITS_ID | null): string {
+  if (world === CREDITS_ID) return 'music-credits';
   const base = world ? `music-${world}` : `music-ship-${shipMusic(shipId).id}`;
   return boss ? `${base}-boss` : base;
 }

@@ -28,6 +28,8 @@ export interface CreditsNote {
   attack: number;
 }
 
+/** Keeps the credits no louder than the game's other music. */
+const MASTER = 0.4;
 const D3 = 146.83;
 const D4 = 293.66;
 const MAJOR = [0, 4, 7] as const;
@@ -125,5 +127,5 @@ export function creditsStep(step: number): CreditsNote[] {
   if (bar === 11 && inBar === 0) out.push({ voice: 'swell', freq: 5000, dur: 3.4, gain: 0.07, attack: 3.2 });
   if (bar === 12 && inBar === 0) out.push({ voice: 'crash', freq: 5500, dur: 3.0, gain: 0.1, attack: 0.01 });
   if (bar === 15 && inBar === 7) out.push({ voice: 'crash', freq: 5500, dur: 2.4, gain: 0.07, attack: 0.01 });
-  return out;
+  return out.map((note) => ({ ...note, gain: note.gain * MASTER }));
 }
