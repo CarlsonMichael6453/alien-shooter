@@ -1,13 +1,15 @@
 import { SECTOR_BANNER } from './constants';
 import { bossPool, spawnBoss, spawnGrunt, shapesFor } from './campaign';
-import { dailySetup, dateLabel, isDateKey, mixSeed, streamRng } from './daily';
+import { dailySeed, dateLabel, isDateKey, mixSeed, streamRng } from './daily';
+import { dailyRun, dailyTagline } from './dailyCalendar';
 import { explode } from './particles';
 import { perkShipId, perkStartShield } from './perks';
 import { createRng } from './rng';
+import { PLAIN_RULES, mixShape, type RunRules } from './runRules';
 import { extraSlots, offerUpgrades, upgradeDef, type UpgradeId } from './runUpgrades';
 import { STORY_SECTORS } from './story';
 import { streakAfterHit, streakMultiplier } from './streak';
-import { loopScoreBonus, twistById, twistForLoop, stateTwistScale } from './twists';
+import { loopScoreBonus, twistForLoop, stateTwistScale } from './twists';
 import type { EndlessRun, GameState, PowerKind, Rng } from './types';
 import { MAX_INVENTORY } from './constants';
 import { WAVE_BREAK, waveQuota } from './waves';
@@ -35,7 +37,8 @@ export function freshRun(seed = 1): EndlessRun {
     dateKey: '',
     seed,
     startWorld: 0,
-    dailyTwist: null,
+    rules: PLAIN_RULES,
+    picksLeft: 0,
     loop: 0,
     upgrades: {},
     bosses: 0,
@@ -62,10 +65,21 @@ export function endlessLoop(wave: number): number {
   return Math.floor((Math.max(1, Math.floor(wave)) - 1) / LOOP_WAVES);
 }
 
-export function endlessWorld(startWorld: number, wave: number): number {
-  const passed = Math.floor((Math.max(1, Math.floor(wave)) - 1) / WORLD_WAVES);
-  return (((startWorld + passed) % WORLD_COUNT) + WORLD_COUNT) % WORLD_COUNT;
+/** How a run moves through the worlds: on to the next, back to the one before, or not at all. */
+export type WorldOrder = 'forward' | 'reverse' | 'stay';
+
+export function worldOrder(rules: Pick<RunRules, 'homeTurf' | 'reverse'>): WorldOrder {
+  return rules.homeTurf ? 'stay' : rules.reverse ? 'reverse' : 'forward';
 }
+
+export function endlessWorld(startWorld: number, wave: number, order: WorldOrder = 'forward'): number {
+  const passed = order === 'stay' ? 0 : Math.floor((Math.max(1, Math.floor(wave)) - 1) / WORLD_WAVES);
+  const at = order === 'reverse' ? startWorld - passed : startWorld + passed;
+  return ((at % WORLD_COUNT) + WORLD_COUNT) % WORLD_COUNT;
+}
+
+/** Boss rush counts in boss waves: 3, 6, 9 and so on, so every wave is a mini-boss or a boss. */
+export const RUSH_STEP = WORLD_WAVES / 2;
 
 export type EndlessStage = 'waves' | 'miniboss' | 'boss';
 
@@ -92,19 +106,19 @@ export function startEndlessRun(state: GameState): void {
   const dateKey = daily ? state.run.dateKey : '';
   let seed: number;
   let startWorld = 0;
-  let dailyTwist: EndlessRun['dailyTwist'] = null;
-  if (daily) {
-    const setup = dailySetup(dateKey);
-    seed = setup.seed;
-    startWorld = setup.startWorld;
-    dailyTwist = setup.twist;
+  let rules: RunRules = PLAIN_RULES;
+  const today = daily ? dailyRun(dateKey) : null;
+  if (today) {
+    seed = dailySeed(dateKey);
+    startWorld = today.world;
+    rules = today.rules;
     // Boss patterns and other combat rolls also start from the day's seed.
     state.rng = createRng(mixSeed(seed, 'combat'));
   } else {
     seed = Math.floor(state.rng.next() * 0x100000000) >>> 0;
   }
-  state.run = { ...freshRun(seed), daily, dateKey, startWorld, dailyTwist };
-  state.wave = 1;
+  state.run = { ...freshRun(seed), daily, dateKey, startWorld, rules };
+  state.wave = rules.rush ? RUSH_STEP : 1;
   state.waveSpawned = 0;
   state.waveBreak = 0;
   state.rigSplit = false;
@@ -113,15 +127,18 @@ export function startEndlessRun(state: GameState): void {
   syncWorld(state);
   const reserve = perkStartShield(perkShipId(state));
   if (reserve > 0) state.shieldHits = Math.max(state.shieldHits, reserve);
-  if (daily && dailyTwist) {
-    const twist = twistById(dailyTwist);
-    showBanner(state, `DAILY · ${dateLabel(dateKey).toUpperCase()}`, twist.name, twist.text);
+  // The day's rules: fewer lives, power-ups already in the slots, upgrades already fitted.
+  state.lives = Math.min(state.lives, rules.lives);
+  for (const id of rules.boons) applyUpgrade(state, id);
+  if (rules.kit.length > 0) state.inventory = rules.kit.slice(0, inventoryCap(state));
+  if (today) {
+    showBanner(state, `${(today.event || 'Daily').toUpperCase()} · ${dateLabel(dateKey).toUpperCase()}`, today.name, dailyTagline(today));
   }
 }
 
 /** Point the campaign art, music and enemy tables at the world this wave is in. */
 export function syncWorld(state: GameState): void {
-  const world = endlessWorld(state.run.startWorld, state.wave);
+  const world = endlessWorld(state.run.startWorld, state.wave, worldOrder(state.run.rules));
   state.campaignSector = world;
   state.sector = world;
   state.campaignStage = endlessStage(state.wave);
@@ -221,7 +238,7 @@ export function tickEndless(state: GameState, dt: number): void {
   state.spawnCooldown = endlessSpawnGap(state);
   if (state.enemies.length >= endlessMaxAlive(state)) return;
   withRng(state, run.spawnRng, () => {
-    spawnEndlessGrunt(state, shapesFor(state.campaignSector, state.waveSpawned, state.campaignWave));
+    spawnEndlessGrunt(state, mixShape(run.rules) ?? shapesFor(state.campaignSector, state.waveSpawned, state.campaignWave));
   });
 }
 
@@ -238,17 +255,19 @@ export function spawnEndlessBoss(state: GameState): void {
   state.rigSplit = false;
   state.vortex = 0;
   // Same base pools as the campaign. scaledHp adds the endless threat curve and the loop twists.
-  spawnBoss(state, mini ? place.mini : place.boss, bossPool(world, mini));
+  spawnBoss(state, mini ? place.mini : place.boss, Math.round(bossPool(world, mini) * state.run.rules.bossHp));
   state.waveSpawned = 1;
 }
 
 export function beginEndlessWave(state: GameState): void {
   const loopBefore = state.run.loop;
-  state.wave += 1;
+  const rules = state.run.rules;
+  state.wave += rules.rush ? RUSH_STEP : 1;
   state.waveSpawned = 0;
   state.spawnCooldown = 0.45;
   state.sectorBanner = SECTOR_BANNER;
   syncWorld(state);
+  if (rules.fortress && state.shieldHits < 1) state.shieldHits = 1;
   if (state.run.loop > loopBefore) {
     const twist = twistForLoop(state.run.loop);
     if (twist) showBanner(state, `LOOP ${state.run.loop + 1}`, twist.name, twist.text);
@@ -259,20 +278,23 @@ export function beginEndlessWave(state: GameState): void {
 export function onEndlessBossDown(state: GameState, x: number, y: number, drop: PowerKind): void {
   const world = state.campaignSector;
   const mini = state.campaignStage === 'miniboss';
-  state.score += scoreKill(state, mini ? 400 + world * 100 : 1000 + world * 200);
+  const rules = state.run.rules;
+  state.score += scoreKill(state, (mini ? 400 + world * 100 : 1000 + world * 200) * rules.bossScore);
   state.sectorBanner = SECTOR_BANNER;
   state.waveBreak = WAVE_BREAK;
   state.run.bosses += 1;
-  state.run.offerPending = true;
+  state.run.offerPending = !rules.noUpgrades;
   if ((state.run.upgrades.battery ?? 0) > 0) giveShield(state);
   explode(state, x, y, '#F4FBFF');
-  state.pickups.push({ id: state.nextId++, kind: drop, amount: 0, x, y: y + 40, vy: 70, r: 22, spin: 0 });
+  state.pickups.push({ id: state.nextId++, kind: rules.drops ?? drop, amount: 0, x, y: y + 40, vy: 70, r: 22, spin: 0 });
 }
 
 export function openOffer(state: GameState): void {
   const run = state.run;
   run.offerPending = false;
-  run.offer = offerUpgrades(run.seed, Math.max(0, run.bosses - 1), run.upgrades, state.lives);
+  // Hull Repair only shows while a life the day allows is missing.
+  run.offer = offerUpgrades(run.seed, Math.max(0, run.bosses - 1), run.upgrades, state.lives + (3 - run.rules.lives));
+  run.picksLeft = run.rules.picks;
   state.firing = false;
 }
 
@@ -283,14 +305,19 @@ export function chooseUpgrade(state: GameState, index: number): UpgradeId | null
   const id = offer[index];
   if (!id) return null;
   applyUpgrade(state, id);
-  state.run.offer = null;
+  // A two-pick day keeps the other cards up for the second choice.
+  const run = state.run;
+  run.picksLeft = Math.max(0, run.picksLeft - 1);
+  const rest = offer.filter((_, at) => at !== index);
+  run.offer = run.picksLeft > 0 && rest.length > 0 ? rest : null;
+  if (!run.offer) run.picksLeft = 0;
   return id;
 }
 
 export function applyUpgrade(state: GameState, id: UpgradeId): void {
   const run = state.run;
   if (id === 'repair') {
-    state.lives = Math.min(3, state.lives + 1);
+    state.lives = Math.min(run.rules.lives, state.lives + 1);
     return;
   }
   if (id === 'cache') {
@@ -312,7 +339,7 @@ function giveShield(state: GameState): void {
 export function scoreKill(state: GameState, base: number): number {
   if (state.runKind !== 'endless') return base;
   const run = state.run;
-  const points = Math.round(base * streakMultiplier(run.streak) * loopScoreBonus(run.loop));
+  const points = Math.round(base * streakMultiplier(run.streak) * loopScoreBonus(run.loop) * run.rules.score);
   run.streak += 1;
   run.bestMultiplier = Math.max(run.bestMultiplier, streakMultiplier(run.streak));
   return points;

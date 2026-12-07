@@ -39,11 +39,15 @@ export interface TwistScale {
 
 export const NO_TWIST: TwistScale = { hp: 1, bullet: 1, density: 1, fire: 1, speed: 1 };
 
-/** Twists active in the given loop: loop 0 has none, loop 1 has the first, and so on. */
-export function activeTwists(loop: number, extra: TwistId | null = null): TwistId[] {
+/**
+ * Twists active in the given loop: loop 0 has none, loop 1 has the first, and so on.
+ * `extra` is what a daily run opens with, on top of the loops.
+ */
+export function activeTwists(loop: number, extra: TwistId | readonly TwistId[] | null = null): TwistId[] {
   const count = Math.max(0, Math.floor(loop));
   const list: TwistId[] = [];
-  if (extra) list.push(extra);
+  if (typeof extra === 'string') list.push(extra);
+  else if (extra) list.push(...extra);
   for (let i = 0; i < count; i += 1) list.push(TWISTS[i % TWISTS.length].id);
   return list;
 }
@@ -75,9 +79,10 @@ export function loopScoreBonus(loop: number): number {
   return 1 + Math.max(0, Math.floor(loop)) * 0.25;
 }
 
-/** Twists on right now: endless only, from finished loops plus the daily opener. */
-export function stateTwistScale(state: { runKind: string; mode?: string; run?: { loop: number; dailyTwist: TwistId | null } }): TwistScale {
+/** Twists on right now: endless only, from finished loops plus the daily run's own. */
+export function stateTwistScale(state: { runKind: string; mode?: string; run?: { loop: number; rules?: { twists: readonly TwistId[] } } }): TwistScale {
   if (state.runKind !== 'endless' || !state.run) return NO_TWIST;
-  if (state.run.loop <= 0 && !state.run.dailyTwist) return NO_TWIST;
-  return twistScale(activeTwists(state.run.loop, state.run.dailyTwist));
+  const opening = state.run.rules?.twists ?? [];
+  if (state.run.loop <= 0 && opening.length === 0) return NO_TWIST;
+  return twistScale(activeTwists(state.run.loop, opening));
 }
