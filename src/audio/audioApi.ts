@@ -1,6 +1,11 @@
 import type { AudioSettings } from './arcade';
 import type { CREDITS_ID } from './creditsTheme';
+import type { EffectName, EffectOptions } from './effects';
+import type { TITLE_ID } from './songs';
 import type { WorldId } from './worldThemes';
+
+/** What music plays: a campaign or Endless world, the credits roll, or the title theme on the menus. */
+export type MusicPlace = WorldId | typeof CREDITS_ID | typeof TITLE_ID | null;
 
 /** What the game calls on its sound engine. Web synthesizes; iOS and Android play rendered files. */
 export interface GameAudio {
@@ -10,8 +15,11 @@ export interface GameAudio {
   applySettings(next: AudioSettings): void;
   typeBlip(): void;
   shoot(shipId?: string): void;
-  hit(): void;
+  /** One of the named one-shot effects in effects.ts. */
+  effect(name: EffectName, options?: EffectOptions): void;
+  /** One blast in a boss's death chain. */
   explosion(): void;
+  /** A power-up collected. Ammo boxes have their own effect. */
   pickup(): void;
   rest(): void;
   syncLaser(beamOn: boolean, paused: boolean): void;
@@ -20,5 +28,5 @@ export interface GameAudio {
   bossAttack(): void;
   bossDown(): void;
   bossWin(): void;
-  tickMusic(shipId: string, boss: boolean, world?: WorldId | typeof CREDITS_ID | null): void;
+  tickMusic(shipId: string, boss: boolean, world?: MusicPlace): void;
 }

@@ -210,6 +210,7 @@ export function tickEndless(state: GameState, dt: number): void {
   if (state.boss) return;
   if (state.waveSpawned >= endlessQuota(state)) {
     if (state.enemies.length === 0) {
+      state.cues.waveClear += 1;
       state.waveBreak = WAVE_BREAK;
       state.sectorBanner = Math.max(state.sectorBanner, WAVE_BREAK);
     }

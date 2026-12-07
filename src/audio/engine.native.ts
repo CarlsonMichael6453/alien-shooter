@@ -6,7 +6,8 @@
 import { AppState } from 'react-native';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import { AUDIO_KEY, DEFAULT_AUDIO, LASER_CHARGE, laserIntent, parseAudioSettings, type AudioSettings } from './arcade';
-import type { GameAudio } from './audioApi';
+import type { GameAudio, MusicPlace } from './audioApi';
+import { bossBlastFile, EFFECT_GAP, EFFECT_TAKES, effectFile, type EffectName, type EffectOptions } from './effects';
 import { FILE_GAIN, NATIVE_SOUNDS } from './nativeAssets';
 import {
   fadeAt,
@@ -22,8 +23,6 @@ import {
   voicesFor,
   VoiceRing,
 } from './nativeMixer';
-import type { CREDITS_ID } from './creditsTheme';
-import type { WorldId } from './worldThemes';
 
 type SoundName = keyof typeof NATIVE_SOUNDS;
 const MUSIC_FADE = 0.25;
@@ -119,6 +118,8 @@ class NativeAudio implements GameAudio {
   private laser: { phase: 'idle' | 'play' | 'suspended'; timer: ReturnType<typeof setTimeout> | null } = { phase: 'idle', timer: null };
   private started = false;
   private watchdog: ReturnType<typeof setInterval> | null = null;
+  private effectAt = new Map<string, number>();
+  private takes = new Map<string, number>();
 
   private start(): void {
     if (this.started) return;
@@ -134,7 +135,7 @@ class NativeAudio implements GameAudio {
       if (this.musicPlaying && musicIdle(this.lastTick, now())) this.pauseMusic();
     }, 150);
     // Load the sounds every run uses before the first shot.
-    for (const name of ['hit', 'explosion', 'pickup', 'shot-default'] as SoundName[]) safe(() => this.voicesOf(name).warm());
+    for (const name of ['chip-0', 'enemy-pop-0', 'pickup', 'shot-default'] as SoundName[]) safe(() => this.voicesOf(name).warm());
   }
 
   installUnlock(): void {
@@ -173,12 +174,12 @@ class NativeAudio implements GameAudio {
     return loop;
   }
 
-  private sfx(name: string, volume = sfxVolume(this.settings, FILE_GAIN.sfx)): void {
+  private sfx(name: string, volume = sfxVolume(this.settings, FILE_GAIN.sfx), gap = minGap(name)): void {
     if (!(name in NATIVE_SOUNDS) || volume <= 0) return;
     safe(() => {
       this.start();
       const set = this.voicesOf(name as SoundName);
-      const index = set.ring.take(now(), minGap(name));
+      const index = set.ring.take(now(), gap);
       if (index < 0) return;
       const player = set.player(index);
       player.volume = volume;
@@ -199,12 +200,29 @@ class NativeAudio implements GameAudio {
     this.sfx(shotSound(shipId));
   }
 
-  hit(): void {
-    this.sfx('hit');
+  /** The same named effects as the web synth, from rendered files. Pops and chips cycle a few takes. */
+  effect(name: EffectName, options: EffectOptions = {}): void {
+    if (!this.settings.sfxOn) return;
+    const delay = Math.max(0, options.delay ?? 0);
+    const at = now() + delay;
+    const last = this.effectAt.get(name);
+    if (last != null && at >= last && at - last < EFFECT_GAP[name]) return;
+    this.effectAt.set(name, at);
+    let take = options.variant ?? 0;
+    if (name !== 'bombTick' && EFFECT_TAKES[name] > 1) {
+      take = this.takes.get(name) ?? 0;
+      this.takes.set(name, take + 1);
+    }
+    const file = effectFile(name, take % EFFECT_TAKES[name]);
+    if (delay > 0) setTimeout(() => this.sfx(file, sfxVolume(this.settings, FILE_GAIN.sfx), 0), delay * 1000);
+    else this.sfx(file, sfxVolume(this.settings, FILE_GAIN.sfx), 0);
   }
 
+  /** One blast in a boss's death chain. */
   explosion(): void {
-    this.sfx('explosion');
+    const take = this.takes.get('bossBlast') ?? 0;
+    this.takes.set('bossBlast', take + 1);
+    this.sfx(bossBlastFile(take), sfxVolume(this.settings, FILE_GAIN.sfx), 0.05);
   }
 
   pickup(): void {
@@ -231,18 +249,18 @@ class NativeAudio implements GameAudio {
     this.sfx('boss-win');
   }
 
-  /** Menus and story screens are quiet; the next run starts its loop from the top. */
+  /** Story screens are quiet; the next place starts its music from the top. */
   rest(): void {
     this.pauseMusic();
     this.musicName = null;
     this.endLaser(false);
   }
 
-  tickMusic(shipId: string, boss: boolean, world: WorldId | typeof CREDITS_ID | null = null): void {
+  tickMusic(_shipId: string, boss: boolean, world: MusicPlace = null): void {
     safe(() => {
       this.lastTick = now();
       if (!this.settings.musicOn) return;
-      const name = musicTrack(shipId, boss, world) as SoundName;
+      const name = musicTrack(boss, world) as SoundName;
       if (!(name in NATIVE_SOUNDS)) return;
       const volume = musicVolume(this.settings, FILE_GAIN.music);
       if (name !== this.musicName) {

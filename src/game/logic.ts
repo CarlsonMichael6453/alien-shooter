@@ -62,7 +62,7 @@ import { burst, explode, pushParticle } from './particles';
 import { driftStars, seedStars } from './stars';
 import { DEFAULT_SHIP } from './ships';
 import { whirlpoolPull } from './bossAttacks';
-import { isPowerKind, type Blast, type Bomb, type Boss, type Enemy, type EnemyBullet, type GameState, type Intent, type Missile, type Pickup, type PickupKind, type PowerKind, type Rng } from './types';
+import { freshCues, isPowerKind, type Blast, type Bomb, type Boss, type Enemy, type EnemyBullet, type GameState, type Intent, type Missile, type Pickup, type PickupKind, type PowerKind, type Rng } from './types';
 
 export interface Difficulty {
   spawnInterval: number;
@@ -213,6 +213,9 @@ export function createGame(
     upgradeFlash: 0,
     spawnCooldown: 0.55,
     shotsFired: 0,
+    cues: freshCues(),
+    dryClock: 0,
+    waveClearCued: false,
     overTimer: 0,
     ammo: START_AMMO,
     inventory: [],
@@ -486,6 +489,8 @@ function restart(state: GameState): void {
   state.ammoCooldown = AMMO_FIRST_DELAY;
   state.powerCooldown = 8;
   state.shotsFired = 0;
+  state.dryClock = 0;
+  state.waveClearCued = false;
   state.overTimer = 0;
   state.spark = 0;
   state.hold = false;
@@ -608,17 +613,27 @@ function activatePower(state: GameState, intent: Intent): void {
     vy: -BOMB_SPEED,
     age: 0,
     pulse: 1,
+    ticks: 0,
   };
+  state.cues.bombLaunch += 1;
 }
+
+/** The fuse ticks three times, evenly, before the bomb goes off. */
+export const BOMB_TICKS = 3;
 
 function tickBomb(state: GameState, dt: number): void {
   const bomb = state.bomb;
   if (!bomb) return;
-  const previous = Math.floor(bomb.age);
   bomb.age += dt;
   bomb.y += bomb.vy * dt;
   bomb.pulse = Math.max(0, bomb.pulse - dt * 2.6);
-  if (Math.floor(bomb.age) !== previous) bomb.pulse = 1;
+  // Ticks at a quarter, half and three quarters of the fuse. Each one pulses the bomb.
+  const due = Math.min(BOMB_TICKS, Math.floor((bomb.age / BOMB_FUSE) * (BOMB_TICKS + 1)));
+  if (bomb.age < BOMB_FUSE && due > bomb.ticks) {
+    bomb.ticks = due;
+    bomb.pulse = 1;
+    state.cues.bombTick += 1;
+  }
   if (bomb.age >= BOMB_FUSE) {
     detonate(state, bomb);
   }
@@ -626,6 +641,7 @@ function tickBomb(state: GameState, dt: number): void {
 
 function detonate(state: GameState, bomb: Bomb): void {
   state.bomb = null;
+  state.cues.bombBurst += 1;
   state.blast = {
     x: bomb.x,
     y: bomb.y,
@@ -658,6 +674,21 @@ function tickBlast(state: GameState, dt: number): void {
   if (!blast) return;
   blast.age += dt;
   if (blast.age > 1.65) state.blast = null;
+}
+
+/** Seconds between empty-trigger clicks while fire is held on no ammo (about four a second). */
+export const DRY_FIRE_GAP = 0.25;
+
+/** Fire held on an empty magazine clicks at once, then every DRY_FIRE_GAP. */
+function dryFire(state: GameState, held: boolean, dt: number): void {
+  if (!held || state.mode !== 'playing') {
+    state.dryClock = 0;
+    return;
+  }
+  state.dryClock -= dt;
+  if (state.dryClock > 0) return;
+  state.cues.dryFire += 1;
+  state.dryClock = DRY_FIRE_GAP;
 }
 
 function fire(state: GameState, intent: Intent, dt: number): void {
@@ -693,8 +724,10 @@ function fire(state: GameState, intent: Intent, dt: number): void {
   if (!intent.firing || (!rapid && state.ammo <= 0)) {
     if (state.fireCooldown < 0) state.fireCooldown = 0;
     if (state.sideCooldown < 0) state.sideCooldown = 0;
+    dryFire(state, intent.firing, dt);
     return;
   }
+  state.dryClock = 0;
 
   const doubled = state.weaponsUpgrade || (state.runKind === 'campaign' && state.modFire);
   const boost = fireBoost(state);

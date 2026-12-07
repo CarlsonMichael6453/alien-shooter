@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { laserIntent, parseAudioSettings, releaseAudioNodes } from './arcade';
+import { CEILING, ceilingCurve, LIMITER, MASTER_GAIN, laserIntent, parseAudioSettings, releaseAudioNodes } from './arcade';
 
 describe('audio settings', () => {
   it('starts with music and effects on', () => {
@@ -47,4 +47,22 @@ describe('audio settings', () => {
     assert.equal(laserIntent(false, false), 'off');
     assert.equal(laserIntent(false, true), 'off');
   });
+
+  it('raises the mix 13 dB into a limiter and a ceiling under -1 dBFS', () => {
+    assert.ok(Math.abs(20 * Math.log10(MASTER_GAIN) - 13) < 0.01);
+    assert.ok(LIMITER.ratio >= 12 && LIMITER.attack <= 0.005);
+    assert.ok(20 * Math.log10(CEILING) < -1);
+    const curve = ceilingCurve(2001);
+    let max = 0;
+    for (let i = 1; i < curve.length; i += 1) {
+      assert.ok(curve[i] >= curve[i - 1], 'never folds back');
+      max = Math.max(max, Math.abs(curve[i]));
+    }
+    assert.ok(max <= CEILING + 1e-6);
+    // Quiet signals pass untouched: the shaper sees half the signal and gives it back whole.
+    const at = (x: number) => curve[Math.round(((x / 2 + 1) / 2) * (curve.length - 1))];
+    assert.ok(Math.abs(at(0.3) - 0.3) < 0.002);
+    assert.ok(Math.abs(at(-0.5) + 0.5) < 0.002);
+  });
 });
+

@@ -33,6 +33,7 @@ export function collide(state: GameState, dt: number): void {
     if (hitsBoss(state, bullet.x, bullet.y, bullet.r)) {
       deadBullets.add(bullet.id);
       damageBoss(state, BULLET_DAMAGE);
+      if (state.boss) state.cues.chip += 1;
     }
   }
 
@@ -124,6 +125,7 @@ export function collide(state: GameState, dt: number): void {
     hitPlayer = true;
     if (state.shieldHits > 0) {
       noteHit(state, true);
+      state.cues.shieldHit += 1;
       state.shieldHits -= 1;
       state.invuln = 0.6;
       state.hitFlash = 0.16;
@@ -131,12 +133,14 @@ export function collide(state: GameState, dt: number): void {
       return;
     }
     noteHit(state, false);
+    state.cues.shipHit += 1;
     state.lives -= 1;
     state.invuln = INVULN_TIME;
     state.hitFlash = 0.32;
     state.shake = 1;
     if (state.lives <= 0) {
       state.lives = 0;
+      state.cues.gameOver += 1;
       state.mode = 'over';
       state.firing = false;
       state.best = Math.max(state.best, state.score);
@@ -213,12 +217,20 @@ function beamCrossesGiant(state: GameState, y0: number, y1: number): boolean {
   return beamCrossesBand(band, y0, y1);
 }
 
+/** Big ships get the long, low explosion; everything else gets the quick pop. */
+const BIG_SHAPES: ReadonlySet<Enemy['shape']> = new Set(['cruiser', 'battleship', 'carrier']);
+
 function hurt(state: GameState, enemy: Enemy, amount: number, dead: Set<number>, chip: boolean): void {
   enemy.hp -= amount;
   if (enemy.hp > 0) {
-    if (chip) burst(state, enemy.x, enemy.y, '#FFFFFF', 2);
+    if (chip) {
+      burst(state, enemy.x, enemy.y, '#FFFFFF', 2);
+      state.cues.chip += 1;
+    }
     return;
   }
+  if (BIG_SHAPES.has(enemy.shape)) state.cues.boom += 1;
+  else state.cues.pop += 1;
   if (enemy.shape === 'rock' && state.runKind === 'campaign' && state.campaignStage === 'shatter') {
     if (enemy.phase > 1) splitTier(state, enemy);
     else if (enemy.phase === 0 && enemy.r >= 20) splitRock(state, enemy);
@@ -288,11 +300,13 @@ function collect(state: GameState, pickup: Pickup): boolean {
     const amount = Number.isFinite(pickup.amount) ? pickup.amount : 0;
     state.ammo += state.runKind === 'endless' ? Math.round(amount * ammoBonus(state.run.upgrades)) : amount;
     burst(state, pickup.x, pickup.y, '#7EF0FF', 10);
+    state.cues.ammoPickup += 1;
     return true;
   }
   if (!isPowerKind(pickup.kind)) return true;
   if (state.inventory.length >= inventoryCap(state)) return false;
   state.inventory.push(pickup.kind);
+  state.cues.powerPickup += 1;
   burst(state, pickup.x, pickup.y, pickup.kind === 'laser' ? '#FF4A2A' : '#FFE7B0', 8);
   return true;
 }

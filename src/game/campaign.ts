@@ -1191,9 +1191,14 @@ export function tickCampaign(state: GameState, dt: number): void {
     if (state.spawnCooldown > 0) return;
     state.spawnCooldown = state.campaignStage === 'breakout' ? 0.75 : 0.62;
     spawnGrunt(state, shapesFor(state.campaignSector, state.waveSpawned, state.campaignWave));
+    state.waveClearCued = false;
     return;
   }
   if (state.enemies.length > 0) return;
+  if (!state.waveClearCued) {
+    state.waveClearCued = true;
+    state.cues.waveClear += 1;
+  }
   if (state.campaignStage === 'waves' && state.campaignWave === 1 && !state.waveNoted) {
     state.waveNoted = true;
     const clear = nextWaveClearLine(() => state.rng.next());

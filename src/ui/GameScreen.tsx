@@ -35,7 +35,8 @@ import { chooseUpgrade, prepareEndless } from '../game/endless';
 import { utcDateKey } from '../game/daily';
 import { DailyStreakStore, EMPTY_STREAK_VIEW, selectedTrail, streakView, type TrailChoice } from '../leaderboard/dailyStreak';
 import { publishDebug } from './gameDebug';
-import { syncAudio } from './syncAudio';
+import { freshAudioPrev, syncAudio } from './syncAudio';
+import { bestBefore, isNewBest, medalRaised, NEW_BEST_DELAY } from './celebrate';
 import { nativeTouchProps, useBrowserInsets, useFinePointer } from './screenInput';
 import { publishHud } from './publishHud';
 import {
@@ -196,7 +197,7 @@ export function GameScreen() {
   const commsClock = useRef({ text: '', age: 0 });
   const [scheme, setScheme] = useState<ControlScheme>('drag');
   const schemeRef = useRef<ControlScheme>('drag');
-  const audioPrev = useRef({ shots: 0, score: 0, lives: 3, blast: false, boss: false, pickups: 0, shield: 0, wing: 0, warp: 0, rapid: 0, laser: 0, enemyShots: 0, missileLeft: 0, primed: false });
+  const audioPrev = useRef(freshAudioPrev());
   const leaderboardRef = useRef<LocalLeaderboard | null>(null);
   if (!leaderboardRef.current) leaderboardRef.current = new LocalLeaderboard(storeRef.current);
   const [daily, setDaily] = useState<DailyInfo>({ dateKey: utcDateKey(new Date()), todayBest: null, attempts: 0, history: [], allTime: 0, streak: EMPTY_STREAK_VIEW });
@@ -533,7 +534,7 @@ export function GameScreen() {
           controlsRef.current.consumePower();
         }
         if (controlsRef.current.consumeChrome()) openUiRef.current('settings');
-        if (ratingLoadedRef.current && !frozen && state.lives < audioPrev.current.lives) {
+        if (ratingLoadedRef.current && !frozen && state.cues.shipHit > audioPrev.current.cues.shipHit) {
           try {
             pulseHaptic(audioRef.current.vibrate);
           } catch {
@@ -542,6 +543,12 @@ export function GameScreen() {
         }
         if (ratingLoadedRef.current && !frozen && modeBefore !== 'over' && state.mode === 'over') {
           const now = Date.now();
+          const previousBest = bestBefore(profileRef.current, state.runKind === 'campaign');
+          let cheered = false;
+          if (!state.campaignCleared && isNewBest(previousBest, state.score)) {
+            cheered = true;
+            audio.effect('newBest', { delay: NEW_BEST_DELAY });
+          }
           const board = state.runKind === 'campaign'
             ? recordCampaign(profileRef.current, state.score, state.campaignSector + 1, now)
             : recordRun(profileRef.current, state.score, state.wave, now);
@@ -552,7 +559,11 @@ export function GameScreen() {
               void (async () => {
                 if (state.run.daily) {
                   await leaderboard.submit({ kind: 'daily', dateKey: state.run.dateKey }, result);
-                  await streakStoreRef.current?.recordRun(state.run.dateKey, result.score);
+                  const before = await streakStoreRef.current?.load();
+                  const after = await streakStoreRef.current?.recordRun(state.run.dateKey, result.score);
+                  if (!cheered && before && after && medalRaised(before, after, state.run.dateKey)) {
+                    audio.effect('newBest', { delay: Math.max(0, NEW_BEST_DELAY - (Date.now() - now) / 1000) });
+                  }
                 }
                 await leaderboard.submit({ kind: 'endless' }, result);
                 await refreshDailyRef.current();
@@ -613,12 +624,11 @@ export function GameScreen() {
             commsClock.current = { text: state.commsText, age: 0 };
           }
         }
-        if (Platform.OS === 'web') {
-          try {
-            syncAudio(state, audioPrev.current, frozen, storyQuiet);
-          } catch {
-            // A Web Audio failure must not stop the frame, or the fire button dies with it.
-          }
+        // Every platform: web synthesizes, iOS and Android play the rendered files (engine.native.ts).
+        try {
+          syncAudio(state, audioPrev.current, frozen, storyQuiet);
+        } catch {
+          // A sound failure must not stop the frame, or the fire button dies with it.
         }
         canvasRef.current?.draw(state);
         pickupsRef.current?.sync(state);

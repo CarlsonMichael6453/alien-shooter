@@ -2,8 +2,15 @@
  * Original music and sound effects, synthesized in the browser with WebAudio.
  * There are no sampled recordings and no third-party audio files.
  */
+import type { MusicPlace } from './audioApi';
+import { drumKit, playDrum } from './drums';
+import { EFFECT_GAP, type EffectName, type EffectOptions } from './effects';
+import { TITLE_SCORE } from './scores';
+import * as fx from './sfx';
+import { TITLE_ID } from './songs';
+import { FALLBACK_WORLD, type WorldStep, type WorldTheme } from './worldThemes';
 import { sampleCurvedShot, sampleDive, sampleThump, shotFor, shotGap, softClipCurve, THUMP_HANDOFF, type BellsShot, type CurvedShot, type DiveShot, type ThumpShot } from './shots';
-import { musicNotesDue, pewAllowed, shipMusic, type MusicVoice } from './shipThemes';
+import { pewAllowed, shipMusic, type MusicVoice } from './shipThemes';
 import { CREDITS_ID, CREDITS_STEP, creditsStep, type CreditsNote } from './creditsTheme';
 import { WORLD_THEMES, worldStep, worldStepSeconds, type WorldId } from './worldThemes';
 
@@ -74,6 +81,36 @@ export function laserIntent(beamOn: boolean, paused: boolean): LaserIntent {
   return 'play';
 }
 
+/**
+ * Master bus. Before Dec 2026 the game played at about -36 LUFS, 20 dB under the
+ * -16 LUFS mobile games aim for. Both buses now meet here: a gain up, a fast compressor
+ * working as a limiter, and a soft ceiling that keeps every peak under -1 dBFS.
+ */
+export const MASTER_GAIN = 10 ** (13 / 20);
+/** The settings the Dec 2026 sound check tested by ear: a hard knee at -6 dB, 20:1, fast. */
+export const LIMITER = { threshold: -6, knee: 0, ratio: 20, attack: 0.002, release: 0.1 } as const;
+/** Peak ceiling: -1.5 dBFS, so even the peaks between samples stay under -1 dBFS. */
+export const CEILING = 0.84;
+/** The ceiling shaper sees half the signal, so it rounds off peaks up to +6 dBFS before it has to clip. */
+const CEILING_RANGE = 2;
+
+/**
+ * Soft ceiling for the WaveShaper: straight through up to 80% of the ceiling, then a
+ * tanh bend that never passes CEILING. Input is the signal divided by CEILING_RANGE.
+ */
+export function ceilingCurve(samples = 4097): Float32Array<ArrayBuffer> {
+  const curve = new Float32Array(samples);
+  const knee = CEILING * 0.8;
+  const room = CEILING - knee;
+  for (let i = 0; i < samples; i += 1) {
+    const x = ((i / (samples - 1)) * 2 - 1) * CEILING_RANGE;
+    const size = Math.abs(x);
+    const y = size <= knee ? size : knee + room * Math.tanh((size - knee) / room);
+    curve[i] = Math.sign(x) * y;
+  }
+  return curve;
+}
+
 class ArcadeAudio {
   settings: AudioSettings = { ...DEFAULT_AUDIO };
   private ctx: AudioContext | null = null;
@@ -87,6 +124,9 @@ class ArcadeAudio {
   private unlocked = false;
   private laser: LaserBed | null = null;
   private thumpVoice: { master: GainNode; oscs: OscillatorNode[] } | null = null;
+  /** One trim gain per shot sound, so every ship fires at the same loudness. */
+  private shotBus: Record<string, GainNode> = {};
+  private effectAt: Partial<Record<EffectName | 'bossBlast', number>> = {};
 
   installUnlock(): void {
     if (typeof window === 'undefined') return;
@@ -138,12 +178,30 @@ class ArcadeAudio {
       return null;
     }
     const music = ctx.createGain();
-    const sfx = ctx.createGain();
-    music.connect(ctx.destination);
-    sfx.connect(ctx.destination);
+    const effects = ctx.createGain();
+    const master = ctx.createGain();
+    master.gain.value = MASTER_GAIN;
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = LIMITER.threshold;
+    limiter.knee.value = LIMITER.knee;
+    limiter.ratio.value = LIMITER.ratio;
+    limiter.attack.value = LIMITER.attack;
+    limiter.release.value = LIMITER.release;
+    const range = ctx.createGain();
+    range.gain.value = 1 / CEILING_RANGE;
+    const ceiling = ctx.createWaveShaper();
+    ceiling.curve = ceilingCurve();
+    ceiling.oversample = '2x';
+    music.connect(master);
+    effects.connect(master);
+    master.connect(limiter);
+    limiter.connect(range);
+    range.connect(ceiling);
+    ceiling.connect(ctx.destination);
     this.ctx = ctx;
     this.musicGain = music;
-    this.sfxGain = sfx;
+    this.sfxGain = effects;
+    this.shotBus = {};
     this.pushGains();
     return ctx;
   }
@@ -173,56 +231,6 @@ class ArcadeAudio {
     osc.start(at);
     osc.stop(at + dur + 0.02);
     releaseAudioNodes(osc, [osc, amp]);
-  }
-
-  /** A short sine kick for the campaign themes. */
-  private kick(at: number): void {
-    const ctx = this.ctx;
-    const dest = this.musicGain;
-    if (!ctx || !dest || !this.unlocked) return;
-    const osc = ctx.createOscillator();
-    const amp = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(130, at);
-    osc.frequency.exponentialRampToValueAtTime(42, at + 0.12);
-    amp.gain.setValueAtTime(0.0001, at);
-    amp.gain.exponentialRampToValueAtTime(0.75, at + 0.004);
-    amp.gain.exponentialRampToValueAtTime(0.001, at + 0.22);
-    osc.connect(amp);
-    amp.connect(dest);
-    osc.start(at);
-    osc.stop(at + 0.25);
-    releaseAudioNodes(osc, [osc, amp]);
-  }
-
-  private hatNoise: AudioBuffer | null = null;
-
-  /** A short high-passed noise tick for the campaign themes. */
-  private hat(at: number): void {
-    const ctx = this.ctx;
-    const dest = this.musicGain;
-    if (!ctx || !dest || !this.unlocked) return;
-    if (!this.hatNoise || this.hatNoise.sampleRate !== ctx.sampleRate) {
-      const length = Math.max(1, Math.floor(ctx.sampleRate * 0.06));
-      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < length; i += 1) data[i] = Math.random() * 2 - 1;
-      this.hatNoise = buffer;
-    }
-    const source = ctx.createBufferSource();
-    source.buffer = this.hatNoise;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'highpass';
-    filter.frequency.setValueAtTime(7000, at);
-    const amp = ctx.createGain();
-    amp.gain.setValueAtTime(0.12, at);
-    amp.gain.exponentialRampToValueAtTime(0.001, at + 0.045);
-    source.connect(filter);
-    filter.connect(amp);
-    amp.connect(dest);
-    source.start(at);
-    source.stop(at + 0.06);
-    releaseAudioNodes(source, [source, filter, amp]);
   }
 
   /** A short sine blip for one typed letter. Spaces stay silent. Muted when effects are off. */
@@ -255,26 +263,45 @@ class ArcadeAudio {
     const shot = shotFor(shipId);
     if (!pewAllowed(this.lastPew, now, shotGap(shot))) return;
     this.lastPew = now;
+    const dest = this.shotDest(shipId);
+    if (!dest) return;
     if (shot.kind === 'thump') {
-      this.playThump(shot, now);
+      this.playThump(shot, now, dest);
+      // The thump sits under 250 Hz; the knock is what a phone speaker plays.
+      if (this.sfxGain) fx.darkKnock(ctx, this.sfxGain, now);
       return;
     }
     if (shot.kind === 'bells') {
-      this.playBells(shot, now);
+      this.playBells(shot, now, dest);
       return;
     }
     if (shot.kind === 'dive') {
-      this.playDive(shot, now);
+      this.playDive(shot, now, dest);
       return;
     }
-    this.playCurve(shot, now);
+    this.playCurve(shot, now, dest);
+  }
+
+  /** The trim bus for this ship's shot (SHOT_TRIM, or the thump level for MegaDark). */
+  private shotDest(shipId: string): GainNode | null {
+    const ctx = this.ctx;
+    const bus = this.sfxGain;
+    if (!ctx || !bus) return null;
+    const id = shipMusic(shipId).id;
+    let dest = this.shotBus[id];
+    if (!dest) {
+      dest = ctx.createGain();
+      dest.gain.value = id === 'megadark' ? fx.LEVEL.darkThump : fx.SHOT_TRIM[id as keyof typeof fx.SHOT_TRIM] ?? fx.SHOT_TRIM.default;
+      dest.connect(bus);
+      this.shotBus[id] = dest;
+    }
+    return dest;
   }
 
   /** Sine dive: a short rise, then the sampled fast drop, with a soft attack. */
-  private playDive(shot: DiveShot, now: number): void {
+  private playDive(shot: DiveShot, now: number, dest: AudioNode): void {
     const ctx = this.ctx;
-    const dest = this.sfxGain;
-    if (!ctx || !dest) return;
+    if (!ctx) return;
     const frames = 160;
     const { freq, amp } = sampleDive(shot, frames);
     const osc = ctx.createOscillator();
@@ -296,10 +323,9 @@ class ArcadeAudio {
   }
 
   /** Three stacked sine partials per strike, plus a short noise shimmer. */
-  private playBells(shot: BellsShot, now: number): void {
+  private playBells(shot: BellsShot, now: number, dest: AudioNode): void {
     const ctx = this.ctx;
-    const dest = this.sfxGain;
-    if (!ctx || !dest) return;
+    if (!ctx) return;
     for (const hit of shot.hits) {
       const start = now + hit.at;
       for (let i = 0; i < shot.ratios.length; i += 1) {
@@ -337,10 +363,9 @@ class ArcadeAudio {
   }
 
   /** Piecewise-linear schedule of the exact sweep and envelope. */
-  private playCurve(shot: CurvedShot, now: number): void {
+  private playCurve(shot: CurvedShot, now: number, dest: AudioNode): void {
     const ctx = this.ctx;
-    const dest = this.sfxGain;
-    if (!ctx || !dest) return;
+    if (!ctx) return;
     const frames = shot.wobbleHz ? 216 : 48;
     const { freq, amp } = sampleCurvedShot(shot, frames);
     const osc = ctx.createOscillator();
@@ -362,10 +387,9 @@ class ArcadeAudio {
   }
 
   /** One MegaDark thump. The previous voice fades out instead of stacking. */
-  private playThump(shot: ThumpShot, now: number): void {
+  private playThump(shot: ThumpShot, now: number, dest: AudioNode): void {
     const ctx = this.ctx;
-    const dest = this.sfxGain;
-    if (!ctx || !dest) return;
+    if (!ctx) return;
     this.retireThump(now);
     const frames = 96;
     const { freq, fund, harm } = sampleThump(shot, frames);
@@ -429,13 +453,53 @@ class ArcadeAudio {
     }
   }
 
-  hit(): void {
-    this.tone(220, 0.08, 'square', 0.4, 0.4);
+  /** A named effect from effects.ts, spaced by EFFECT_GAP so a burst of them stays one sound. */
+  effect(name: EffectName, options: EffectOptions = {}): void {
+    const ctx = this.ctx;
+    const dest = this.sfxGain;
+    if (!ctx || !dest || !this.unlocked || !this.settings.sfxOn) return;
+    const at = ctx.currentTime + Math.max(0, options.delay ?? 0);
+    if (!this.spaced(name, at, EFFECT_GAP[name])) return;
+    try {
+      switch (name) {
+        case 'chip': fx.chip(ctx, dest, at); break;
+        case 'enemyPop': fx.enemyPop(ctx, dest, at); break;
+        case 'enemyBoom': fx.enemyBoom(ctx, dest, at); break;
+        case 'shipHit': fx.shipHit(ctx, dest, at); break;
+        case 'shieldHit': fx.shieldHit(ctx, dest, at); break;
+        case 'bombLaunch': fx.bombLaunch(ctx, dest, at); break;
+        case 'bombTick': fx.bombTick(ctx, dest, at, options.variant ?? 0); break;
+        case 'bombBurst': fx.bombBurst(ctx, dest, at); break;
+        case 'dryFire': fx.dryFire(ctx, dest, at); break;
+        case 'lowAmmo': fx.lowAmmo(ctx, dest, at); break;
+        case 'ammoPickup': fx.ammoPickup(ctx, dest, at); break;
+        case 'gameOver': fx.gameOver(ctx, dest, at); break;
+        case 'waveClear': fx.waveClear(ctx, dest, at); break;
+        case 'newBest': fx.newBest(ctx, dest, at); break;
+      }
+    } catch {
+      // An effect must never stop the frame.
+    }
   }
 
+  private spaced(name: EffectName | 'bossBlast', at: number, gap: number): boolean {
+    const last = this.effectAt[name];
+    if (last != null && at - last < gap && at >= last) return false;
+    this.effectAt[name] = at;
+    return true;
+  }
+
+  /** One blast in a boss's death chain. */
   explosion(): void {
-    this.tone(140, 0.28, 'sawtooth', 0.55, 0.25);
-    this.tone(70, 0.36, 'triangle', 0.4, 0.3);
+    const ctx = this.ctx;
+    const dest = this.sfxGain;
+    if (!ctx || !dest || !this.unlocked || !this.settings.sfxOn) return;
+    if (!this.spaced('bossBlast', ctx.currentTime, 0.05)) return;
+    try {
+      fx.bossBlast(ctx, dest, ctx.currentTime);
+    } catch {
+      // Never let a blast stop the frame.
+    }
   }
 
   pickup(): void {
@@ -495,11 +559,16 @@ class ArcadeAudio {
     this.tone(180, 0.12, 'square', 0.35, 0.6);
   }
 
-  /** A boss going down: a long low boom under the win chime. */
+  /** A boss going down: a long low boom under the win chime, with a roar a phone can play. */
   bossDown(): void {
-    this.tone(150, 0.75, 'sawtooth', 0.42, 0.18);
-    this.tone(70, 1.1, 'sine', 0.85, 0.4);
-    this.tone(46, 1.3, 'triangle', 0.55, 0.6);
+    const ctx = this.ctx;
+    const dest = this.sfxGain;
+    if (!ctx || !dest || !this.unlocked || !this.settings.sfxOn) return;
+    try {
+      fx.bossDown(ctx, dest, ctx.currentTime);
+    } catch {
+      // Never let a blast stop the frame.
+    }
   }
 
   bossWin(): void {
@@ -508,12 +577,15 @@ class ArcadeAudio {
     this.tone(659, 0.22, 'square', 0.45, 1);
   }
 
-  /** Campaign places play their own theme; Endless plays the ship's theme. */
-  tickMusic(shipId: string, boss: boolean, world: WorldId | typeof CREDITS_ID | null = null): void {
+  /** Worlds play their song (boss fights their boss music), the menus the title theme, the end the credits. */
+  tickMusic(shipId: string, boss: boolean, world: MusicPlace = null): void {
     try {
       if (world === CREDITS_ID) this.tickCreditsMusic();
-      else if (world) this.tickWorldMusic(world, boss);
-      else this.tickMusicUnsafe(shipId, boss);
+      else if (world === TITLE_ID) this.tickSong(TITLE_ID, TITLE_SCORE, false);
+      else {
+        const place = world ?? FALLBACK_WORLD;
+        this.tickSong(place, WORLD_THEMES[place], boss);
+      }
     } catch {
       // Music must not stop the game loop.
     }
@@ -522,14 +594,14 @@ class ArcadeAudio {
   private world = '';
 
   /** Schedules each eighth note at its own time, a little ahead, so the groove stays steady. */
-  private tickWorldMusic(world: WorldId, boss: boolean): void {
+  private tickSong(id: string, theme: WorldTheme, boss: boolean): void {
     const ctx = this.ctx;
-    if (!ctx || !this.unlocked || !this.settings.musicOn) return;
+    const dest = this.musicGain;
+    if (!ctx || !dest || !this.unlocked || !this.settings.musicOn) return;
     const audioState = ctx.state as string;
     if (audioState === 'suspended' || audioState === 'interrupted') void ctx.resume();
-    const theme = WORLD_THEMES[world];
-    if (world !== this.world || boss !== this.boss) {
-      this.world = world;
+    if (id !== this.world || boss !== this.boss) {
+      this.world = id;
       this.boss = boss;
       this.ship = '';
       this.step = 0;
@@ -541,16 +613,26 @@ class ArcadeAudio {
     const horizon = ctx.currentTime + 0.12;
     let count = 0;
     while (this.nextBeat < horizon && count < 8) {
-      const at = this.nextBeat;
-      const notes = worldStep(theme, this.step, boss);
-      if (notes.lead) this.tone(notes.lead.freq, notes.lead.dur, notes.lead.voice, notes.lead.gain, 1, 'music', at);
-      if (notes.bass) this.tone(notes.bass.freq, notes.bass.dur, notes.bass.voice, notes.bass.gain, 1, 'music', at);
-      if (notes.kick) this.kick(at);
-      if (notes.hat) this.hat(at);
+      this.playStep(ctx, dest, worldStep(theme, this.step, boss), this.nextBeat);
       this.step += 1;
       this.nextBeat += interval;
       count += 1;
     }
+  }
+
+  /** One eighth note of a song. Drums are samples (drums.ts) to keep the audio thread light on phones. */
+  private playStep(ctx: AudioContext, dest: GainNode, notes: WorldStep, at: number): void {
+    const pad = notes.pad[0];
+    if (pad) fx.musicPadChord(ctx, dest, at, notes.pad.map((note) => note.freq), pad.dur, pad.voice, pad.gain);
+    if (notes.lead) fx.musicLead(ctx, dest, at, notes.lead.freq, notes.lead.dur, notes.lead.voice, notes.lead.gain);
+    if (notes.harmony) fx.musicLead(ctx, dest, at, notes.harmony.freq, notes.harmony.dur, notes.harmony.voice, notes.harmony.gain);
+    if (notes.arp) fx.musicTone(ctx, dest, at, notes.arp.freq, notes.arp.dur, notes.arp.voice, notes.arp.gain);
+    if (notes.bass) fx.musicBass(ctx, dest, at, notes.bass.freq, notes.bass.dur, notes.bass.voice, notes.bass.gain);
+    const kit = drumKit(ctx);
+    if (notes.kick) playDrum(ctx, dest, kit.kick, at, notes.kick);
+    if (notes.snare) playDrum(ctx, dest, kit.snare, at, 0.3 * notes.snare);
+    if (notes.hat) playDrum(ctx, dest, notes.openHat ? kit.openHat : kit.hat, at, notes.hat);
+    if (notes.crash) playDrum(ctx, dest, kit.crash, at, notes.crash);
   }
 
   /** The credits piece: pads, theme, bells and timpani on the music bus, scheduled a little ahead like the world themes. */
@@ -714,33 +796,6 @@ class ArcadeAudio {
       }
     }
   }
-
-  private tickMusicUnsafe(shipId: string, boss: boolean): void {
-    const ctx = this.ctx;
-    if (!ctx || !this.unlocked || !this.settings.musicOn) return;
-    const audioState = ctx.state as string;
-    if (audioState === 'suspended' || audioState === 'interrupted') void ctx.resume();
-    const theme = shipMusic(shipId);
-    if (theme.id !== this.ship || boss !== this.boss) {
-      this.world = '';
-      this.ship = theme.id;
-      this.boss = boss;
-      this.step = 0;
-      this.nextBeat = ctx.currentTime;
-    }
-    const root = theme.root * (boss ? 0.5 : 1);
-    const scale = boss ? [0, 3, 5, 6, 7, 10] : theme.scale;
-    const interval = boss ? Math.max(0.14, theme.interval * 0.7) : theme.interval;
-    const due = musicNotesDue(this.nextBeat, ctx.currentTime, interval);
-    this.nextBeat = due.next;
-    for (let i = 0; i < due.count; i += 1) {
-      const degree = scale[this.step % scale.length];
-      const freq = root * 2 ** (degree / 12) * (this.step % 8 === 0 ? 0.5 : 1);
-      this.tone(freq, boss ? 0.12 : 0.16, boss ? 'sawtooth' : theme.voice, this.step % 4 === 0 ? 0.7 : 0.4, 1, 'music');
-      if (this.step % 2 === 0) this.tone(boss ? theme.root * 0.4 : theme.root * 0.35, 0.05, 'square', 0.25, 0.5, 'music');
-      this.step += 1;
-    }
-  }
 }
 
 class LaserBed {
@@ -749,6 +804,8 @@ class LaserBed {
   private bed: GainNode | null = null;
   private sources: AudioScheduledSourceNode[] = [];
   private hums: OscillatorNode[] = [];
+  /** The 1 kHz buzz a phone hears; it fades on its own over the power-down tail. */
+  private top: fx.LaserTop | null = null;
 
   constructor(
     private ctx: AudioContext,
@@ -763,6 +820,7 @@ class LaserBed {
       this.bed.gain.cancelScheduledValues(now);
       this.bed.gain.setValueAtTime(Math.max(0.0001, this.bed.gain.value), now);
       this.bed.gain.exponentialRampToValueAtTime(1, now + 0.08);
+      this.gateTop(1, now, 0.08);
       return;
     }
     this.silence(0.03);
@@ -777,6 +835,15 @@ class LaserBed {
     this.bed.gain.cancelScheduledValues(now);
     this.bed.gain.setValueAtTime(Math.max(0.0001, this.bed.gain.value), now);
     this.bed.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+    this.gateTop(0.0001, now, 0.07);
+  }
+
+  private gateTop(to: number, now: number, seconds: number): void {
+    const gate = this.top?.gate.gain;
+    if (!gate) return;
+    gate.cancelScheduledValues(now);
+    gate.setValueAtTime(Math.max(0.0001, gate.value), now);
+    gate.exponentialRampToValueAtTime(to, now + seconds);
   }
 
   end(): void {
@@ -809,6 +876,8 @@ class LaserBed {
 
     this.hum(92, 0.16, sustain, now);
     this.hum(184.6, 0.07, sustain, now);
+    this.top?.stop(now, 0.03);
+    this.top = fx.laserTop(this.ctx, this.dest, now);
 
     const buzzFilter = this.ctx.createBiquadFilter();
     buzzFilter.type = 'lowpass';
@@ -884,6 +953,8 @@ class LaserBed {
   private powerDown(seconds: number): void {
     const now = this.ctx.currentTime;
     const end = now + Math.max(0.03, seconds);
+    this.top?.stop(now, seconds);
+    this.top = null;
     if (this.bed) {
       this.bed.gain.cancelScheduledValues(now);
       this.bed.gain.setValueAtTime(Math.max(0.0001, this.bed.gain.value), now);
@@ -932,6 +1003,9 @@ function crackleBuffer(ctx: AudioContext): AudioBuffer {
 }
 
 export const audio = new ArcadeAudio();
+
+/** Seeded noise for renders, so every render of a sound is the same file. */
+export { setRandom } from './sfx';
 
 export async function loadAudio(store: { getItem(key: string): Promise<string | null> }): Promise<AudioSettings> {
   const settings = parseAudioSettings(await store.getItem(AUDIO_KEY));

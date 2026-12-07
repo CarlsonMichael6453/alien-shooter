@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEFAULT_AUDIO } from './arcade';
-import { busVolume, fadeAt, musicIdle, musicTrack, musicVolume, NATIVE_POWERS, powerSound, sfxVolume, shotAllowed, shotSound, typeBlipVolume, voicesFor, VoiceRing } from './nativeMixer';
+import { busVolume, fadeAt, musicIdle, musicTrack, musicVolume, NATIVE_HEADROOM, NATIVE_POWERS, powerSound, sfxVolume, shotAllowed, shotSound, typeBlipVolume, voicesFor, VoiceRing } from './nativeMixer';
+import { BOSS_BLAST_TAKES, bossBlastFile, EFFECT_TAKES, EFFECTS, effectFile } from './effects';
 import { WORLD_THEMES, type WorldId } from './worldThemes';
 
 const ROOT = join(__dirname, '..', '..');
@@ -26,26 +27,32 @@ test('every rendered file exists and every file in assets/audio is in the manife
 
 test('native audio stays small enough for the app bundle', () => {
   const bytes = entries.reduce((n, e) => n + statSync(join(ROOT, 'assets/audio', e.file)).size, 0);
-  assert.ok(bytes < 3.5 * 1024 * 1024, `${bytes} bytes`);
+  // Dec 2026: full songs (43 to 72 s a world) took the music from 2.5 to about 6 MB.
+  assert.ok(bytes < 8 * 1024 * 1024, `${bytes} bytes`);
 });
 
-test('every world and every ship theme has a normal and a boss loop', () => {
+test('every world has a song and boss music, and the menus and credits have theirs', () => {
   for (const world of Object.keys(WORLD_THEMES) as WorldId[]) {
     for (const boss of [false, true]) {
-      const name = musicTrack('classic', boss, world);
+      const name = musicTrack(boss, world);
       assert.ok(names.has(name), name);
       assert.ok(entries.find((e) => e.name === name)?.loop, `${name} loops`);
     }
   }
-  for (const ship of SHIPS) {
-    for (const boss of [false, true]) assert.ok(names.has(musicTrack(ship, boss, null)), musicTrack(ship, boss, null));
+  assert.equal(musicTrack(true, 'tide'), 'music-tide-boss');
+  assert.equal(musicTrack(false, null), 'music-cinder');
+  assert.equal(musicTrack(false, 'credits'), 'music-credits');
+  assert.equal(musicTrack(true, 'title'), 'music-title');
+  for (const name of ['music-credits', 'music-title']) {
+    assert.ok(names.has(name), name);
+    assert.ok(entries.find((e) => e.name === name)?.loop, `${name} loops`);
   }
-  assert.equal(musicTrack('ember', false, null), 'music-ship-default');
-  assert.equal(musicTrack('megadark', true, null), 'music-ship-megadark-boss');
-  assert.equal(musicTrack('megadark', true, 'tide'), 'music-tide-boss');
-  assert.equal(musicTrack('classic', false, 'credits'), 'music-credits');
-  assert.ok(names.has('music-credits'));
-  assert.ok(entries.find((e) => e.name === 'music-credits')?.loop);
+});
+
+test('music loops are long enough not to wear thin', () => {
+  for (const e of entries.filter((x) => x.name.startsWith('music-'))) {
+    assert.ok(e.seconds >= (e.name.endsWith('-boss') ? 20 : 40), `${e.name}: ${e.seconds} s`);
+  }
 });
 
 test('loops are whole AAC frames, so the decoder adds no gap at the loop point', () => {
@@ -62,9 +69,20 @@ test('every ship has its shot and every power-up sound', () => {
     for (const kind of NATIVE_POWERS) assert.ok(names.has(powerSound(kind, ship)), powerSound(kind, ship));
   }
   assert.equal(powerSound('mystery', 'festive'), 'power-rapid-festive');
-  for (const name of ['hit', 'explosion', 'pickup', 'boss-intro', 'boss-attack', 'boss-down', 'boss-win', 'laser-charge', 'laser-loop', 'laser-tail', 'type-0', 'type-1', 'type-2']) {
+  for (const name of ['pickup', 'boss-intro', 'boss-attack', 'boss-down', 'boss-win', 'laser-charge', 'laser-loop', 'laser-tail', 'type-0', 'type-1', 'type-2']) {
     assert.ok(names.has(name), name);
   }
+});
+
+test('every named effect has each of its takes, and so do the boss blasts', () => {
+  for (const name of EFFECTS) {
+    for (let take = 0; take < EFFECT_TAKES[name]; take += 1) assert.ok(names.has(effectFile(name, take)), effectFile(name, take));
+  }
+  for (let take = 0; take < BOSS_BLAST_TAKES; take += 1) assert.ok(names.has(bossBlastFile(take)), bossBlastFile(take));
+  assert.equal(effectFile('enemyPop', 2), 'enemy-pop-2');
+  assert.equal(effectFile('bombTick', 9), 'bomb-tick-2');
+  assert.equal(effectFile('shipHit'), 'ship-hit');
+  assert.equal(bossBlastFile(3), 'boss-blast-1');
 });
 
 test('volume follows the settings and the mute switches', () => {
@@ -74,6 +92,9 @@ test('volume follows the settings and the mute switches', () => {
   assert.equal(musicVolume({ ...DEFAULT_AUDIO, musicOn: false }, 3), 0);
   assert.equal(sfxVolume({ ...DEFAULT_AUDIO, sfx: 0 }, 1.6), 0);
   assert.ok(typeBlipVolume({ ...DEFAULT_AUDIO, sfx: 0.5 }, 1) < sfxVolume({ ...DEFAULT_AUDIO, sfx: 0.5 }, 1));
+  // Phones keep 3.5 dB of headroom: no limiter there to catch stacked sounds.
+  assert.ok(Math.abs(sfxVolume(DEFAULT_AUDIO, 1) - DEFAULT_AUDIO.sfx * NATIVE_HEADROOM) < 1e-9);
+  assert.ok(Math.abs(20 * Math.log10(NATIVE_HEADROOM) + 3.5) < 1e-9);
 });
 
 test('rapid fire keeps the synth spacing between shots', () => {
