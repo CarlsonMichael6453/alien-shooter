@@ -80,8 +80,9 @@ export function dailyTagline(run: DailyRun, limit = 58): string {
 
 /** What the daily screen says about today's run. */
 export function dailySummary(run: DailyRun): string {
-  const parts = [`Opens in ${dailyWorldName(run)}`, ...dailyLines(run)];
-  return `${parts.join('. ')}.`;
+  // A run that never leaves its world says so itself.
+  const opening = run.rules.homeTurf ? [] : [`Opens in ${dailyWorldName(run)}`];
+  return `${[...opening, ...dailyLines(run)].join('. ')}.`;
 }
 
 export interface DailySetup {

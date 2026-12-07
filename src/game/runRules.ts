@@ -111,6 +111,25 @@ const POWER_NAME: Record<PowerKind, string> = {
   missiles: 'a missile swarm',
 };
 
+const POWER_PLURAL: Record<PowerKind, string> = {
+  rapid: 'rounds of rapid fire',
+  bomb: 'bombs',
+  laser: 'lasers',
+  shield: 'shields',
+  wingman: 'wingman calls',
+  warp: 'time warps',
+  missiles: 'missile swarms',
+};
+
+const COUNT_WORD = ['', 'one', 'two', 'three', 'four', 'five'];
+
+/** "a shield", "two shields": the kit with repeats counted. */
+function kitNames(kit: readonly PowerKind[]): string[] {
+  const counts = new Map<PowerKind, number>();
+  for (const kind of kit) counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  return [...counts].map(([kind, count]) => (count > 1 ? `${COUNT_WORD[count] ?? count} ${POWER_PLURAL[kind]}` : POWER_NAME[kind]));
+}
+
 function list(items: readonly string[]): string {
   if (items.length <= 1) return items.join('');
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
@@ -138,7 +157,7 @@ export function describeRules(rules: RunRules, worldName: string): string[] {
   if (rules.homeTurf) lines.push(`The run never leaves ${worldName}`);
   if (rules.reverse) lines.push('The worlds run backwards');
   if (rules.mix) lines.push(`Every wave is ${MIX_NAME[rules.mix]}`);
-  if (rules.drops) lines.push(`Every power-up is ${POWER_NAME[rules.drops]}`);
+  if (rules.drops) lines.push(rules.drops === 'wingman' ? 'Every power-up calls wingmen' : `Every power-up is ${POWER_NAME[rules.drops]}`);
   if (rules.lives === 1) lines.push('One life');
   else if (rules.lives === 2) lines.push('Two lives');
   if (rules.score !== 1) lines.push(rules.score === 2 || rules.score === 3 ? `${times(rules.score)} score` : rules.score === 4 ? 'Four times the score' : `Score ${times(rules.score)}`);
@@ -155,11 +174,11 @@ export function describeRules(rules: RunRules, worldName: string): string[] {
     const pay = rules.bossScore !== 1 ? `${rules.bossScore === 2 ? 'double' : times(rules.bossScore)} points` : '';
     lines.push(hp && pay ? `Bosses have ${hp} and pay ${pay}` : hp ? `Bosses have ${hp}` : `Bosses pay ${pay}`);
   }
-  if (rules.kit.length > 0) lines.push(`Starts with ${list(rules.kit.map((kind) => POWER_NAME[kind]))}`);
+  if (rules.kit.length > 0) lines.push(`Starts with ${list(kitNames(rules.kit))}`);
   if (rules.boons.length > 0) {
     const counts = new Map<UpgradeId, number>();
     for (const id of rules.boons) counts.set(id, (counts.get(id) ?? 0) + 1);
-    lines.push(`Starts with ${list([...counts].map(([id, count]) => (count > 1 ? `${upgradeDef(id).name} ${toRoman(count)}` : upgradeDef(id).name)))}`);
+    lines.push(`${list([...counts].map(([id, count]) => (count > 1 ? `${upgradeDef(id).name} ${toRoman(count)}` : upgradeDef(id).name)))} already fitted`);
   }
   if (TWISTS.every((twist) => rules.twists.includes(twist.id))) {
     lines.push('All five twists from the first wave');

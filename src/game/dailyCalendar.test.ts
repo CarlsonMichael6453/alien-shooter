@@ -77,7 +77,9 @@ describe('daily calendar', () => {
       assert.ok(entry.name.length <= 20, `${label}: name too long for one line of the daily card`);
       const tagline = dailyTagline(run);
       assert.ok(tagline.length > 3 && tagline.length <= 64, `${label}: tagline "${tagline}"`);
-      assert.ok(dailySummary(run).startsWith(`Opens in ${dailyWorldName(run)}`), label);
+      const summary = dailySummary(run);
+      assert.ok(summary.includes(dailyWorldName(run)), `${label}: the summary names the world`);
+      assert.equal((summary.match(new RegExp(dailyWorldName(run), 'g')) ?? []).length, 1, `${label}: and names it once`);
     }
   });
 
@@ -203,8 +205,13 @@ describe('run rules text', () => {
     assert.deepEqual(lines({ fortress: true }), ['Your shield comes back every wave']);
     assert.deepEqual(lines({ bossHp: 2, bossScore: 2 }), ['Bosses have double health and pay double points']);
     assert.deepEqual(lines({ kit: ['shield', 'laser', 'missiles'] }), ['Starts with a shield, a laser and a missile swarm']);
-    assert.deepEqual(lines({ boons: ['wide'] }), ['Starts with Wide Shot']);
-    assert.deepEqual(lines({ boons: ['overclock', 'overclock'] }), ['Starts with Overclock II']);
+    assert.deepEqual(lines({ drops: 'bomb' }), ['Every power-up is a bomb']);
+    assert.deepEqual(lines({ drops: 'wingman' }), ['Every power-up calls wingmen']);
+    assert.deepEqual(lines({ kit: ['shield', 'shield'] }), ['Starts with two shields']);
+    assert.deepEqual(lines({ kit: ['bomb', 'bomb', 'bomb'] }), ['Starts with three bombs']);
+    assert.deepEqual(lines({ boons: ['wide'] }), ['Wide Shot already fitted']);
+    assert.deepEqual(lines({ boons: ['overclock', 'overclock'] }), ['Overclock II already fitted']);
+    assert.deepEqual(lines({ boons: ['magazine', 'magnet'] }), ['Deep Magazine and Ammo Magnet already fitted']);
     assert.deepEqual(lines({ twists: ['bullets'] }), ['Enemy shots fly 18% faster']);
   });
 
