@@ -1,5 +1,6 @@
 import { nextWaveClearLine } from './waveClear';
 import { markCheckpoint } from './checkpoint';
+import { START_LIVES } from './constants';
 import { noteAmmoDouble, scaledHp, scaledSpeed } from './threat';
 import type { CampaignCheckpoint, GameState, Tripwire } from './types';
 import type { Speaker } from './story';
@@ -1659,7 +1660,12 @@ export function clearCampaignRun(state: GameState): void {
   stripMods(state);
 }
 
-/** Start the saved sector, belt, or finale, then put the checkpoint stats back. */
+/**
+ * Start the saved sector, belt, or finale, then put the checkpoint stats back.
+ * Lives are the exception: a retry always starts with all of them. The checkpoint used to
+ * hand back the lives it was reached with, so a pilot who arrived on the last life replayed
+ * every attempt on one life.
+ */
 export function resumeCheckpoint(state: GameState, saved: CampaignCheckpoint): void {
   if (saved.kind === 'finale') beginFinale(state, saved.wave ?? 1);
   else if (saved.kind === 'breakout') beginBreakout(state);
@@ -1667,7 +1673,7 @@ export function resumeCheckpoint(state: GameState, saved: CampaignCheckpoint): v
   else beginCampaign(state, saved.sector);
   state.score = saved.score;
   state.ammo = saved.ammo;
-  state.lives = saved.lives;
+  state.lives = START_LIVES;
   // The earned shield comes back with the sector's upgrades. A held power-up shield carries over
   // and is never turned into a permanent upgrade.
   if (saved.kind === 'finale') {
@@ -1683,7 +1689,7 @@ export function resumeCheckpoint(state: GameState, saved: CampaignCheckpoint): v
     sector: saved.sector,
     score: saved.score,
     ammo: saved.ammo,
-    lives: saved.lives,
+    lives: START_LIVES,
     shieldHits: saved.shieldHits,
     ammoDoubled: state.ammoDoubled,
     wave: state.campaignWave,

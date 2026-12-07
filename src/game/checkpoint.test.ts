@@ -51,7 +51,7 @@ describe('campaign checkpoints', () => {
     assert.deepEqual(state.checkpoint, { kind: 'finale', sector: 5, score: 12840, ammo: 86, lives: 2, shieldHits: 1, ammoDoubled: true, wave: 1 });
   });
 
-  it('resumes a finale checkpoint with the saved score, ammo, lives, and shields', () => {
+  it('resumes a finale checkpoint with the saved score, ammo, and shields, and all three lives', () => {
     const state = createGame(390, 700);
     state.ammo = 10;
     state.lives = 1;
@@ -60,13 +60,31 @@ describe('campaign checkpoints', () => {
     assert.equal(state.runKind, 'campaign');
     assert.equal(state.score, 12840);
     assert.equal(state.ammo, 86);
-    assert.equal(state.lives, 2);
+    assert.equal(state.lives, 3);
     assert.equal(state.shieldHits, 1);
     // Stage 1 is bare: the held shield carries over but is not an upgrade.
     assert.equal(state.modShield, false);
     assert.equal(state.checkpoint?.kind, 'finale');
     assert.equal(state.ammoDoubled, true);
     assert.equal(state.modSides, false);
+  });
+
+  it('gives every retry all three lives, however few the checkpoint was reached with', () => {
+    for (const saved of [
+      { kind: 'breakout' as const, sector: 0 },
+      { kind: 'sector' as const, sector: 1, wave: 6 },
+      { kind: 'shatter' as const, sector: 2 },
+      { kind: 'finale' as const, sector: 5, wave: 4 },
+    ]) {
+      const state = createGame(390, 700);
+      state.lives = 0;
+      state.mode = 'over';
+      resumeCheckpoint(state, { ...saved, score: 100, ammo: 40, lives: 1, shieldHits: 0, ammoDoubled: false });
+      assert.equal(state.lives, 3, `${saved.kind} retry`);
+      // The stored copy agrees, so a later Continue from the menu starts the same way.
+      assert.equal(state.checkpoint?.lives, 3, `${saved.kind} stored checkpoint`);
+      assert.equal(state.mode, 'playing');
+    }
   });
 
   it('writes a sector checkpoint when breakout opens Cinder Reach', () => {
