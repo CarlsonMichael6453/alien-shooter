@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { audio } from '../audio/engine';
-import { CREDIT_FAST, creditOpacity, creditsPlan, type CreditItem } from '../game/credits';
+import { CREDIT_FADE_IN, CREDIT_FADE_OUT, CREDIT_FAST, creditsPlan, visibleCredits, worldWindow, type CreditItem, type CreditKind } from '../game/credits';
 import { SHIP_SPRITES } from '../render/shipSprites';
 import { useSkipKeys } from './skip';
 
@@ -15,24 +15,19 @@ const WORLDS = [
   require('../../assets/backdrops/umbra.webp'),
 ] as number[];
 
-/** Seconds a world takes to cross the screen, and how long it melts into the next. */
-const CROSSFADE = 3;
+/** The ship takes off at this second and is gone this many seconds before the end. */
+const FLIGHT_START = 18;
+const FLIGHT_TAIL = 4;
+const SHIP_W = 134;
+const SHIP_H = 192;
+/** Opening lines rise into place and drift up as they leave, so two never sit on top of each other. */
+const LINE_RISE = 22;
+const LINE_LEAVE = 38;
 
 function markUi(node: unknown): void {
   const element = node as { setAttribute?: (name: string, value: string) => void } | null;
   element?.setAttribute?.('data-alien-ui', '1');
   element?.setAttribute?.('data-credits', '1');
-}
-
-/** Scene state for time `t`: which two worlds show, how far through, and the ship's flight. Pure. */
-export function creditsScene(t: number, end: number, worlds = WORLDS.length) {
-  const span = end / worlds;
-  const index = Math.min(worlds - 1, Math.max(0, Math.floor(t / span)));
-  const local = t - index * span;
-  const toNext = index < worlds - 1 ? Math.min(1, Math.max(0, (local - (span - CROSSFADE)) / CROSSFADE)) : 0;
-  // The ship leaves from low on the screen, climbs through the climax and is a spark at the top.
-  const flight = Math.min(1, Math.max(0, (t - 18) / (end - 18 - 4)));
-  return { index, next: Math.min(worlds - 1, index + 1), toNext, pan: Math.min(1, local / span), flight };
 }
 
 function stars(count: number) {
@@ -44,14 +39,60 @@ function stars(count: number) {
   }));
 }
 
+const STAR_FIELD = stars(70);
+
+function StarLayer() {
+  return (
+    <>
+      {STAR_FIELD.map((star, index) => (
+        <View
+          key={index}
+          style={{
+            position: 'absolute',
+            left: star.left,
+            top: star.top,
+            width: star.size,
+            height: star.size,
+            borderRadius: star.size,
+            backgroundColor: `rgba(214, 236, 255, ${star.opacity})`,
+          }}
+        />
+      ))}
+    </>
+  );
+}
+
+const KIND_STYLE: Record<CreditKind, keyof typeof styles> = {
+  opening: 'opening',
+  title: 'title',
+  studio: 'studio',
+  header: 'header',
+  name: 'name',
+  thanks: 'thanks',
+  logo: 'logo',
+  legal: 'legal',
+};
+
+function fade(item: CreditItem, clock: Animated.Value) {
+  if (item.hide === Infinity) {
+    return clock.interpolate({ inputRange: [item.show, item.show + CREDIT_FADE_IN], outputRange: [0, 1], extrapolate: 'clamp' });
+  }
+  return clock.interpolate({
+    inputRange: [item.show, item.show + CREDIT_FADE_IN, item.hide, item.hide + CREDIT_FADE_OUT],
+    outputRange: [0, 1, 1, 0],
+    extrapolate: 'clamp',
+  });
+}
+
 export function CreditsScreen({ shipId, onDone }: { shipId: string; onDone: () => void }) {
-  const { width, height } = useWindowDimensions();
   const plan = useMemo(() => creditsPlan(), []);
-  const [t, setT] = useState(0);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [finished, setFinished] = useState(false);
+  const [visible, setVisible] = useState<string[]>([]);
+  const clock = useRef(new Animated.Value(0)).current;
+  const time = useRef(0);
   const speed = useRef(1);
-  const clock = useRef(0);
-  const finished = t >= plan.end;
-  const field = useMemo(() => stars(70), []);
+  const shown = useRef('');
 
   useEffect(() => {
     try {
@@ -61,10 +102,22 @@ export function CreditsScreen({ shipId, onDone }: { shipId: string; onDone: () =
     }
     let frame = 0;
     let last = 0;
+    let done = false;
     const loop = (now: number) => {
-      if (last > 0) clock.current = Math.min(plan.end + 5, clock.current + Math.min(0.1, (now - last) / 1000) * speed.current);
+      if (last > 0) time.current = Math.min(plan.end + 5, time.current + Math.min(0.1, (now - last) / 1000) * speed.current);
       last = now;
-      setT(clock.current);
+      clock.setValue(time.current);
+      // React only re-renders when a line starts or stops showing, not every frame.
+      const ids = visibleCredits(plan.items, time.current);
+      const key = ids.join('|');
+      if (key !== shown.current) {
+        shown.current = key;
+        setVisible(ids);
+      }
+      if (!done && time.current >= plan.end) {
+        done = true;
+        setFinished(true);
+      }
       audio.tickMusic('classic', false, 'credits');
       frame = requestAnimationFrame(loop);
     };
@@ -73,88 +126,164 @@ export function CreditsScreen({ shipId, onDone }: { shipId: string; onDone: () =
       cancelAnimationFrame(frame);
       audio.rest();
     };
-  }, [plan.end]);
+  }, [clock, plan]);
 
   const faster = () => {
     speed.current = CREDIT_FAST;
+    // A tap or key press is a user gesture: the right moment to wake sound a phone kept asleep.
+    try {
+      audio.unlock();
+    } catch {
+      // Ignore.
+    }
   };
   useSkipKeys(faster, !finished);
 
-  const scene = creditsScene(Math.min(t, plan.end), plan.end);
+  const { width, height } = size;
+  const scene = useMemo(() => {
+    if (width <= 0 || height <= 0) return null;
+    const worlds = WORLDS.map((_, index) => {
+      const w = worldWindow(index, plan.end, WORLDS.length);
+      const opacity =
+        index === 0
+          ? clock.interpolate({ inputRange: [w.gone, w.gone + 0.01], outputRange: [1, 0], extrapolate: 'clamp' })
+          : w.gone === Infinity
+            ? clock.interpolate({ inputRange: [w.start, w.full], outputRange: [0, 1], extrapolate: 'clamp' })
+            : clock.interpolate({ inputRange: [w.start, w.full, w.gone, w.gone + 0.01], outputRange: [0, 1, 1, 0], extrapolate: 'clamp' });
+      // Each world drifts on its own clock from the moment it appears, so nothing jumps at a change.
+      const until = w.gone === Infinity ? plan.end : w.gone;
+      const pan = clock.interpolate({ inputRange: [w.start, until], outputRange: [0, 1], extrapolate: 'clamp' });
+      return {
+        opacity,
+        scale: pan.interpolate({ inputRange: [0, 1], outputRange: [1.06, 1.16] }),
+        lift: pan.interpolate({ inputRange: [0, 1], outputRange: [0, -height * 0.045] }),
+      };
+    });
+    const starDrift = Animated.modulo(Animated.multiply(clock, 6), height);
+    const flightEnd = plan.end - FLIGHT_TAIL;
+    const flightAt = (f: number) => FLIGHT_START + f * (flightEnd - FLIGHT_START);
+    const samples = Array.from({ length: 41 }, (_, i) => i / 40);
+    const ship = {
+      x: clock.interpolate({
+        inputRange: samples.map(flightAt),
+        outputRange: samples.map((f) => width / 2 + Math.sin(f * 7) * 22 * (1 - f * 0.6) - SHIP_W / 2),
+        extrapolate: 'clamp',
+      }),
+      y: clock.interpolate({
+        inputRange: [flightAt(0), flightAt(1)],
+        outputRange: [height + 70 - SHIP_H / 2, height + 70 - (height + 260) - SHIP_H / 2],
+        extrapolate: 'clamp',
+      }),
+      scale: clock.interpolate({ inputRange: [flightAt(0), flightAt(1)], outputRange: [1.15, 0.45], extrapolate: 'clamp' }),
+      opacity: clock.interpolate({
+        inputRange: [flightAt(0), flightAt(0.125), flightAt(0.9), flightAt(1)],
+        outputRange: [0, 1, 1, 0],
+        extrapolate: 'clamp',
+      }),
+    };
+    const text = new Map(
+      plan.items.map((item) => {
+        const opacity = fade(item, clock);
+        const shift =
+          item.kind === 'opening'
+            ? clock.interpolate({
+                inputRange:
+                  item.hide === Infinity
+                    ? [item.show, item.show + CREDIT_FADE_IN]
+                    : [item.show, item.show + CREDIT_FADE_IN, item.hide, item.hide + CREDIT_FADE_OUT],
+                outputRange: item.hide === Infinity ? [LINE_RISE, 0] : [LINE_RISE, 0, 0, -LINE_LEAVE],
+                extrapolate: 'clamp',
+              })
+            : null;
+        return [item.id, { opacity, shift }] as const;
+      }),
+    );
+    return { worlds, starDrift, ship, text };
+  }, [clock, plan, width, height]);
+
   const sprite = SHIP_SPRITES[`ship-${shipId}`] ?? SHIP_SPRITES['ship-classic'];
-  const shipY = height + 70 - scene.flight * (height + 260);
-  const shipScale = 1.15 - scene.flight * 0.7;
-  const shipX = width / 2 + Math.sin(scene.flight * 7) * 22 * (1 - scene.flight * 0.6);
-  const driftY = (t * 6) % height;
-  const layer = (index: number, opacity: number) => (
-    <Image
-      key={`${index}-${opacity > 0.99 ? 'a' : 'b'}`}
-      source={WORLDS[index]}
-      resizeMode="cover"
-      style={[
-        StyleSheet.absoluteFill,
-        { opacity, transform: [{ scale: 1.06 + scene.pan * 0.1 }, { translateY: -scene.pan * height * 0.045 }] },
-      ]}
-    />
-  );
-  const show = (item: CreditItem) => {
-    const opacity = creditOpacity(item, t);
-    if (opacity <= 0.002) return null;
-    const style =
-      item.kind === 'opening' ? styles.opening : item.kind === 'title' ? styles.title : item.kind === 'studio' ? styles.studio : item.kind === 'header' ? styles.header : item.kind === 'name' ? styles.name : item.kind === 'thanks' ? styles.thanks : item.kind === 'logo' ? styles.logo : styles.legal;
+  const onLayout = (event: LayoutChangeEvent) => {
+    const { width: w, height: h } = event.nativeEvent.layout;
+    if (Math.abs(w - width) > 0.5 || Math.abs(h - height) > 0.5) setSize({ width: w, height: h });
+  };
+
+  const showing = new Set(visible);
+  const item = (credit: CreditItem) => {
+    if (!scene || !showing.has(credit.id)) return null;
+    const motion = scene.text.get(credit.id);
+    if (!motion) return null;
+    const style = styles[KIND_STYLE[credit.kind]];
     return (
-      <Text key={item.id} style={[style, { opacity }]}>
-        {item.text}
-      </Text>
+      <Animated.Text
+        key={credit.id}
+        style={[style, { opacity: motion.opacity }, motion.shift ? { transform: [{ translateY: motion.shift }] } : null]}
+      >
+        {credit.text}
+      </Animated.Text>
     );
   };
-  const group = (kinds: string[]) => plan.items.filter((item) => kinds.includes(item.kind)).map(show);
-  const veil = 0.4 + Math.min(0.2, scene.pan * 0.2);
+  const group = (kinds: CreditKind[]) => plan.items.filter((credit) => kinds.includes(credit.kind)).map(item);
 
-  const body = (
-    <>
+  return (
+    <View ref={markUi} onLayout={onLayout} style={styles.root}>
+      {scene ? (
+        <View pointerEvents="none" style={styles.fill}>
+          {WORLDS.map((source, index) => (
+            <Animated.Image
+              key={index}
+              source={source}
+              resizeMode="cover"
+              style={[
+                styles.fill,
+                {
+                  opacity: scene.worlds[index].opacity,
+                  transform: [{ scale: scene.worlds[index].scale }, { translateY: scene.worlds[index].lift }],
+                },
+              ]}
+            />
+          ))}
+          <View style={[styles.fill, styles.veil]} />
+          <Animated.View style={[styles.fill, { transform: [{ translateY: scene.starDrift }] }]}>
+            <View style={styles.fill}>
+              <StarLayer />
+            </View>
+            <View style={[styles.fill, { top: -height, bottom: height }]}>
+              <StarLayer />
+            </View>
+          </Animated.View>
+          <Animated.View
+            style={[
+              styles.ship,
+              { opacity: scene.ship.opacity, transform: [{ translateX: scene.ship.x }, { translateY: scene.ship.y }, { scale: scene.ship.scale }] },
+            ]}
+          >
+            <Animated.Image source={sprite} style={styles.shipImage} resizeMode="contain" />
+          </Animated.View>
+        </View>
+      ) : null}
       <View pointerEvents="none" style={styles.fill}>
-        {layer(scene.index, 1 - scene.toNext)}
-        {scene.toNext > 0 ? layer(scene.next, scene.toNext) : null}
-        <View style={[styles.fill, { backgroundColor: `rgba(3, 5, 14, ${veil})` }]} />
-        {[0, -height].map((offset) => (
-          <View key={offset} style={[styles.fill, { transform: [{ translateY: driftY + offset }] }]}>
-            {field.map((star, index) => (
-              <View key={index} style={{ position: 'absolute', left: star.left, top: star.top, width: star.size, height: star.size, borderRadius: star.size, backgroundColor: `rgba(214, 236, 255, ${star.opacity})` }} />
-            ))}
-          </View>
-        ))}
-        {scene.flight > 0 && scene.flight < 1 ? (
-          <View style={{ position: 'absolute', left: shipX - 67, top: shipY - 96, width: 134, height: 192, opacity: Math.min(1, scene.flight * 8) * (1 - Math.max(0, scene.flight - 0.9) * 10), transform: [{ scale: shipScale }] }}>
-            <Image source={sprite} style={{ width: 134, height: 192 }} resizeMode="contain" />
-          </View>
-        ) : null}
-      </View>
-      <View pointerEvents="none" style={styles.textLayer}>
-        <View style={styles.block}>{group(['opening'])}</View>
+        {/* Each opening line sits in the same place; the others stack under their first line. */}
+        {plan.items
+          .filter((credit) => credit.kind === 'opening')
+          .map((credit) => (
+            <View key={credit.id} style={styles.block}>
+              {item(credit)}
+            </View>
+          ))}
         <View style={styles.block}>{group(['title', 'studio'])}</View>
         <View style={styles.block}>{group(['header', 'name'])}</View>
         <View style={styles.block}>{group(['thanks'])}</View>
         <View style={styles.block}>{group(['logo', 'legal'])}</View>
       </View>
-    </>
-  );
-
-  if (!finished) {
-    return (
-      <Pressable ref={markUi} accessibilityRole="button" accessibilityLabel="Speed up credits" onPress={faster} style={styles.root}>
-        {body}
-      </Pressable>
-    );
-  }
-  return (
-    <View ref={markUi} style={styles.root}>
-      {body}
-      <View style={styles.menuWrap}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Main Menu" onPress={onDone} style={styles.menu}>
-          <Text style={styles.menuText}>Main Menu</Text>
-        </Pressable>
-      </View>
+      {finished ? (
+        <View style={styles.menuWrap}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Main Menu" onPress={onDone} style={styles.menu}>
+            <Text style={styles.menuText}>Main Menu</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <Pressable accessibilityRole="button" accessibilityLabel="Speed up credits" onPress={faster} style={styles.fill} />
+      )}
     </View>
   );
 }
@@ -163,7 +292,9 @@ const CYAN = '#7EF0FF';
 const styles = StyleSheet.create({
   root: { ...StyleSheet.absoluteFill, backgroundColor: '#05070C', zIndex: 60, overflow: 'hidden' },
   fill: { ...StyleSheet.absoluteFill },
-  textLayer: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  veil: { backgroundColor: 'rgba(3, 5, 14, 0.5)' },
+  ship: { position: 'absolute', left: 0, top: 0, width: SHIP_W, height: SHIP_H },
+  shipImage: { width: SHIP_W, height: SHIP_H },
   block: { position: 'absolute', left: 24, right: 24, top: '36%', alignItems: 'center' },
   opening: { color: '#F4FBFF', fontSize: 22, fontWeight: '700', lineHeight: 32, letterSpacing: 0.4, textAlign: 'center', textShadowColor: 'rgba(126, 240, 255, 0.55)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 14 },
   title: { color: '#F4FBFF', fontSize: 46, fontWeight: '800', letterSpacing: 9, textShadowColor: 'rgba(126, 240, 255, 0.75)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 22 },

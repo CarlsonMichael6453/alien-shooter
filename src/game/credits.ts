@@ -78,3 +78,24 @@ export function creditOpacity(item: Pick<CreditItem, 'show' | 'hide'>, t: number
 
 /** Tap, Enter or the A button runs the roll this many times faster. */
 export const CREDIT_FAST = 4;
+
+/** The roll crosses this many painted worlds, each melting into the next over CREDIT_CROSSFADE seconds. */
+export const CREDIT_WORLDS = 6;
+export const CREDIT_CROSSFADE = 3;
+
+/**
+ * When world `index` is on screen: it fades in over the crossfade before its share of the roll
+ * and stays fully opaque until the next world has finished fading in over it. Seconds.
+ */
+export function worldWindow(index: number, end: number, worlds = CREDIT_WORLDS): { start: number; full: number; gone: number } {
+  const span = end / worlds;
+  const start = index === 0 ? 0 : index * span - CREDIT_CROSSFADE;
+  const full = index === 0 ? 0 : index * span;
+  const gone = index === worlds - 1 ? Infinity : (index + 1) * span;
+  return { start, full, gone };
+}
+
+/** Ids of the items that are at all visible at time `t`, in plan order. */
+export function visibleCredits(items: readonly CreditItem[], t: number): string[] {
+  return items.filter((item) => creditOpacity(item, t) > 0.002).map((item) => item.id);
+}
