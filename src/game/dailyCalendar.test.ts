@@ -74,7 +74,7 @@ describe('daily calendar', () => {
         assert.ok(line.length > 3 && line.length <= 64, `${label}: "${line}"`);
         assert.ok(!/undefined|NaN|null/.test(line), `${label}: "${line}"`);
       }
-      assert.ok(entry.name.length <= 24, `${label}: name too long for the menu button`);
+      assert.ok(entry.name.length <= 20, `${label}: name too long for one line of the daily card`);
       const tagline = dailyTagline(run);
       assert.ok(tagline.length > 3 && tagline.length <= 64, `${label}: tagline "${tagline}"`);
       assert.ok(dailySummary(run).startsWith(`Opens in ${dailyWorldName(run)}`), label);

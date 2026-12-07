@@ -175,14 +175,14 @@ const SEASONS: Array<{ name: string; from: string; worlds: number[] }> = [
   { name: 'autumn', from: '09-22', worlds: [DRIFT, UMBRAL, DRIFT, RIME, DRIFT, UMBRAL] },
 ];
 
-/** Six words for each world, so a signature can open there six times a year under six names. */
+/** Six short words for each world, so a signature can open there six times a year under six names. */
 const WORLD_WORDS: string[][] = [
-  ['Ember', 'Ashen', 'Molten', 'Scorched', 'Kindled', 'Smoldering'],
-  ['Rose', 'Thorned', 'Petal', 'Crimson', 'Velvet', 'Blooming'],
+  ['Ember', 'Ashen', 'Molten', 'Charred', 'Kindled', 'Smoky'],
+  ['Rose', 'Thorned', 'Petal', 'Crimson', 'Velvet', 'Bloom'],
   ['Tidal', 'Brine', 'Pearl', 'Sunken', 'Coral', 'Abyssal'],
-  ['Hollow', 'Drifting', 'Iron', 'Rusted', 'Dusty', 'Quarry'],
-  ['Frost', 'Rime', 'Glacial', 'Pale', 'Hailstone', 'Snowbound'],
-  ['Umbral', 'Midnight', 'Shadow', 'Gloom', 'Eclipse', 'Starless'],
+  ['Hollow', 'Drift', 'Iron', 'Rusted', 'Dusty', 'Quarry'],
+  ['Frost', 'Rime', 'Glacial', 'Pale', 'Hail', 'Snowy'],
+  ['Umbral', 'Night', 'Shadow', 'Gloom', 'Eclipse', 'Void'],
 ];
 
 /**
@@ -227,13 +227,13 @@ const SIGNATURES: Signature[] = [
   { noun: 'Salvo', weight: 'even', rules: { drops: 'missiles' } },
   // Every wave is one kind of ship.
   { noun: 'Dart Swarm', weight: 'hard', rules: { mix: 'darts' } },
-  { noun: 'Saucer Parade', weight: 'even', rules: { mix: 'saucers' } },
+  { noun: 'Saucers', weight: 'even', rules: { mix: 'saucers' } },
   { noun: 'Ironclads', weight: 'even', rules: { mix: 'cruisers' } },
   // Higher stakes.
   { noun: 'Glass Cannon', weight: 'hard', rules: { lives: 1, score: 2 } },
   { noun: 'Thin Ice', weight: 'hard', rules: { lives: 2, score: 1.5 } },
   { noun: 'Purist', weight: 'hard', rules: { noUpgrades: true, score: 2 } },
-  { noun: 'Short Rations', weight: 'hard', rules: { ammo: 'lean', score: 1.5 } },
+  { noun: 'Rations', weight: 'hard', rules: { ammo: 'lean', score: 1.5 } },
   { noun: 'Titans', weight: 'hard', rules: { bossHp: 2, bossScore: 2 } },
   // A different shape of run.
   { noun: 'Boss Rush', weight: 'hard', rules: { rush: true } },
@@ -245,7 +245,7 @@ const SIGNATURES: Signature[] = [
   { noun: 'Windfall', weight: 'generous', rules: { dropRate: 2 } },
   { noun: 'Fortress', weight: 'generous', rules: { fortress: true } },
   { noun: 'Overdrive', weight: 'generous', rules: { fire: 1.5 } },
-  { noun: 'Deep Pockets', weight: 'generous', rules: { ammo: 'rich' } },
+  { noun: 'Bounty', weight: 'generous', rules: { ammo: 'rich' } },
   { noun: 'Full Rack', weight: 'generous', rules: (turn) => ({ kit: RACKS[turn % RACKS.length] }) },
   // A head start: one upgrade already fitted.
   { noun: 'Broadside', weight: 'generous', rules: { boons: ['wide'] } },
@@ -255,7 +255,7 @@ const SIGNATURES: Signature[] = [
   { noun: 'Battery', weight: 'generous', rules: { boons: ['battery'] } },
   { noun: 'Lucky Break', weight: 'generous', rules: { boons: ['lucky'] } },
   { noun: 'Long Burn', weight: 'generous', rules: { boons: ['extend'] } },
-  { noun: 'Stockpile Run', weight: 'generous', rules: { boons: ['magazine'] } },
+  { noun: 'Hoard', weight: 'generous', rules: { boons: ['magazine'] } },
   { noun: 'Pack Mule', weight: 'generous', rules: { boons: ['slot'] } },
 ];
 
