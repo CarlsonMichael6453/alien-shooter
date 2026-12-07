@@ -13,6 +13,7 @@ import { TIERS } from '../leaderboard/dailyStreak';
 import type { Profile } from './profile';
 import type { InputFamily } from '../input/padMap';
 import { menuBody } from '../input/hints';
+import { FEEDBACK_EMAIL, PRIVACY_URL, PUBLISHER } from '../config';
 
 /** Restore purchases is a store-app control. It also shows in the web debug build so pad tests can reach it. */
 function restorePurchasesVisible(): boolean {
@@ -363,7 +364,7 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
   return (
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, styles.scrim]}>
       <View style={styles.card}>
-        <Text style={styles.kicker}>PLACEHOLDER</Text>
+        <Text style={styles.kicker}>{PUBLISHER.toUpperCase()}</Text>
         <Text style={styles.menuTitle}>PRIVACY</Text>
         <ScrollView style={styles.list}>
           <Text style={styles.body}>
@@ -375,7 +376,9 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
           <Text style={styles.body}>
             Premium ships are bought through Apple or Google. RevenueCat records each purchase against an anonymous id so Restore purchases works. It is not tied to your name, and nothing else is sent.
           </Text>
-          <Text style={styles.body}>Publisher, the public privacy URL, and the store listing name are still placeholders.</Text>
+          <Text style={styles.body}>
+            Azhurel is published by {PUBLISHER}. The full policy is at {PRIVACY_URL}. Questions: {FEEDBACK_EMAIL}.
+          </Text>
         </ScrollView>
         <Pressable accessibilityRole="button" onPress={onClose} style={styles.primary}>
           <Text style={styles.primaryText}>CLOSE</Text>
