@@ -24,9 +24,6 @@ const WORLDS = ['breakout', 'cinder', 'rose', 'tide', 'drift', 'shatter', 'rime'
 const THEME_SHIPS = { default: 'classic', superpink: 'superpink', festive: 'festive', megadark: 'megadark' };
 const POWERS = ['shield', 'warp', 'wingman', 'missiles', 'rapid', 'laser'];
 
-function gcd(a, b) { return b ? gcd(b, a % b) : a; }
-function lcm(a, b) { return (a * b) / gcd(a, b); }
-
 const code = esbuild.buildSync({ entryPoints: [path.join(ROOT, 'src/audio/arcade.ts')], bundle: true, format: 'iife', globalName: 'AS', write: false, platform: 'browser', target: 'es2020' }).outputFiles[0].text;
 
 /** Runs in the page: one fresh engine per sound, on an OfflineAudioContext with a virtual clock. */
@@ -50,6 +47,17 @@ async function renderInPage(spec) {
   const oscStart = OscillatorNode.prototype.start;
   OscillatorNode.prototype.start = function (w, ...r) { starts.push(w == null ? T : w); return oscStart.call(this, w == null ? T : w, ...r); };
   const AS = new Function(`${window.__code}; return AS;`)();
+  if (spec.seed != null && AS.setRandom) {
+    // mulberry32: the same noise and the same pitch wiggle on every render of a take.
+    let seed = spec.seed >>> 0;
+    AS.setRandom(() => {
+      seed = (seed + 0x6d2b79f5) >>> 0;
+      let t = seed;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    });
+  }
   const a = AS.audio;
   a.applySettings({ music: 1, sfx: 1, musicOn: true, sfxOn: true, vibrate: false });
   a.unlock();
@@ -115,14 +123,38 @@ function crossLoop(x, s, L, F) {
   const render = async (spec) => { const r = await page.evaluate(renderInPage, { sr: SR, start: START, ...spec }); return { x: f32(r.pcm), starts: r.starts }; };
   const sounds = []; // { name, cat, x, loop?, meta }
 
+  // ---- data from the TypeScript sources: effect names and takes, song lengths ----
+  const themes = JSON.parse(execFileSync(process.execPath, ['-e', `
+    require('tsx/cjs');
+    const w = require(${JSON.stringify(path.join(ROOT, 'src/audio/worldThemes.ts'))});
+    const e = require(${JSON.stringify(path.join(ROOT, 'src/audio/effects.ts'))});
+    const scores = require(${JSON.stringify(path.join(ROOT, 'src/audio/scores.ts'))});
+    const c = require(${JSON.stringify(path.join(ROOT, 'src/audio/creditsTheme.ts'))});
+    const out = { worlds: {}, effects: [] };
+    for (const id of Object.keys(w.WORLD_THEMES)) {
+      const t = w.WORLD_THEMES[id];
+      out.worlds[id] = { steps: w.worldLoopSteps(t, false), bossSteps: w.worldLoopSteps(t, true), normal: w.worldStepSeconds(t, false), boss: w.worldStepSeconds(t, true) };
+    }
+    out.title = { steps: w.worldLoopSteps(scores.TITLE_SCORE, false), step: w.worldStepSeconds(scores.TITLE_SCORE, false) };
+    out.credits = { steps: c.CREDITS_STEPS, step: c.CREDITS_STEP };
+    for (const name of e.EFFECTS) for (let take = 0; take < e.EFFECT_TAKES[name]; take += 1) out.effects.push({ name, take, file: e.effectFile(name, take) });
+    out.blasts = Array.from({ length: e.BOSS_BLAST_TAKES }, (_, take) => e.bossBlastFile(take));
+    console.log(JSON.stringify(out));
+  `], { cwd: ROOT }).toString());
+
   // ---- one-shot effects ----
-  const calls = [
-    ['hit', 'hit'], ['explosion', 'explosion'], ['pickup', 'pickup'], ['boss-intro', 'bossIntro'],
-    ['boss-attack', 'bossAttack'], ['boss-down', 'bossDown'], ['boss-win', 'bossWin'],
-  ];
+  const calls = [['pickup', 'pickup'], ['boss-intro', 'bossIntro'], ['boss-attack', 'bossAttack'], ['boss-down', 'bossDown'], ['boss-win', 'bossWin']];
   for (const [name, fn] of calls) {
-    const { x } = await render({ kind: 'call', fn, len: START + 2.2 });
-    sounds.push({ name, cat: 'sfx', x: trimTail(slice(x, START, START + 1.6)) });
+    const { x } = await render({ kind: 'call', fn, seed: 7, len: START + 2.8 });
+    sounds.push({ name, cat: 'sfx', x: trimTail(slice(x, START, START + 2.2)) });
+  }
+  for (const [take, name] of themes.blasts.entries()) {
+    const { x } = await render({ kind: 'call', fn: 'explosion', seed: 101 + take, len: START + 1.4 });
+    sounds.push({ name, cat: 'sfx', x: trimTail(slice(x, START, START + 0.9)) });
+  }
+  for (const [i, effect] of themes.effects.entries()) {
+    const { x } = await render({ kind: 'call', fn: 'effect', args: [effect.name, { variant: effect.take }], seed: 211 + i, len: START + 2.8 });
+    sounds.push({ name: effect.file, cat: 'sfx', x: trimTail(slice(x, START, START + 2.2)) });
   }
   for (const [theme, ship] of Object.entries(THEME_SHIPS)) {
     const { x } = await render({ kind: 'call', fn: 'shoot', args: [ship], len: START + 1.2 });
@@ -151,30 +183,22 @@ function crossLoop(x, s, L, F) {
     const t = await render({ kind: 'laser', endAt: end, len: end + 1 });
     sounds.push({ name: 'laser-tail', cat: 'sfx', x: trimTail(slice(t.x, end, end + TAIL + 0.1)) });
   }
-  // ---- music: steady-state windows of whole pattern cycles, so each file loops seamlessly ----
-  const themes = JSON.parse(execFileSync(process.execPath, ['-e', `
-    require('tsx/cjs');
-    const w = require(${JSON.stringify(path.join(ROOT, 'src/audio/worldThemes.ts'))});
-    const s = require(${JSON.stringify(path.join(ROOT, 'src/audio/shipThemes.ts'))});
-    const ships = ${JSON.stringify(THEME_SHIPS)};
-    const out = { worlds: {}, ships: {} };
-    for (const id of Object.keys(w.WORLD_THEMES)) out.worlds[id] = { steps: w.WORLD_THEMES[id].bars.length * 8, normal: w.worldStepSeconds(w.WORLD_THEMES[id], false), boss: w.worldStepSeconds(w.WORLD_THEMES[id], true) };
-    const c = require(${JSON.stringify(path.join(ROOT, 'src/audio/creditsTheme.ts'))});
-    out.credits = { steps: c.CREDITS_STEPS, step: c.CREDITS_STEP };
-    for (const [id, ship] of Object.entries(ships)) { const t = s.shipMusic(ship); out.ships[id] = { len: t.scale.length, normal: t.interval, boss: Math.max(0.14, t.interval * 0.7) }; }
-    console.log(JSON.stringify(out));
-  `], { cwd: ROOT }).toString());
-  const MIN_LOOP = 8;
+  // ---- music: the second pass of each song, so notes ringing over the seam are in the file ----
   for (const world of WORLDS) {
     for (const boss of [false, true]) {
       const step = boss ? themes.worlds[world].boss : themes.worlds[world].normal;
-      const cycle = themes.worlds[world].steps * step;
-      const reps = Math.max(1, Math.ceil(MIN_LOOP / cycle));
-      const t0 = START + 0.05; // first eighth note
-      const s = t0 + themes.worlds[world].steps * step - 0.006; // just before the second cycle
-      const { x } = await render({ kind: 'music', ship: 'classic', boss, world, len: s + cycle * reps + 1.2 });
-      sounds.push({ name: `music-${world}${boss ? '-boss' : ''}`, cat: 'music', x: slice(x, s, s + cycle * reps), loop: { seconds: cycle * reps, cycle } });
+      const cycle = (boss ? themes.worlds[world].bossSteps : themes.worlds[world].steps) * step;
+      const s = START + 0.05 + cycle - 0.006; // just before the second pass starts
+      const { x } = await render({ kind: 'music', ship: 'classic', boss, world, seed: 5, len: s + cycle + 1.2 });
+      sounds.push({ name: `music-${world}${boss ? '-boss' : ''}`, cat: 'music', x: slice(x, s, s + cycle), loop: { seconds: cycle, cycle } });
     }
+  }
+  {
+    const { steps, step } = themes.title;
+    const cycle = steps * step;
+    const s = START + 0.05 + cycle - 0.006;
+    const { x } = await render({ kind: 'music', ship: 'classic', boss: false, world: 'title', seed: 5, len: s + cycle + 1.2 });
+    sounds.push({ name: 'music-title', cat: 'music', x: slice(x, s, s + cycle), loop: { seconds: cycle, cycle } });
   }
   {
     // The credits piece is one 20-bar loop. Pads and bells ring across the seam, so the second cycle is the steady state.
@@ -183,21 +207,6 @@ function crossLoop(x, s, L, F) {
     const s = START + 0.05 + cycle - 0.006;
     const { x } = await render({ kind: 'music', ship: 'classic', boss: false, world: 'credits', len: s + cycle + 1.2 });
     sounds.push({ name: 'music-credits', cat: 'music', x: slice(x, s, s + cycle), loop: { seconds: cycle, cycle } });
-  }
-  for (const [theme, ship] of Object.entries(THEME_SHIPS)) {
-    for (const boss of [false, true]) {
-      const info = themes.ships[theme];
-      const step = boss ? info.boss : info.normal;
-      const steps = lcm(boss ? 6 : info.len, 8);
-      const cycle = steps * step;
-      const reps = Math.max(1, Math.ceil(MIN_LOOP / cycle));
-      const predicted = START + steps * step - 0.35; // step `steps` (the lookahead plays notes 0.35 s early)
-      const len = predicted + cycle * reps + 1.5;
-      const { x, starts } = await render({ kind: 'music', ship, boss, world: null, len });
-      // Start a few ms before a note, not on its attack, so the loop seam sits in a smooth spot.
-      const s = starts.filter((v) => v >= predicted - 0.002).sort((a, b) => a - b)[0] - 0.006;
-      sounds.push({ name: `music-ship-${theme}${boss ? '-boss' : ''}`, cat: 'music', x: slice(x, s, s + cycle * reps), loop: { seconds: cycle * reps, cycle } });
-    }
   }
   await browser.close();
 

@@ -3,17 +3,20 @@
  * how loud, and when a sound is allowed. No React Native imports, so `npm test` covers it.
  */
 import type { AudioSettings } from './arcade';
+import type { MusicPlace } from './audioApi';
 import { pewAllowed, shipMusic } from './shipThemes';
 import { shotFor, shotGap } from './shots';
 import { CREDITS_ID } from './creditsTheme';
-import type { WorldId } from './worldThemes';
+import { TITLE_ID } from './songs';
+import { FALLBACK_WORLD } from './worldThemes';
 
 export const NATIVE_POWERS = ['shield', 'warp', 'wingman', 'missiles', 'rapid', 'laser'] as const;
 
-/** Campaign places play their world theme; Endless plays the ship's theme. Boss fights use the boss loop. */
-export function musicTrack(shipId: string, boss: boolean, world: WorldId | typeof CREDITS_ID | null): string {
-  if (world === CREDITS_ID) return 'music-credits';
-  const base = world ? `music-${world}` : `music-ship-${shipMusic(shipId).id}`;
+/** Each world plays its song in the campaign and in Endless, boss fights its boss music; the menus play the title theme. */
+export function musicTrack(boss: boolean, place: MusicPlace): string {
+  if (place === CREDITS_ID) return 'music-credits';
+  if (place === TITLE_ID) return 'music-title';
+  const base = `music-${place ?? FALLBACK_WORLD}`;
   return boss ? `${base}-boss` : base;
 }
 
@@ -32,12 +35,19 @@ export function busVolume(on: boolean, level: number, fileGain: number): number 
   return Math.max(0, Math.min(1, level / fileGain));
 }
 
+/**
+ * Phones mix the players with no limiter, so stacked sounds would clip where the web
+ * limiter (arcade.ts) catches them. 3.5 dB of headroom kept a heavy 90 s test session
+ * (bombs, a boss kill, music) under 0 dBFS; it plays about 3.5 dB under the web mix.
+ */
+export const NATIVE_HEADROOM = 10 ** (-3.5 / 20);
+
 export function musicVolume(settings: AudioSettings, fileGain: number): number {
-  return busVolume(settings.musicOn, settings.music, fileGain);
+  return busVolume(settings.musicOn, settings.music, fileGain) * NATIVE_HEADROOM;
 }
 
 export function sfxVolume(settings: AudioSettings, fileGain: number): number {
-  return busVolume(settings.sfxOn, settings.sfx, fileGain);
+  return busVolume(settings.sfxOn, settings.sfx, fileGain) * NATIVE_HEADROOM;
 }
 
 /** The typing blip also scales with the effects level inside the synth, so it is level squared. */
@@ -50,19 +60,20 @@ export function shotAllowed(lastAt: number, now: number, shipId: string): boolea
   return pewAllowed(lastAt, now, shotGap(shotFor(shipId)));
 }
 
-/** Voices per sound. Shots and hits overlap a lot; MegaDark's thump cuts its own tail like the synth's handoff. */
+/** Voices per file. Shots overlap a lot; MegaDark's thump cuts its own tail like the synth's handoff. */
 export function voicesFor(name: string): number {
   if (name === 'shot-megadark') return 1;
   if (name.startsWith('shot-')) return 4;
-  if (name === 'hit' || name === 'explosion') return 4;
+  if (name.startsWith('chip-') || name.startsWith('enemy-pop-')) return 2;
   if (name.startsWith('type-')) return 1;
   return 2;
 }
 
-/** Minimum seconds between two starts of the same sound. Many hits in one frame are one hit to the ear. */
+/**
+ * Minimum seconds between two starts of the same file, for the sounds that are not named
+ * effects (those use EFFECT_GAP in effects.ts).
+ */
 export function minGap(name: string): number {
-  if (name === 'hit') return 0.03;
-  if (name === 'explosion') return 0.05;
   if (name === 'boss-attack') return 0.08;
   if (name.startsWith('type-')) return 0.03;
   return 0;

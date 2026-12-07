@@ -82,6 +82,57 @@ export interface Bomb {
   vy: number;
   age: number;
   pulse: number;
+  /** Fuse ticks so far (0 to 3). Each one pulses the bomb and plays a rising tick. */
+  ticks: number;
+}
+
+/**
+ * Running counts of the moments the sound layer plays. The simulation only counts;
+ * syncAudio (in the UI) compares them frame to frame and plays one sound per change,
+ * so the game logic never touches audio. Counts may drop when a run restarts.
+ */
+export interface SoundCues {
+  /** A bullet hit an enemy or a boss without killing it. */
+  chip: number;
+  /** A small enemy destroyed. */
+  pop: number;
+  /** A cruiser, battleship or carrier destroyed. */
+  boom: number;
+  /** A life lost. */
+  shipHit: number;
+  /** The shield soaked a hit. */
+  shieldHit: number;
+  bombLaunch: number;
+  /** Bomb fuse ticks. The bomb's own `ticks` says which of the three. */
+  bombTick: number;
+  bombBurst: number;
+  /** An ammo box collected. */
+  ammoPickup: number;
+  /** A power-up collected into a slot. */
+  powerPickup: number;
+  /** Fire held with no ammo, at most four a second. */
+  dryFire: number;
+  waveClear: number;
+  /** The last life lost. */
+  gameOver: number;
+}
+
+export function freshCues(): SoundCues {
+  return {
+    chip: 0,
+    pop: 0,
+    boom: 0,
+    shipHit: 0,
+    shieldHit: 0,
+    bombLaunch: 0,
+    bombTick: 0,
+    bombBurst: 0,
+    ammoPickup: 0,
+    powerPickup: 0,
+    dryFire: 0,
+    waveClear: 0,
+    gameOver: 0,
+  };
 }
 
 export interface Missile {
@@ -382,6 +433,12 @@ export interface GameState {
   upgradeFlash: number;
   spawnCooldown: number;
   shotsFired: number;
+  /** Sound moments for syncAudio. See SoundCues. */
+  cues: SoundCues;
+  /** Seconds until fire held on an empty magazine clicks again. */
+  dryClock: number;
+  /** The campaign wave on screen has already played its clear sound. */
+  waveClearCued: boolean;
   /** Seconds spent on the game-over card. Restarts are ignored until this passes a short lock. */
   overTimer: number;
   ammo: number;

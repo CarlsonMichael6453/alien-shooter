@@ -1,11 +1,16 @@
-/** Short pulse when the ship is hit. Web uses the vibration API; native falls back to the same call when present. */
-export function pulseHaptic(enabled: boolean): void {
-  if (!enabled || typeof navigator === 'undefined') return;
-  const vibrate = (navigator as Navigator & { vibrate?: (pattern: number) => boolean }).vibrate;
-  if (typeof vibrate !== 'function') return;
+type Vibrating = { vibrate?: (pattern: number) => boolean };
+
+/**
+ * Short pulse when the ship is hit, on the web: the Vibration API (Android browsers;
+ * Safari on iPhone has none, so it stays still there). iOS and Android apps use
+ * haptics.native.ts. `nav` is for tests.
+ */
+export function pulseHaptic(enabled: boolean, nav: Vibrating | undefined = typeof navigator === 'undefined' ? undefined : (navigator as Vibrating)): void {
+  if (!enabled || !nav || typeof nav.vibrate !== 'function') return;
   try {
-    vibrate(18);
+    // Called on navigator itself: a detached `vibrate` throws "Illegal invocation".
+    nav.vibrate(18);
   } catch {
-    // iOS Safari has no vibrate API. A throw here must not cancel a shot.
+    // A refused vibration must never cancel a shot.
   }
 }
