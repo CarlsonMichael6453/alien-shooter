@@ -113,9 +113,23 @@ function shotTint(state: GameState): string | undefined {
   return undefined;
 }
 
-/** True while the campaign sector's darts and ships are the quick-firing kind. */
-function quickGuns(state: GameState): boolean {
-  return state.campaignSector === 1 || state.campaignSector === 5;
+/**
+ * Seconds between a Rosefall dart's shots, before threat scaling. It was 1.15, the same as
+ * Umbral Deep, which made the second world the hardest stretch of the campaign: the pilot
+ * meets it with one upgrade and no shield. Still quicker than the ordinary 2.4.
+ */
+export const ROSE_DART_GUN = 2;
+/** Umbral Deep darts keep the quick gun: by then the pilot carries every upgrade. */
+export const UMBRAL_DART_GUN = 1.15;
+
+/** Seconds between a dart's shots, before threat scaling. */
+export function dartGunWait(sector: number): number {
+  if (sector === 1) return ROSE_DART_GUN;
+  if (sector === 5) return UMBRAL_DART_GUN;
+  // Tidehollow needlefins and Rime needles sit between the quick darts and the plain ones.
+  if (sector === 2) return 1.6;
+  if (sector === 4) return 2;
+  return 2.4;
 }
 
 /** Tidehollow and Rime lances shoot as they dive, a little faster than the rest. */
@@ -211,7 +225,7 @@ export function tickHeavyGuns(state: GameState, dt: number): void {
       // Tidehollow needlefins fire quick cyan needles, and Rime needles fire thin white ones.
       const sea = state.campaignSector === 2;
       const ice = state.campaignSector === 4;
-      enemy.gun = scaledFireWait(quickGuns(state) ? 1.15 : sea ? 1.6 : ice ? 2 : 2.4, state);
+      enemy.gun = scaledFireWait(dartGunWait(state.campaignSector), state);
       fireEnemyBullet(state, enemy.x, enemy.y + enemy.r, 0, sea ? 200 : ice ? 185 : 170, tint);
     } else if (enemy.shape === 'lance') {
       enemy.gun = scaledFireWait(seaOrIceLance(state) ? 2 : 2.2, state);
