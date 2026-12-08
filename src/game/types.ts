@@ -1,4 +1,4 @@
-import type { TwistId } from './twists';
+import type { RunRules } from './runRules';
 import type { UpgradeId, UpgradeLevels } from './runUpgrades';
 
 export type Mode = 'ready' | 'playing' | 'over';
@@ -286,8 +286,10 @@ export interface EndlessRun {
   seed: number;
   /** Story world the run opens in. Regular endless opens in Cinder Reach. */
   startWorld: number;
-  /** The daily run's opening twist. Null in regular endless. */
-  dailyTwist: TwistId | null;
+  /** What this run changes. Regular endless plays by the plain rules; a daily run takes its calendar day's. */
+  rules: RunRules;
+  /** Upgrade cards still to take from the open offer. */
+  picksLeft: number;
   /** Full passes through all six worlds so far. */
   loop: number;
   upgrades: UpgradeLevels;

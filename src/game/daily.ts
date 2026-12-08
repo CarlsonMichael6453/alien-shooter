@@ -1,11 +1,10 @@
 import { createRng } from './rng';
-import { TWISTS, type TwistId } from './twists';
 import type { Rng } from './types';
 
 /**
  * Daily challenge. Everyone gets the same run each UTC day: the same starting
- * world, the same opening twist, the same enemy order and drop order, and the
- * same upgrade offers at each boss.
+ * world and rules (from the calendar in dailyCalendar.ts), the same enemy order
+ * and drop order, and the same upgrade offers at each boss.
  */
 
 /** "2026-12-05" for the UTC calendar day of `date`. */
@@ -41,25 +40,6 @@ export function mixSeed(seed: number, salt: number | string): number {
 
 export function dailySeed(dateKey: string): number {
   return hashString(`azhurel-daily-${dateKey}`);
-}
-
-export interface DailySetup {
-  dateKey: string;
-  seed: number;
-  /** Story world index the run opens in. */
-  startWorld: number;
-  /** One twist that is on from the first wave. */
-  twist: TwistId;
-}
-
-export function dailySetup(dateKey: string): DailySetup {
-  const seed = dailySeed(dateKey);
-  const rng = createRng(mixSeed(seed, 'setup'));
-  // Burn one so nearby days do not line up.
-  rng.next();
-  const startWorld = Math.floor(rng.next() * 6) % 6;
-  const twist = TWISTS[Math.floor(rng.next() * TWISTS.length) % TWISTS.length].id;
-  return { dateKey, seed, startWorld, twist };
 }
 
 export function streamRng(seed: number, salt: string): Rng {

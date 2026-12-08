@@ -45,6 +45,7 @@ import {
 } from './constants';
 import { createRng } from './rng';
 import { freshRun, inventoryCap, offerOpen, startEndlessRun, tickEndless } from './endless';
+import { ammoBoxScale, themedDrop } from './runRules';
 import { dropRateBonus, extraMissiles, fireRateBonus, magnetReach, pierceCount, powerDurationBonus, widePairs } from './runUpgrades';
 import { perkFireBonus, perkShipId, perkTractorReach } from './perks';
 import { nextBossScore } from './sectors';
@@ -731,6 +732,7 @@ function fire(state: GameState, intent: Intent, dt: number): void {
   state.dryClock = 0;
 
   const doubled = state.weaponsUpgrade || (state.runKind === 'campaign' && state.modFire);
+  const freeAmmo = state.runKind === 'endless' && state.run.rules.ammo === 'free';
   const boost = fireBoost(state);
   const interval = (doubled ? FIRE_INTERVAL / 2 : FIRE_INTERVAL) / (rapid ? RAPID_RATE : 1) / boost;
   const cap = maxBullets(state);
@@ -754,7 +756,7 @@ function fire(state: GameState, intent: Intent, dt: number): void {
         }
       }
     }
-    if (!rapid) state.ammo -= 1;
+    if (!rapid && !freeAmmo) state.ammo -= 1;
     state.fireCooldown += interval;
     guard += 1;
   }
@@ -766,7 +768,7 @@ function fire(state: GameState, intent: Intent, dt: number): void {
     const side = state.sideLeft ? -1 : 1;
     state.sideLeft = !state.sideLeft;
     spawnBullet(state, state.shipX + side * SIDE_OFFSET, state.shipY - 24, -Math.PI / 2);
-    if (!rapid) state.ammo -= 1;
+    if (!rapid && !freeAmmo) state.ammo -= 1;
     state.sideCooldown += sideInterval;
     guard += 1;
   }
@@ -778,7 +780,7 @@ export const WIDE_ANGLE = 0.13;
 /** Endless upgrades and the Ember perk speed the guns up. Campaign stays as tuned. */
 export function fireBoost(state: GameState): number {
   if (state.runKind !== 'endless') return 1;
-  return fireRateBonus(state.run.upgrades) * perkFireBonus(perkShipId(state));
+  return fireRateBonus(state.run.upgrades) * perkFireBonus(perkShipId(state)) * state.run.rules.fire;
 }
 
 /** Wide Shot adds bullets, so it gets more room under the on-screen cap. */
@@ -825,16 +827,18 @@ function spawnPickups(state: GameState, dt: number): void {
   // Endless drops roll from their own seeded stream, so the daily drop order is the same for everyone.
   const endless = state.runKind === 'endless';
   const rng = endless ? state.run.dropRng : state.rng;
+  const rules = endless ? state.run.rules : null;
   state.ammoCooldown -= dt;
   if (state.ammoCooldown <= 0) {
     state.ammoCooldown = lerp(AMMO_INTERVAL_SLOW, AMMO_INTERVAL_FAST, ramp);
-    spawnPickup(state, 'ammo', rollAmmoAmount(rng), rng);
+    // A free-ammo day sends no boxes: there is nothing for them to refill.
+    if (rules?.ammo !== 'free') spawnPickup(state, 'ammo', rollAmmoAmount(rng), rng);
   }
   state.powerCooldown -= dt;
   if (state.powerCooldown <= 0) {
-    state.powerCooldown = lerp(15, 11, ramp) / (endless ? dropRateBonus(state.run.upgrades) : 1);
+    state.powerCooldown = lerp(15, 11, ramp) / (endless ? dropRateBonus(state.run.upgrades) * state.run.rules.dropRate : 1);
     const roll = rng.next();
-    const kind = rollPower(roll);
+    const kind = themedDrop(rules, rollPower(roll));
     spawnPickup(state, kind, 0, rng);
   }
 }
@@ -843,7 +847,8 @@ function spawnPickup(state: GameState, kind: PickupKind, amount: number, rng: Rn
   const r = 22;
   const pad = r + 16;
   const x = pad + rng.next() * Math.max(8, state.width - pad * 2);
-  const dropped = kind === 'ammo' && state.ammoDoubled ? amount * 2 : amount;
+  const boxScale = kind === 'ammo' && state.runKind === 'endless' ? ammoBoxScale(state.run.rules) : 1;
+  const dropped = (kind === 'ammo' && state.ammoDoubled ? amount * 2 : amount) * boxScale;
   state.pickups.push({
     id: state.nextId++,
     kind,

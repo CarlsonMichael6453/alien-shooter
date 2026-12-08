@@ -27,6 +27,7 @@ import type { ControlScheme } from './controlsMode';
 import { AbilityGlyph } from './AbilityGlyph';
 import { FeedbackForm, RatingPrompt } from './FeedbackForm';
 import { MainMenu, PauseMenu, PrivacyPage, ScoreBoard, ShipSelect } from './Menus';
+import { dailyRun } from '../game/dailyCalendar';
 import type { Entitlements } from '../game/premium';
 import type { Profile } from './profile';
 import { markFireZone, markIgnoresPointer, markLaserZone } from '../web/bindControls';
@@ -396,6 +397,7 @@ export function Overlay({
           onPrivacy={onOpenPrivacy}
           onDaily={onOpenDaily}
           dailyBest={daily.todayBest}
+          dailyName={dailyRun(daily.dateKey).name}
           dailyStreak={daily.streak.current}
         />
       ) : null}

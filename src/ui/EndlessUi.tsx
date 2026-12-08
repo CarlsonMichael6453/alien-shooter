@@ -4,9 +4,8 @@ import Svg, { Circle, ClipPath, Defs, Ellipse, G, Line, Path, Polygon, RadialGra
 import { upgradeDef, type UpgradeId } from '../game/runUpgrades';
 import { padDirHeld, padNavOwns, padSouthHeld, upgradeIndexFromKey, upgradeIndexFromPad } from '../game/upgradeInput';
 import { formatMultiplier } from '../game/streak';
-import { dailySetup, dateLabel } from '../game/daily';
-import { twistById } from '../game/twists';
-import { STORY_SECTORS } from '../game/story';
+import { dateLabel } from '../game/daily';
+import { dailyRun, dailySummary } from '../game/dailyCalendar';
 import type { BoardEntry } from '../leaderboard/leaderboard';
 import type { RunHud } from './Hud';
 import { Flame, MedalIcon, TierBadge } from './StreakArt';
@@ -291,16 +290,15 @@ export function DailyScreen({
   onPlay: () => void;
   onClose: () => void;
 }) {
-  const setup = dailySetup(dateKey);
-  const twist = twistById(setup.twist);
+  const today = dailyRun(dateKey);
   return (
     <View ref={(node) => { markUi(node); (node as { setAttribute?: (n: string, v: string) => void } | null)?.setAttribute?.('data-alien-menu', 'daily'); }} collapsable={false} pointerEvents="auto" style={[styles.fill, styles.scrim, styles.center]}>
       <View style={styles.card}>
         <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
-        <Text style={styles.kicker}>DAILY CHALLENGE · {dateLabel(dateKey).toUpperCase()}</Text>
-        <Text style={styles.cardTitle}>SAME RUN FOR EVERYONE</Text>
+        <Text style={styles.kicker}>{(today.event || 'Daily challenge').toUpperCase()} · {dateLabel(dateKey).toUpperCase()}</Text>
+        <Text style={styles.cardTitle}>{today.name.toUpperCase()}</Text>
         <Text style={styles.body}>
-          Opens in {STORY_SECTORS[setup.startWorld]?.name}. {twist.name}: {twist.text.toLowerCase()}. Same ships, drops and upgrade cards for every pilot today. Ship perks are off. Play as often as you like; your best score counts.
+          {today.note ? `${today.note} ` : ''}{dailySummary(today)} The same run for every pilot today: the same ships, drops and upgrade cards. Ship perks are off. Play as often as you like; your best score counts.
         </Text>
         <View style={styles.statRow}>
           <View style={styles.stat}>

@@ -46,10 +46,13 @@ export function MainMenu({
   onPrivacy,
   onDaily,
   dailyBest,
+  dailyName = '',
   dailyStreak = 0,
 }: {
   onDaily: () => void;
   dailyBest: number | null;
+  /** Today's run on the daily calendar, shown until it has been played. */
+  dailyName?: string;
   /** Consecutive UTC days with a finished daily run; 0 hides the flame. */
   dailyStreak?: number;
   /** Keyboard or controller family when one is the active input; null for touch and mouse. */
@@ -81,7 +84,7 @@ export function MainMenu({
         >
           <View style={styles.dailyCopy}>
             <Text style={styles.buttonText}>Daily challenge</Text>
-            <Text style={styles.dailySub}>{dailyBest == null ? 'New run today' : `Today's best ${dailyBest.toLocaleString('en-US')}`}</Text>
+            <Text style={styles.dailySub}>{dailyBest == null ? (dailyName ? `Today: ${dailyName}` : 'New run today') : `Today's best ${dailyBest.toLocaleString('en-US')}`}</Text>
           </View>
           {dailyStreak > 0 ? (
             <View style={styles.dailyStreak}>

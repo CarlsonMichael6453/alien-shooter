@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createGame, idleIntent, step } from './logic';
 import { createRng } from './rng';
-import { dailySetup, utcDateKey } from './daily';
+import { utcDateKey } from './daily';
+import { dailySetup } from './dailyCalendar';
 import {
   LOOP_WAVES,
   beginEndlessWave,
@@ -226,9 +227,11 @@ describe('upgrade picks', () => {
     openOffer(a);
     openOffer(b);
     assert.deepEqual(a.run.offer, b.run.offer);
-    a.run.upgrades = { wide: 2 };
+    a.run.upgrades = { wide: 2, pierce: 1, slot: 2 };
     startEndlessRun(a);
-    assert.deepEqual(a.run.upgrades, {});
+    // Back to what the day's run starts with, which is the same for everyone.
+    assert.deepEqual(a.run.upgrades, daily('2026-12-05', 5).run.upgrades);
+    assert.equal(a.run.upgrades.slot, undefined);
   });
 });
 
