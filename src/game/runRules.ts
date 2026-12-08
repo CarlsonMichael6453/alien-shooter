@@ -177,7 +177,7 @@ export function describeRules(rules: RunRules, worldName: string): string[] {
   const lines: string[] = [];
   if (rules.rush) lines.push('Every wave is a boss');
   if (rules.homeTurf) lines.push(`The run never leaves ${worldName}`);
-  if (rules.reverse) lines.push('The worlds run backwards');
+  if (rules.reverse) lines.push('The worlds run backward');
   if (rules.mix) lines.push(`Every wave is ${MIX_NAME[rules.mix]}`);
   if (rules.drops) lines.push(rules.drops === 'shield' ? 'Every power-up is a shield' : `Power-ups are only ${POWER_MANY[rules.drops]} and shields`);
   if (rules.lives === 1) lines.push('One life');

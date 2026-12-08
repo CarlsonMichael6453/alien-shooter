@@ -207,7 +207,7 @@ describe('run rules text', () => {
     const lines = (partial: Parameters<typeof makeRules>[0]) => describeRules(makeRules(partial), 'Rime Expanse');
     assert.deepEqual(lines({ rush: true }), ['Every wave is a boss']);
     assert.deepEqual(lines({ homeTurf: true }), ['The run never leaves Rime Expanse']);
-    assert.deepEqual(lines({ reverse: true }), ['The worlds run backwards']);
+    assert.deepEqual(lines({ reverse: true }), ['The worlds run backward']);
     assert.deepEqual(lines({ mix: 'darts' }), ['Every wave is darts']);
     assert.deepEqual(lines({ drops: 'laser' }), ['Power-ups are only lasers and shields']);
     assert.deepEqual(lines({ lives: 1, score: 2 }), ['One life', 'Double score']);

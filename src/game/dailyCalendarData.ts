@@ -282,7 +282,7 @@ export const CALENDAR: readonly CalendarEntry[] = [
   { day: '09-19', name: "Pirate's Plunder", world: 2, rules: { picks: 2, ammo: 'lean', score: 1.5 }, event: 'Special', note: 'Take what you can carry.' },
   { day: '09-20', name: 'Shadow Windfall', world: 5, rules: { dropRate: 2, twists: ['bullets'] } },
   { day: '09-21', name: 'Sunken Titans', world: 2, rules: { bossHp: 2, bossScore: 2 } },
-  { day: '09-22', name: 'Equal Night', world: 3, rules: { bossHp: 2, bossScore: 2, picks: 2 }, event: 'Harvest Haul', note: 'The autumn equinox.' },
+  { day: '09-22', name: 'Equal Night', world: 3, rules: { bossHp: 2, bossScore: 2, picks: 2 }, event: 'Harvest Haul', note: 'The fall equinox.' },
   { day: '09-23', name: 'Ore Rush', world: 3, rules: { rush: true, kit: ['shield', 'laser', 'missiles'] }, event: 'Harvest Haul' },
   { day: '09-24', name: 'Motherlode', world: 3, rules: { score: 1.5, twists: ['hulls', 'swarm'] }, event: 'Harvest Haul' },
   { day: '09-25', name: 'Haulers', world: 3, rules: { mix: 'cruisers', ammo: 'rich', twists: ['hulls'] }, event: 'Harvest Haul' },

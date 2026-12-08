@@ -142,7 +142,7 @@ const EVENTS: EventDef[] = [
   {
     name: 'Harvest Haul',
     days: [
-      { day: '09-22', name: 'Equal Night', world: DRIFT, rules: { bossHp: 2, bossScore: 2, picks: 2 }, note: 'The autumn equinox.' },
+      { day: '09-22', name: 'Equal Night', world: DRIFT, rules: { bossHp: 2, bossScore: 2, picks: 2 }, note: 'The fall equinox.' },
       { day: '09-23', name: 'Ore Rush', world: DRIFT, rules: { rush: true, kit: ['shield', 'laser', 'missiles'] } },
       { day: '09-24', name: 'Motherlode', world: DRIFT, rules: { score: 1.5, twists: ['hulls', 'swarm'] } },
       { day: '09-25', name: 'Haulers', world: DRIFT, rules: { mix: 'cruisers', ammo: 'rich', twists: ['hulls'] } },
