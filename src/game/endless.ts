@@ -1,5 +1,5 @@
 import { SECTOR_BANNER } from './constants';
-import { spawnBoss, spawnGrunt, shapesFor } from './campaign';
+import { bossPool, spawnBoss, spawnGrunt, shapesFor } from './campaign';
 import { dailySetup, dateLabel, isDateKey, mixSeed, streamRng } from './daily';
 import { explode } from './particles';
 import { perkShipId, perkStartShield } from './perks';
@@ -238,7 +238,7 @@ export function spawnEndlessBoss(state: GameState): void {
   state.rigSplit = false;
   state.vortex = 0;
   // Same base pools as the campaign. scaledHp adds the endless threat curve and the loop twists.
-  spawnBoss(state, mini ? place.mini : place.boss, mini ? 42 + world * 6 : world === 2 ? 90 : 64 + world * 12);
+  spawnBoss(state, mini ? place.mini : place.boss, bossPool(world, mini));
   state.waveSpawned = 1;
 }
 

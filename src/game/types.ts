@@ -273,7 +273,7 @@ export interface CampaignCheckpoint {
   shieldHits: number;
   /** Set once the run's second fire-rate increase lands. Ammo drops stay doubled. */
   ammoDoubled?: boolean;
-  /** Sector wave to resume. 1 is the start. 6 is the half after the mini-boss. */
+  /** Sector wave to resume. 1 is the start. 6 is the half after the mini-boss. 11 is the sector boss. */
   wave?: number;
 }
 
@@ -403,6 +403,8 @@ export interface GameState {
   levelNext: '' | 'sector' | 'shatter' | 'finale' | 'stage' | 'ending';
   /** Latest campaign checkpoint. Null until a sector, the belt, or the finale starts. */
   checkpoint: CampaignCheckpoint | null;
+  /** Retries in a row from the current sector-boss checkpoint. Each one eases the boss a little. */
+  bossLosses: number;
   width: number;
   height: number;
   time: number;

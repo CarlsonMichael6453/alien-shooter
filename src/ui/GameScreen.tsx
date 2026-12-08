@@ -4,6 +4,7 @@ import * as SystemUI from 'expo-system-ui';
 import { useEffect, useRef, useState } from 'react';
 import {
   AppState,
+  BackHandler,
   Platform,
   StyleSheet,
   View,
@@ -83,6 +84,7 @@ import { LASER_AIM_RADIUS } from '../game/laserAim';
 import { useGameInput } from '../input/useGameInput';
 import { ControlHints } from '../input/ControlHints';
 import { gameInputContext } from './gameInputContext';
+import { backAction } from './backAction';
 
 const INITIAL_HUD: HudModel = {
   mode: 'ready',
@@ -231,6 +233,8 @@ export function GameScreen() {
   const campaignScreenRef = useRef<typeof campaignScreen>(null);
   campaignScreenRef.current = campaignScreen;
 
+  const backRef = useRef<() => boolean>(() => false);
+
   const onPressRef = useRef(() => {});
   onPressRef.current = () => {
     const current = stateRef.current;
@@ -292,6 +296,13 @@ export function GameScreen() {
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     return installWebGestureLock();
+  }, []);
+
+  useEffect(() => {
+    // Unhandled, back closes the app, and the edge swipe is easy to make while steering.
+    if (Platform.OS !== 'android') return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => backRef.current());
+    return () => subscription.remove();
   }, []);
 
   // Gamepad and keyboard: steering, fire, power-ups, pause and menu focus.
@@ -692,6 +703,36 @@ export function GameScreen() {
     openUiRef.current(next);
   };
   offerRatingRef.current = () => setRatingOffer(true);
+
+  // Android back button and the edge swipe that stands in for it. Returns true when handled.
+  backRef.current = () => {
+    const action = backAction({
+      ui: uiRef.current,
+      campaignScreen: campaignScreenRef.current,
+      mode: stateRef.current?.mode,
+      returnTo: returnRef.current,
+      feedbackBack: feedbackBackRef.current,
+    });
+    if (action.kind === 'exit') return false;
+    if (action.kind === 'closeStory') {
+      setCampaignScreen(null);
+    } else if (action.kind === 'endCredits' || action.kind === 'menu') {
+      const current = stateRef.current;
+      if (current) quitToMenu(current);
+      controlsRef.current.clearTransient();
+      audio.rest();
+      setRatingOffer(false);
+      setCampaignScreen(null);
+    } else if (action.kind === 'pause') {
+      returnRef.current = 'none';
+      openUiRef.current('pause');
+    } else {
+      // The editors hand back to Options and keep its own way out; every other panel uses its return target once.
+      if (uiRef.current !== 'editor' && uiRef.current !== 'buttons') returnRef.current = 'none';
+      openUiRef.current(action.to);
+    }
+    return true;
+  };
 
   const answerRating = (choice: 'rate' | 'later' | 'never') => {
     const next = rememberRatingChoice(choice, Date.now(), ratingRef.current.deaths);

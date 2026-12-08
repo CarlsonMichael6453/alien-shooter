@@ -13,8 +13,8 @@ The native listing is not final. `eas.json` is a profile skeleton until `eas ini
 - Apple Team ID and an App Store Connect app.
 - A Google Play Console app and a service account for EAS Submit.
 - `eas init` so the project has an EAS project id. `eas.json` is only the build profile skeleton.
-- Privacy policy and support pages are written (`public/privacy.html`, `public/support.html`; live at `/alien-shooter/privacy.html` and `/alien-shooter/support.html`). Replace the two TODO contact placeholders (email, mailing address) once the publisher details are confirmed.
-- The final feedback address. `src/config.ts` still has the demo inbox.
+- Privacy policy and support pages are written (`public/privacy.html`, `public/support.html`; live at `/alien-shooter/privacy.html` and `/alien-shooter/support.html`). The contact email is set; no mailing address is listed.
+- The feedback address in `src/config.ts` is the one Michael confirmed on December 7, 2026. The same address is the contact on the privacy and support pages and on the in-game Privacy screen.
 - Age rating, category, and the store description.
 - Approval of `assets/icon.png` (1024, original 2D ship on a glossy badge).
 

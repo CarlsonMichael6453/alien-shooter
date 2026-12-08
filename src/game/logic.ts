@@ -190,6 +190,7 @@ export function createGame(
     levelDone: '',
     levelNext: '',
     checkpoint: null,
+    bossLosses: 0,
     width,
     height,
     time: 0,

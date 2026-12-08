@@ -1,5 +1,6 @@
 import { nextWaveClearLine } from './waveClear';
 import { markCheckpoint } from './checkpoint';
+import { START_LIVES } from './constants';
 import { noteAmmoDouble, scaledHp, scaledSpeed } from './threat';
 import type { CampaignCheckpoint, GameState, Tripwire } from './types';
 import type { Speaker } from './story';
@@ -241,6 +242,7 @@ export function advanceComms(state: GameState): void {
 }
 
 function resetEncounter(state: GameState): void {
+  state.bossLosses = 0;
   state.boss = null;
   state.enemies = [];
   state.enemyBullets = [];
@@ -660,6 +662,9 @@ function enterShatter(state: GameState): void {
   presentComms(state);
 }
 
+/** Rosefall ships' first shot. Was 0.85; eased with the dart gun so the second world is a step up, not a wall. */
+export const ROSE_OPENING_GUN = 1.1;
+
 /**
  * Seconds until a fresh grunt's first shot. Every ship fires. Rocks are asteroids and stay silent,
  * except Tidehollow's urchin pods and Hollow Drift's vein chunks, which spit. Rosefall and Umbral
@@ -667,7 +672,7 @@ function enterShatter(state: GameState): void {
  */
 export function openingGun(sector: number, shape: EnemyShape): number {
   if (shape === 'rock') return sector === 2 || sector === 3 ? 1.6 : 999;
-  if (sector === 1 && (shape === 'saucer' || shape === 'dart' || shape === 'cruiser')) return 0.85;
+  if (sector === 1 && (shape === 'saucer' || shape === 'dart' || shape === 'cruiser')) return ROSE_OPENING_GUN;
   if (sector === 5 && (shape === 'cruiser' || shape === 'carrier')) return 1.05;
   if (shape === 'weaver') return 0.7;
   if (shape === 'mine') return 1;
@@ -768,6 +773,39 @@ function spawnHangarDoor(state: GameState): void {
     beamDir: 1,
     burned: false,
   };
+}
+
+/**
+ * Base hit points for a sector's boss or mini-boss, before threat scaling. Endless uses the
+ * same table without the campaign scale.
+ */
+export function bossPool(sector: number, mini: boolean): number {
+  if (mini) return 42 + sector * 6;
+  return sector === 2 ? 90 : 64 + sector * 12;
+}
+
+/**
+ * Campaign bosses carry more health than the shared pool: at the pool they fell in 2 to 11
+ * seconds of fighting, before most of their attacks had been seen. Mini-bosses get less of a
+ * raise, since losing to one still sends the pilot back to the sector's first wave.
+ */
+export const CAMPAIGN_BOSS_SCALE = 2.5;
+export const CAMPAIGN_MINI_SCALE = 1.5;
+/**
+ * Each retry in a row at a sector boss takes this share off its health, down to the floor,
+ * which is the old pool. The longer fight is for pilots who can take it; nobody is walled by it.
+ */
+export const BOSS_MERCY_STEP = 0.15;
+export const BOSS_MERCY_FLOOR = 0.4;
+
+/** Share of a sector boss's health left after `losses` retries in a row. */
+export function bossMercy(losses: number): number {
+  return Math.max(BOSS_MERCY_FLOOR, 1 - BOSS_MERCY_STEP * Math.max(0, Math.floor(losses)));
+}
+
+export function campaignBossHp(sector: number, mini: boolean, losses = 0): number {
+  if (mini) return Math.round(bossPool(sector, true) * CAMPAIGN_MINI_SCALE);
+  return Math.round(bossPool(sector, false) * CAMPAIGN_BOSS_SCALE * bossMercy(losses));
 }
 
 export function spawnBoss(state: GameState, name: string, hp: number): void {
@@ -926,6 +964,8 @@ function tickShatter(state: GameState, dt: number): void {
 /** Waves in one story sector. The mini-boss sits after the fifth, then five more, then the boss. */
 export const SECTOR_WAVE_COUNT = 10;
 export const SECTOR_MINIBOSS_WAVE = 5;
+/** Checkpoint wave that means "at the sector boss": one past the last wave. */
+export const SECTOR_BOSS_CHECKPOINT = SECTOR_WAVE_COUNT + 1;
 /** Grunts in the Shatter Belt transit before Vera's quiet line. Was 12. */
 export const SHATTER_TRANSIT_GOAL = 24;
 
@@ -1171,9 +1211,9 @@ export function tickCampaign(state: GameState, dt: number): void {
     }
     if (presentComms(state)) return;
     // Mini-bosses use the sector's `mini` name and a smaller pool. Swap the painted sprite later without changing this handoff.
-    if (state.campaignStage === 'miniboss') spawnBoss(state, place.mini, 42 + state.campaignSector * 6);
+    if (state.campaignStage === 'miniboss') spawnBoss(state, place.mini, campaignBossHp(state.campaignSector, true));
     else if (hangar) spawnHangarDoor(state);
-    else spawnBoss(state, place.boss, state.campaignSector === 2 ? 90 : 64 + state.campaignSector * 12);
+    else spawnBoss(state, place.boss, campaignBossHp(state.campaignSector, false, state.bossLosses));
     if (state.campaignStage === 'boss') state.campaignBriefed = false;
     return;
   }
@@ -1261,6 +1301,10 @@ export function tickCampaign(state: GameState, dt: number): void {
   state.campaignStage = 'boss';
   state.campaignBriefed = false;
   state.waveSpawned = 0;
+  // The boss has its own checkpoint: losing to it retries the fight, not the five waves before it.
+  state.bossLosses = 0;
+  markCheckpoint(state, 'sector', state.campaignSector);
+  if (state.checkpoint) state.checkpoint.wave = SECTOR_BOSS_CHECKPOINT;
 }
 
 /**
@@ -1659,15 +1703,21 @@ export function clearCampaignRun(state: GameState): void {
   stripMods(state);
 }
 
-/** Start the saved sector, belt, or finale, then put the checkpoint stats back. */
+/**
+ * Start the saved sector, belt, or finale, then put the checkpoint stats back.
+ * Lives are the exception: a retry always starts with all of them. The checkpoint used to
+ * hand back the lives it was reached with, so a pilot who arrived on the last life replayed
+ * every attempt on one life.
+ */
 export function resumeCheckpoint(state: GameState, saved: CampaignCheckpoint): void {
+  const losses = state.bossLosses;
   if (saved.kind === 'finale') beginFinale(state, saved.wave ?? 1);
   else if (saved.kind === 'breakout') beginBreakout(state);
   else if (saved.kind === 'shatter') beginShatter(state, saved.sector);
   else beginCampaign(state, saved.sector);
   state.score = saved.score;
   state.ammo = saved.ammo;
-  state.lives = saved.lives;
+  state.lives = START_LIVES;
   // The earned shield comes back with the sector's upgrades. A held power-up shield carries over
   // and is never turned into a permanent upgrade.
   if (saved.kind === 'finale') {
@@ -1676,17 +1726,27 @@ export function resumeCheckpoint(state: GameState, saved: CampaignCheckpoint): v
   } else {
     state.shieldHits = Math.min(state.modShield ? 2 : 1, Math.max(saved.shieldHits, state.modShield ? 1 : 0));
   }
-  if (saved.kind === 'sector' && saved.wave != null && saved.wave > 1) state.campaignWave = saved.wave;
+  const atBoss = saved.kind === 'sector' && saved.wave != null && saved.wave >= SECTOR_BOSS_CHECKPOINT;
+  if (atBoss) {
+    // Straight to the boss: no sector opening lines, the last wave's threat, and the boss's own taunt.
+    clearComms(state);
+    state.campaignWave = SECTOR_WAVE_COUNT;
+    state.campaignStage = 'boss';
+    state.campaignBriefed = false;
+    state.waveSpawned = 0;
+    state.waveNoted = true;
+    state.bossLosses = losses + 1;
+  } else if (saved.kind === 'sector' && saved.wave != null && saved.wave > 1) state.campaignWave = saved.wave;
   state.ammoDoubled = saved.ammoDoubled === true || state.ammoDoubled;
   state.checkpoint = {
     kind: saved.kind,
     sector: saved.sector,
     score: saved.score,
     ammo: saved.ammo,
-    lives: saved.lives,
+    lives: START_LIVES,
     shieldHits: saved.shieldHits,
     ammoDoubled: state.ammoDoubled,
-    wave: state.campaignWave,
+    wave: atBoss ? SECTOR_BOSS_CHECKPOINT : state.campaignWave,
   };
 }
 

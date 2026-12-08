@@ -39,7 +39,8 @@ export function parseCheckpoint(raw: string | null): CampaignCheckpoint | null {
       lives: Math.max(0, Math.floor(lives)),
       shieldHits: Math.max(0, Math.floor(shieldHits)),
       ammoDoubled: value.ammoDoubled === true,
-      wave: Number.isFinite(value.wave) ? Math.min(10, Math.max(1, Math.floor(value.wave as number))) : 1,
+      // 1 to 10 are the sector's waves; 11 is the checkpoint at the sector boss.
+      wave: Number.isFinite(value.wave) ? Math.min(11, Math.max(1, Math.floor(value.wave as number))) : 1,
     };
   } catch {
     return null;

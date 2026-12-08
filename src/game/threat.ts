@@ -48,14 +48,35 @@ export interface ThreatScale {
   fire: number;
 }
 
+/** Endless: the wave after which the field keeps toughening, wave by wave, with no cap on hull. */
+export const OVERTIME_WAVE = 18;
+/** Extra hull per wave of overtime, as a share of the capped value. */
+export const OVERTIME_HP = 0.04;
+/** Extra fire rate per wave of overtime, and where that stops. */
+export const OVERTIME_FIRE = 0.01;
+export const OVERTIME_FIRE_CAP = 1.6;
+
+/**
+ * The capped curve tops out around wave 12 to 16 while the run's upgrades keep coming until
+ * about wave 50, so a run that survived the opening never ended. Overtime keeps the enemy
+ * side growing: hull without limit, fire rate up to a cap, speed not at all (a phone still
+ * has to be able to dodge it).
+ */
+export function overtimeScale(state: Pick<GameState, 'runKind' | 'wave'>): { hp: number; fire: number } {
+  if (state.runKind !== 'endless') return { hp: 1, fire: 1 };
+  const late = Math.max(0, Math.floor(state.wave) - OVERTIME_WAVE);
+  return { hp: 1 + OVERTIME_HP * late, fire: Math.min(OVERTIME_FIRE_CAP, 1 + OVERTIME_FIRE * late) };
+}
+
 export function threatScales(state: GameState): ThreatScale {
   const hp = Math.min(HP_CAP, progressFactor(state) * TIER_HP[fireRateTier(state)]);
-  // Endless loop twists push past the cap once the curve has topped out.
+  // Endless loop twists and overtime push past the cap once the curve has topped out.
   const twist = stateTwistScale(state);
+  const late = overtimeScale(state);
   return {
-    hp: hp * twist.hp,
+    hp: hp * twist.hp * late.hp,
     speed: (1 + (hp - 1) * 0.28) * twist.speed,
-    fire: (1 + (hp - 1) * 0.4) * twist.fire,
+    fire: (1 + (hp - 1) * 0.4) * twist.fire * late.fire,
   };
 }
 

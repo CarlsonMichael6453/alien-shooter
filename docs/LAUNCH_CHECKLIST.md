@@ -64,8 +64,9 @@ In `src/game/testBuild.ts`:
 
 ## 6. Store listing (Michael approves)
 
-- [ ] Privacy policy and support pages are written (`public/privacy.html`, `public/support.html`, live under `/alien-shooter/`). Replace their two TODO contact placeholders (email, mailing address), and decide whether to host copies on koiflame.com. The in-game Privacy screen still says "placeholder" for the publisher line.
-- [ ] Support email: `src/config.ts` still has the demo feedback inbox (`FEEDBACK_EMAIL`).
+- [x] Privacy policy and support pages are written (`public/privacy.html`, `public/support.html`, live under `/alien-shooter/`) with the contact email. The in-game Privacy screen names the publisher, the policy address and the contact email (`src/config.ts`).
+- [ ] Decide whether to host copies of the privacy and support pages on koiflame.com. If the address changes, update `PRIVACY_URL` in `src/config.ts`.
+- [x] Support email: `FEEDBACK_EMAIL` in `src/config.ts` is the address Michael confirmed (December 7, 2026). It is also on both pages.
 - [ ] Age rating questionnaires (Apple and Google), category, description, keywords.
 - [ ] Screenshots (iPhone 6.7" 1290x2796, 6.5" 1284x2778, Android 1080x1920): `npm run store:shots`.
 - [ ] App Store preview video, 15-30 seconds, cut from the trailer.
@@ -74,7 +75,7 @@ In `src/game/testBuild.ts`:
 
 ## 7. Other launch blockers (tracked elsewhere)
 
-- [ ] Sound in the phone apps (the web audio engine does not run natively yet).
+- [x] Sound in the phone apps: iOS and Android play the game's own sounds from rendered files (`src/audio/engine.native.ts`).
 - [ ] Real-phone play-through before public release.
 
 ## 8. Submit

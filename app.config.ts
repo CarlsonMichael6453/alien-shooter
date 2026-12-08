@@ -40,6 +40,9 @@ const config: ExpoConfig = {
   plugins: [
     ['expo-screen-orientation', { initialOrientation: 'PORTRAIT_UP' }],
     'expo-system-ui',
+    // Launch screen: the ship badge on the game's own dark ground. Without this the app opens on a white screen.
+    // It only shows in preview and production builds, not in Expo Go or a development build.
+    ['expo-splash-screen', { backgroundColor: '#070B14', image: './assets/splash-icon.png', imageWidth: 260 }],
     // Purchases: react-native-purchases links itself. This only changes the Android launchMode so a Play purchase isn't cancelled.
     './plugins/withAndroidLaunchMode',
   ],
