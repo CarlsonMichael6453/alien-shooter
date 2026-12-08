@@ -54,6 +54,15 @@ jobs:
           node scripts/credits-perf.cjs
           node scripts/credits-check.cjs
 
+      # Reads the words on every screen of the built game: text shown as typed ("GAME\nOVER") fails here.
+      - name: Screen text check
+        if: github.event_name == 'pull_request'
+        run: |
+          export SCREENS_URL=http://127.0.0.1:4176/alien-shooter/
+          export CHROME_PATH=$(command -v google-chrome || echo /opt/google/chrome/chrome)
+          curl -sf "$SCREENS_URL" > /dev/null || { PORT=4176 node scripts/preview-web.js > /tmp/preview2.log 2>&1 & sleep 3; }
+          node scripts/screen-text-check.cjs
+
       - name: Upload web export
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4

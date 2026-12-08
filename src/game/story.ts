@@ -12,6 +12,14 @@ export const STORY = {
   playerCall: 'Scout',
 } as const;
 
+/**
+ * The name on the last row of the sector list. Until that stage is open the row gives
+ * nothing away: her name at the foot of the list would spoil the turn in the story.
+ */
+export function finaleRowName(open: boolean): string {
+  return open ? STORY.vera : '???';
+}
+
 export type VeraMood = 'neutral' | 'smiling' | 'worried';
 
 export interface VeraLine {

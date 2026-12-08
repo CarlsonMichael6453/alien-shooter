@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SHATTER, STORY, STORY_SECTORS, INTRO_TEXT, PROLOGUE_LINES, TRANSMISSION_LINE } from '../game/story';
+import { SHATTER, STORY, STORY_SECTORS, INTRO_TEXT, PROLOGUE_LINES, TRANSMISSION_LINE, finaleRowName } from '../game/story';
 import { TypedBlock, useTypedLine } from './typedLine';
 import { skipAction, useSkipKeys } from './skip';
 import { veraPortrait } from './veraPortrait';
@@ -192,8 +192,9 @@ export function SectorSelect({
           </View>
         );
       })}
-      <Pressable accessibilityRole="button" disabled={!all && !finale} onPress={onFinale} style={styles.row}>
-        <Text style={[styles.rowText, all || finale ? null : styles.locked]}>{STORY.vera}</Text>
+      {/* The last stage keeps its name to itself until it is open: see finaleRowName. */}
+      <Pressable accessibilityRole="button" accessibilityLabel={all || finale ? STORY.vera : 'Locked'} disabled={!all && !finale} onPress={onFinale} style={styles.row}>
+        <Text style={[styles.rowText, all || finale ? null : styles.locked]}>{finaleRowName(all || finale)}</Text>
       </Pressable>
       <Pressable accessibilityRole="button" onPress={onClose} style={styles.row}><Text style={styles.hint}>Back</Text></Pressable>
       </ScrollView>

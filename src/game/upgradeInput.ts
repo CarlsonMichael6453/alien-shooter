@@ -24,6 +24,16 @@ const KEY_INDEX: Record<string, number> = {
   KeyB: 2,
 };
 
+/**
+ * The highlighted card after the number of cards changes. A two-pick day drops from three
+ * cards to two after the first choice: a highlight left on the third would point at
+ * nothing, and Enter or A would then pick nothing.
+ */
+export function clampFocus(index: number, count: number): number {
+  if (count <= 0 || !Number.isFinite(index)) return 0;
+  return Math.min(Math.max(0, Math.floor(index)), count - 1);
+}
+
 export function upgradeIndexFromKey(code: string, count: number): number | null {
   const index = KEY_INDEX[code];
   if (index == null || index < 0 || index >= count) return null;

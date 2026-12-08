@@ -162,7 +162,7 @@ export function createPurchasesService({ sdk, apiKey }: PurchasesServiceOptions)
         try {
           apply(await sdk.restore());
         } catch (error) {
-          if (error instanceof PurchaseSdkError && error.kind === 'cancelled') return { kind: 'failed', message: 'Restore was cancelled.' };
+          if (error instanceof PurchaseSdkError && error.kind === 'cancelled') return { kind: 'failed', message: 'Restore was canceled.' };
           return { kind: 'failed', message: "Couldn't restore purchases. Try again in a moment." };
         }
         const count = ownedShipCount(state.owned);

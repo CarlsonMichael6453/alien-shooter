@@ -377,7 +377,7 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
             Feedback opens your mail app. That message leaves the device only if you send it. Vibration, if you leave it on, stays on the phone.
           </Text>
           <Text style={styles.body}>
-            Premium ships are bought through Apple or Google. RevenueCat records each purchase against an anonymous id so Restore purchases works. It is not tied to your name, and nothing else is sent.
+            Premium ships are bought through Apple or Google. RevenueCat records each purchase against an anonymous ID so Restore purchases works. It is not tied to your name, and nothing else is sent.
           </Text>
           <Text style={styles.body}>
             Azhurel is published by {PUBLISHER}. The full policy is at {PRIVACY_URL}. Questions: {FEEDBACK_EMAIL}.

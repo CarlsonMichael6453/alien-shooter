@@ -44,11 +44,11 @@ const SPECIALS: Entry[] = [
   { day: '02-02', name: 'Same Day Again', world: RIME, rules: { homeTurf: true, picks: 2 }, note: 'The same world, over and over.' },
   { day: '02-14', name: 'Two Hearts', world: ROSE, rules: { lives: 2, drops: 'wingman', kit: ['wingman'] }, note: 'Nobody flies alone today.' },
   { day: '02-22', name: 'Twos Day', world: ROSE, rules: { lives: 2, picks: 2, score: 2 }, note: 'Two of everything.' },
-  { day: '02-29', name: 'Leap Day', world: RIME, rules: { score: 4, drops: 'warp', kit: ['warp'], picks: 2 }, note: 'Comes round once every four years.' },
+  { day: '02-29', name: 'Leap Day', world: RIME, rules: { score: 4, drops: 'warp', kit: ['warp'], picks: 2 }, note: 'Comes around once every four years.' },
   { day: '03-03', name: 'Triple Threat', world: UMBRAL, rules: { twists: ['hulls', 'bullets', 'fuse'], score: 3 }, note: 'Three twists from the first wave.' },
   { day: '03-14', name: 'Pi Day', world: DRIFT, rules: { score: 3.14, mix: 'saucers', noUpgrades: true }, note: 'Circles, all the way down.' },
   { day: '03-17', name: 'Lucky Day', world: TIDE, rules: { boons: ['lucky', 'lucky'], dropRate: 2 }, note: 'Everything falls your way.' },
-  { day: '04-01', name: "Fools' Parade", world: UMBRAL, rules: { reverse: true, mix: 'saucers', ammo: 'free' }, note: 'Nothing today is the right way round.' },
+  { day: '04-01', name: "Fools' Parade", world: UMBRAL, rules: { reverse: true, mix: 'saucers', ammo: 'free' }, note: 'Nothing today is the right way around.' },
   { day: '04-12', name: 'First Flight', world: CINDER, rules: { noUpgrades: true, score: 2, kit: ['shield'] }, note: 'One ship, as it left the hangar.' },
   { day: '04-22', name: 'Home World', world: TIDE, rules: { homeTurf: true, fortress: true }, note: 'One world, well defended.' },
   { day: '05-05', name: 'High Five', world: CINDER, rules: { twists: ['hulls', 'bullets', 'swarm', 'fuse', 'tide'], score: 2.5, picks: 2 }, note: 'Five for five.' },
@@ -142,7 +142,7 @@ const EVENTS: EventDef[] = [
   {
     name: 'Harvest Haul',
     days: [
-      { day: '09-22', name: 'Equal Night', world: DRIFT, rules: { bossHp: 2, bossScore: 2, picks: 2 }, note: 'The autumn equinox.' },
+      { day: '09-22', name: 'Equal Night', world: DRIFT, rules: { bossHp: 2, bossScore: 2, picks: 2 }, note: 'The fall equinox.' },
       { day: '09-23', name: 'Ore Rush', world: DRIFT, rules: { rush: true, kit: ['shield', 'laser', 'missiles'] } },
       { day: '09-24', name: 'Motherlode', world: DRIFT, rules: { score: 1.5, twists: ['hulls', 'swarm'] } },
       { day: '09-25', name: 'Haulers', world: DRIFT, rules: { mix: 'cruisers', ammo: 'rich', twists: ['hulls'] } },

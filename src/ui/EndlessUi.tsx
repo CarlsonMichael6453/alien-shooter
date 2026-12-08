@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, ClipPath, Defs, Ellipse, G, Line, Path, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { upgradeDef, type UpgradeId } from '../game/runUpgrades';
-import { padDirHeld, padNavOwns, padSouthHeld, upgradeIndexFromKey, upgradeIndexFromPad } from '../game/upgradeInput';
+import { clampFocus, padDirHeld, padNavOwns, padSouthHeld, upgradeIndexFromKey, upgradeIndexFromPad } from '../game/upgradeInput';
 import { formatMultiplier } from '../game/streak';
 import { dateLabel } from '../game/daily';
 import { dailyRun, dailySummary } from '../game/dailyCalendar';
@@ -148,6 +148,11 @@ export function UpgradePick({ run, onChoose }: { run: RunHud; onChoose: (index: 
   const chooseRef = useRef(onChoose);
   chooseRef.current = onChoose;
   const count = offer.length;
+  // On a two-pick day the cards go from three to two after the first choice. Keep the
+  // highlight on a card that is still there, or Enter and A would pick nothing.
+  useEffect(() => {
+    setFocus((i) => clampFocus(i, count));
+  }, [count]);
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const onKey = (event: KeyboardEvent) => {
