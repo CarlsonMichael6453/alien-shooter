@@ -3,6 +3,8 @@ import { SHATTER, STORY, STORY_SECTORS } from './story';
 import type { CampaignCheckpoint, GameState } from './types';
 
 export const CHECKPOINT_KEY = 'alien-shooter:campaign-checkpoint';
+/** Most losses in a row a checkpoint keeps count of. Easing bottoms out long before this. */
+export const MAX_BOSS_LOSSES = 20;
 
 export function markCheckpoint(state: GameState, kind: CampaignCheckpoint['kind'], sector: number): void {
   state.checkpoint = {
@@ -31,6 +33,7 @@ export function parseCheckpoint(raw: string | null): CampaignCheckpoint | null {
     if (sector == null || score == null || ammo == null || lives == null || shieldHits == null) return null;
     const place = Math.max(0, Math.floor(sector));
     if (value.kind === 'sector' && place >= STORY_SECTORS.length) return null;
+    const losses = Number.isFinite(value.losses) ? Math.min(MAX_BOSS_LOSSES, Math.max(0, Math.floor(value.losses as number))) : 0;
     return {
       kind: value.kind,
       sector: place,
@@ -41,6 +44,7 @@ export function parseCheckpoint(raw: string | null): CampaignCheckpoint | null {
       ammoDoubled: value.ammoDoubled === true,
       // 1 to 10 are the sector's waves; 11 is the checkpoint at the sector boss.
       wave: Number.isFinite(value.wave) ? Math.min(11, Math.max(1, Math.floor(value.wave as number))) : 1,
+      ...(losses > 0 ? { losses } : {}),
     };
   } catch {
     return null;
