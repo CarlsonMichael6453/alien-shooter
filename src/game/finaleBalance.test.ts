@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { createGame, idleIntent, step } from './logic';
 import { scaledHp } from './threat';
 import {
+  FINALE_LIST_AMMO,
   FINALE_MERCY_STEP,
   FINALE_POWERS,
   FINALE_STAGES,
@@ -122,6 +123,22 @@ describe('the finale builds', () => {
     assert.equal(state.checkpoint?.wave, 5);
     assert.equal(state.checkpoint?.losses, undefined, 'the new stage\u2019s checkpoint starts its own count');
     assert.equal(untilBoss(state).maxHp, scaledHp(finaleStageHp(5, 0), state));
+  });
+
+  it('opens a finale started from the world list with enough rounds for the long stages', () => {
+    const fresh = createGame(390, 700);
+    assert.ok(fresh.ammo < FINALE_LIST_AMMO, 'a first run starts with less');
+    beginFinale(fresh);
+    assert.equal(fresh.ammo, FINALE_LIST_AMMO);
+    assert.equal(fresh.checkpoint?.ammo, FINALE_LIST_AMMO, 'a retry gets the same stock');
+    // A pilot who brings more keeps it, and a saved checkpoint keeps its own count.
+    const rich = createGame(390, 700);
+    rich.ammo = 5000;
+    beginFinale(rich);
+    assert.equal(rich.ammo, 5000);
+    const saved = createGame(390, 700);
+    resumeCheckpoint(saved, { kind: 'finale', sector: 5, score: 10, ammo: 86, lives: 3, shieldHits: 0, wave: 3 });
+    assert.equal(saved.ammo, 86);
   });
 
   it('does not carry losses at a world boss into the finale', () => {

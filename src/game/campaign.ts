@@ -546,6 +546,11 @@ export const FINALE_STAGE_TEMPO = [1, 1, 1, 1, 1, 1, 1.25] as const;
 export function finaleTempo(stage: number): number {
   return FINALE_STAGE_TEMPO[Math.max(1, Math.min(FINALE_STAGES, Math.floor(stage))) - 1];
 }
+/**
+ * Rounds a finale started from the world list opens with, at least. Pilots who fly in through
+ * the worlds bring thousands; the first-run stock would run dry against the later stages.
+ */
+export const FINALE_LIST_AMMO = 1000;
 /** Short quiet beat between finale stages, after Vera's line and the pilot's exit. */
 export const FINALE_STAGE_BREAK = 1.2;
 /** Seconds between Red Nova bursts. */
@@ -630,6 +635,8 @@ export function beginFinale(state: GameState, stage = 1): void {
   state.time = 0;
   state.score = 0;
   state.lives = state.lives > 0 ? state.lives : 3;
+  // A retry or Continue sets the saved count after this (resumeCheckpoint).
+  state.ammo = Math.max(state.ammo, FINALE_LIST_AMMO);
   state.introText = `${STORY.vera} and the ${STORY.engine}.`;
   state.introTimer = 0.4;
   state.sectorBanner = 0.4;
