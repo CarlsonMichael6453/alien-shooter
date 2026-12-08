@@ -167,10 +167,19 @@ async function main() {
   await browser.close();
 
   for (const { name, text } of seen) console.log(`\n=== ${name}\n${text}`);
-  // One notice that carries every screen's words, so they can be read from the checks page.
-  const sheet = seen.map(({ name, text }) => `[${name}] ${text.replace(/\n/g, ' / ')}`).join('\n');
-  const escaped = sheet.slice(0, 60000).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
-  console.log(`::notice title=What the screens say::${escaped}`);
+  // Notices that carry every screen's words, so they can be read from the checks page.
+  // GitHub cuts a notice off near 4,000 characters and keeps ten a step, so screens share notices.
+  const sheets = [];
+  for (const { name, text } of seen) {
+    const line = `[${name}] ${text.replace(/\n/g, ' / ')}`.slice(0, 3400);
+    const last = sheets.length - 1;
+    if (last >= 0 && sheets[last].length + line.length + 1 <= 3400) sheets[last] += `\n${line}`;
+    else sheets.push(line);
+  }
+  sheets.slice(0, 9).forEach((sheet, index) => {
+    const escaped = sheet.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+    console.log(`::notice title=What the screens say (${index + 1} of ${Math.min(sheets.length, 9)})::${escaped}`);
+  });
   if (problems.length > 0) {
     for (const problem of problems) console.log(`::error title=Screen text::${problem.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')}`);
     throw new Error(`${problems.length} problem(s) in the text on screen:\n${problems.join('\n')}`);
