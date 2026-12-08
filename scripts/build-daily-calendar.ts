@@ -95,7 +95,7 @@ const EVENTS: EventDef[] = [
     name: 'Spring Bloom',
     days: [
       { day: '03-20', name: 'Equinox', world: ROSE, rules: { fire: 1.5, twists: ['fuse'] }, note: 'Both sides fire faster.' },
-      { day: '03-21', name: 'First Bloom', world: ROSE, rules: { drops: 'shield', dropRate: 2 } },
+      { day: '03-21', name: 'First Bloom', world: ROSE, rules: { kit: ['shield', 'shield'], dropRate: 2 } },
       { day: '03-22', name: 'Pollen Drift', world: ROSE, rules: { mix: 'saucers', twists: ['swarm'] } },
       { day: '03-23', name: 'Thorn Season', world: ROSE, rules: { mix: 'darts', kit: ['shield'] } },
       { day: '03-24', name: 'Rose Guard', world: ROSE, rules: { fortress: true, twists: ['bullets'] } },
@@ -167,12 +167,23 @@ const EVENTS: EventDef[] = [
 
 // ---------------------------------------------------------------- ordinary days
 
-/** Start worlds through each season, in a six-day turn. */
+/**
+ * Start worlds through each season, in a six-day turn. A season opens in its own world two
+ * days in six and in four of the other five once each, so over a year every world opens
+ * equally often.
+ *
+ * Hollow Drift, Rime Expanse and Umbral Deep are harder places to start: a run that opens
+ * there meets the late worlds before it has any upgrades, and a bot lasted half as long.
+ * Every season has exactly three of them in its six days. (Winter used to be all three and
+ * spring none, which made a winter of runs that ended twice as fast as spring's.) The world
+ * a season leaves out is the one that keeps that count: winter and autumn each drop a hard
+ * one, spring and summer a gentle one.
+ */
 const SEASONS: Array<{ name: string; from: string; worlds: number[] }> = [
-  { name: 'winter', from: '12-21', worlds: [RIME, UMBRAL, RIME, DRIFT, RIME, UMBRAL] },
-  { name: 'spring', from: '03-20', worlds: [ROSE, TIDE, ROSE, CINDER, ROSE, TIDE] },
-  { name: 'summer', from: '06-21', worlds: [CINDER, TIDE, CINDER, ROSE, CINDER, TIDE] },
-  { name: 'autumn', from: '09-22', worlds: [DRIFT, UMBRAL, DRIFT, RIME, DRIFT, UMBRAL] },
+  { name: 'winter', from: '12-21', worlds: [RIME, TIDE, UMBRAL, ROSE, RIME, CINDER] },
+  { name: 'spring', from: '03-20', worlds: [ROSE, DRIFT, TIDE, UMBRAL, ROSE, RIME] },
+  { name: 'summer', from: '06-21', worlds: [CINDER, UMBRAL, TIDE, DRIFT, CINDER, RIME] },
+  { name: 'autumn', from: '09-22', worlds: [DRIFT, ROSE, UMBRAL, CINDER, DRIFT, TIDE] },
 ];
 
 /** Six short words for each world, so a signature can open there six times a year under six names. */
@@ -191,9 +202,15 @@ const WORLD_WORDS: string[][] = [
  *   hard     the rule is the challenge: no twist, and a turn through "nothing" and one
  *            power-up in the first slot.
  *   even     a turn through "no twist" and each single twist.
- *   generous the rule helps the pilot: always one twist, sometimes two.
+ *   generous the rule helps the pilot a little: one twist.
+ *   lavish   the rule helps the pilot a lot: two twists.
+ *
+ * The weights come from a bot playing all 366 days, not from how a rule sounds. It lasted
+ * about as long on a generous day with one twist as on a plain day, and half as long with
+ * two, so only the rules it could not lose with (a shield every wave, two upgrade picks,
+ * faster guns) carry a pair. Dart waves sounded hard and played even.
  */
-type Weight = 'hard' | 'even' | 'generous';
+type Weight = 'hard' | 'even' | 'generous' | 'lavish';
 
 interface Signature {
   noun: string;
@@ -221,12 +238,13 @@ const SIGNATURES: Signature[] = [
   { noun: 'Lances', weight: 'even', rules: { drops: 'laser' } },
   { noun: 'Rapid Fire', weight: 'even', rules: { drops: 'rapid' } },
   { noun: 'Bombardment', weight: 'even', rules: { drops: 'bomb' } },
-  { noun: 'Bulwark', weight: 'even', rules: { drops: 'shield' } },
+  // Not "every power-up is a shield": a bot could not lose that day in 45 minutes. See the check below.
+  { noun: 'Bulwark', weight: 'generous', rules: { kit: ['shield', 'shield', 'shield'] } },
   { noun: 'Squadron', weight: 'even', rules: { drops: 'wingman' } },
   { noun: 'Slipstream', weight: 'even', rules: { drops: 'warp' } },
   { noun: 'Salvo', weight: 'even', rules: { drops: 'missiles' } },
   // Every wave is one kind of ship.
-  { noun: 'Dart Swarm', weight: 'hard', rules: { mix: 'darts' } },
+  { noun: 'Dart Swarm', weight: 'even', rules: { mix: 'darts' } },
   { noun: 'Saucers', weight: 'even', rules: { mix: 'saucers' } },
   { noun: 'Ironclads', weight: 'even', rules: { mix: 'cruisers' } },
   // Higher stakes.
@@ -240,19 +258,19 @@ const SIGNATURES: Signature[] = [
   { noun: 'Backtrack', weight: 'even', rules: { reverse: true } },
   { noun: 'Home Turf', weight: 'even', rules: { homeTurf: true } },
   // Help for the pilot.
-  { noun: 'Double Deck', weight: 'generous', rules: { picks: 2 } },
+  { noun: 'Double Deck', weight: 'lavish', rules: { picks: 2 } },
   { noun: 'Open Fire', weight: 'generous', rules: { ammo: 'free' } },
   { noun: 'Windfall', weight: 'generous', rules: { dropRate: 2 } },
-  { noun: 'Fortress', weight: 'generous', rules: { fortress: true } },
-  { noun: 'Overdrive', weight: 'generous', rules: { fire: 1.5 } },
+  { noun: 'Fortress', weight: 'lavish', rules: { fortress: true } },
+  { noun: 'Overdrive', weight: 'lavish', rules: { fire: 1.5 } },
   { noun: 'Bounty', weight: 'generous', rules: { ammo: 'rich' } },
   { noun: 'Full Rack', weight: 'generous', rules: (turn) => ({ kit: RACKS[turn % RACKS.length] }) },
   // A head start: one upgrade already fitted.
   { noun: 'Broadside', weight: 'generous', rules: { boons: ['wide'] } },
   { noun: 'Skewer', weight: 'generous', rules: { boons: ['pierce'] } },
   { noun: 'Hair Trigger', weight: 'generous', rules: { boons: ['overclock'] } },
-  { noun: 'Magnet', weight: 'generous', rules: { boons: ['magnet'] } },
-  { noun: 'Battery', weight: 'generous', rules: { boons: ['battery'] } },
+  { noun: 'Magnet', weight: 'lavish', rules: { boons: ['magnet'] } },
+  { noun: 'Battery', weight: 'lavish', rules: { boons: ['battery'] } },
   { noun: 'Lucky Break', weight: 'generous', rules: { boons: ['lucky'] } },
   { noun: 'Long Burn', weight: 'generous', rules: { boons: ['extend'] } },
   { noun: 'Hoard', weight: 'generous', rules: { boons: ['magazine'] } },
@@ -260,18 +278,22 @@ const SIGNATURES: Signature[] = [
 ];
 
 const SINGLE: TwistId[][] = [['hulls'], ['bullets'], ['swarm'], ['fuse'], ['tide']];
+// Hulls, swarm and fuse add to the fight; bullets and tide only speed it up. A pair is one of
+// each: two of the first kind together (tougher ships, and more of them) halved the bot's run.
 const PAIRS: TwistId[][] = [
-  ['hulls', 'swarm'],
-  ['bullets', 'fuse'],
+  ['hulls', 'bullets'],
   ['swarm', 'tide'],
-  ['hulls', 'fuse'],
-  ['bullets', 'tide'],
+  ['fuse', 'bullets'],
+  ['hulls', 'tide'],
+  ['swarm', 'bullets'],
+  ['fuse', 'tide'],
 ];
 const STARTERS: PowerKind[] = ['shield', 'laser', 'missiles', 'rapid', 'wingman', 'bomb', 'warp'];
 const EXTRAS: Record<Weight, Rules[]> = {
   hard: [{}, ...STARTERS.map((kind) => ({ kit: [kind] }))],
   even: [{}, ...SINGLE.map((twists) => ({ twists }))],
-  generous: [...SINGLE, ...PAIRS].map((twists) => ({ twists })),
+  generous: SINGLE.map((twists) => ({ twists })),
+  lavish: PAIRS.map((twists) => ({ twists })),
 };
 
 // ---------------------------------------------------------------- build
@@ -387,6 +409,12 @@ for (const day of ALL_DAYS) {
 }
 
 if (entries.length !== 366) throw new Error(`expected 366 days, built ${entries.length}`);
+// A day of nothing but shields does not end: a mid-skill bot that lasts 16 minutes of regular
+// Endless was still flying after 45 on seven of ten such days, two opening twists and all.
+// A daily run has to be losable, so shields come as a kit or a rule, never as every drop.
+for (const entry of entries) {
+  if (entry.rules.drops === 'shield') throw new Error(`${entry.day} ${entry.name}: a day of only shields never ends`);
+}
 
 // ---------------------------------------------------------------- write
 

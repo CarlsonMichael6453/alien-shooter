@@ -143,22 +143,41 @@ describe('daily calendar', () => {
     assert.ok(worldOf('Frostfall').has(4));
   });
 
-  it('opens ordinary days in the worlds of their season', () => {
+  it('leans each season on its own world without piling the hard starts into one season', () => {
     const ordinary = (from: string, to: string) => entries.filter((entry) => !entry.event && entry.day >= from && entry.day <= to);
-    const worlds = (from: string, to: string) => new Set(ordinary(from, to).map((entry) => entry.world));
-    assert.deepEqual([...worlds('01-02', '03-19')].sort(), [3, 4, 5], 'winter: Rime Expanse, Umbral Deep, Hollow Drift');
-    assert.deepEqual([...worlds('03-27', '06-04')].sort(), [0, 1, 2], 'spring: Rosefall, Tidehollow, Cinder Reach');
-    assert.deepEqual([...worlds('06-28', '09-21')].sort(), [0, 1, 2], 'summer: Cinder Reach, Tidehollow, Rosefall');
-    assert.deepEqual([...worlds('09-29', '12-19')].sort(), [3, 4, 5], 'autumn: Hollow Drift, Umbral Deep, Rime Expanse');
-    const most = (from: string, to: string) => {
+    const tally = (from: string, to: string) => {
       const count = new Map<number, number>();
       for (const entry of ordinary(from, to)) count.set(entry.world, (count.get(entry.world) ?? 0) + 1);
-      return [...count.entries()].sort((a, b) => b[1] - a[1])[0][0];
+      return count;
     };
-    assert.equal(most('01-02', '03-19'), 4);
-    assert.equal(most('03-27', '06-04'), 1);
-    assert.equal(most('06-28', '09-21'), 0);
-    assert.equal(most('09-29', '12-19'), 3);
+    // Hollow Drift, Rime Expanse and Umbral Deep are the harder worlds to open in.
+    const HARD = [3, 4, 5];
+    const seasons: Array<[string, string, string, number, number]> = [
+      ['winter', '01-02', '03-19', 4, 3],
+      ['spring', '03-27', '06-04', 1, 0],
+      ['summer', '06-28', '09-21', 0, 1],
+      ['autumn', '09-29', '12-19', 3, 4],
+    ];
+    for (const [name, from, to, home, leftOut] of seasons) {
+      const count = tally(from, to);
+      const days = ordinary(from, to).length;
+      const most = [...count.entries()].sort((a, b) => b[1] - a[1])[0][0];
+      assert.equal(most, home, `${name} opens in its own world most often`);
+      assert.ok(!count.has(leftOut), `${name} leaves world ${leftOut} out`);
+      assert.equal(count.size, 5, `${name} visits five worlds`);
+      const hard = HARD.reduce((sum, world) => sum + (count.get(world) ?? 0), 0) / days;
+      assert.ok(hard > 0.4 && hard < 0.6, `${name}: ${Math.round(hard * 100)}% of its days open in a hard world`);
+    }
+    // Over the year no world opens much more often than another.
+    const year = new Map<number, number>();
+    for (const entry of entries) year.set(entry.world, (year.get(entry.world) ?? 0) + 1);
+    const counts = [...year.values()];
+    assert.equal(counts.length, 6);
+    assert.ok(Math.max(...counts) - Math.min(...counts) <= 16, `worlds open ${counts.join(', ')} times`);
+  });
+
+  it('has no day of nothing but shields, which a run cannot lose', () => {
+    for (const entry of entries) assert.notEqual(entry.rules.drops, 'shield', `${entry.day} ${entry.name}`);
   });
 
   it('brings the same run round every year, with new ships and drops', () => {
@@ -190,7 +209,7 @@ describe('run rules text', () => {
     assert.deepEqual(lines({ homeTurf: true }), ['The run never leaves Rime Expanse']);
     assert.deepEqual(lines({ reverse: true }), ['The worlds run backwards']);
     assert.deepEqual(lines({ mix: 'darts' }), ['Every wave is darts']);
-    assert.deepEqual(lines({ drops: 'laser' }), ['Every power-up is a laser']);
+    assert.deepEqual(lines({ drops: 'laser' }), ['Power-ups are only lasers and shields']);
     assert.deepEqual(lines({ lives: 1, score: 2 }), ['One life', 'Double score']);
     assert.deepEqual(lines({ lives: 2, score: 1.5 }), ['Two lives', 'Score x1.5']);
     assert.deepEqual(lines({ score: 3.14 }), ['Score x3.14']);
@@ -205,8 +224,10 @@ describe('run rules text', () => {
     assert.deepEqual(lines({ fortress: true }), ['Your shield comes back every wave']);
     assert.deepEqual(lines({ bossHp: 2, bossScore: 2 }), ['Bosses have double health and pay double points']);
     assert.deepEqual(lines({ kit: ['shield', 'laser', 'missiles'] }), ['Starts with a shield, a laser and a missile swarm']);
-    assert.deepEqual(lines({ drops: 'bomb' }), ['Every power-up is a bomb']);
-    assert.deepEqual(lines({ drops: 'wingman' }), ['Every power-up calls wingmen']);
+    assert.deepEqual(lines({ drops: 'bomb' }), ['Power-ups are only bombs and shields']);
+    assert.deepEqual(lines({ drops: 'wingman' }), ['Power-ups are only wingmen and shields']);
+    assert.deepEqual(lines({ drops: 'rapid' }), ['Power-ups are only rapid fire and shields']);
+    assert.deepEqual(lines({ drops: 'shield' }), ['Every power-up is a shield']);
     assert.deepEqual(lines({ kit: ['shield', 'shield'] }), ['Starts with two shields']);
     assert.deepEqual(lines({ kit: ['bomb', 'bomb', 'bomb'] }), ['Starts with three bombs']);
     assert.deepEqual(lines({ boons: ['wide'] }), ['Wide Shot already fitted']);

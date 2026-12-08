@@ -5,7 +5,7 @@ import { dailyRun, dailyTagline } from './dailyCalendar';
 import { explode } from './particles';
 import { perkShipId, perkStartShield } from './perks';
 import { createRng } from './rng';
-import { PLAIN_RULES, mixShape, type RunRules } from './runRules';
+import { PLAIN_RULES, mixShape, themedDrop, type RunRules } from './runRules';
 import { extraSlots, offerUpgrades, upgradeDef, type UpgradeId } from './runUpgrades';
 import { STORY_SECTORS } from './story';
 import { streakAfterHit, streakMultiplier } from './streak';
@@ -286,7 +286,7 @@ export function onEndlessBossDown(state: GameState, x: number, y: number, drop: 
   state.run.offerPending = !rules.noUpgrades;
   if ((state.run.upgrades.battery ?? 0) > 0) giveShield(state);
   explode(state, x, y, '#F4FBFF');
-  state.pickups.push({ id: state.nextId++, kind: rules.drops ?? drop, amount: 0, x, y: y + 40, vy: 70, r: 22, spin: 0 });
+  state.pickups.push({ id: state.nextId++, kind: themedDrop(rules, drop), amount: 0, x, y: y + 40, vy: 70, r: 22, spin: 0 });
 }
 
 export function openOffer(state: GameState): void {

@@ -20,7 +20,8 @@ import {
 } from './endless';
 import { createGame, fireBoost, idleIntent, step } from './logic';
 import { createRng } from './rng';
-import { PLAIN_RULES, makeRules, type RunRules } from './runRules';
+import { rollPower } from './enemies';
+import { PLAIN_RULES, makeRules, themedDrop, type RunRules } from './runRules';
 import { scaledHp } from './threat';
 import { stateTwistScale, twistScale } from './twists';
 import type { GameState } from './types';
@@ -121,15 +122,34 @@ describe('run rules in play', () => {
     assert.deepEqual(stateTwistScale(state), twistScale(['hulls', 'bullets', 'fuse', 'hulls']));
   });
 
-  it('makes every power-up the day’s kind, the boss’s drop included', () => {
+  it('makes every power-up the day’s kind or a shield, the boss’s drop included', () => {
     const state = withRules({ drops: 'laser' });
     state.powerCooldown = 0.1;
-    const seen = watch(state, 1500);
-    assert.deepEqual([...seen.powers], ['laser']);
+    const seen = watch(state, 6000);
+    assert.deepEqual([...seen.powers].sort(), ['laser', 'shield'], 'lasers, and the shields the roll would have sent anyway');
     const boss = withRules({ drops: 'laser' });
     boss.campaignStage = 'boss';
     onEndlessBossDown(boss, 100, 100, 'bomb');
     assert.equal(boss.pickups[boss.pickups.length - 1].kind, 'laser');
+    onEndlessBossDown(boss, 100, 100, 'shield');
+    assert.equal(boss.pickups[boss.pickups.length - 1].kind, 'shield');
+  });
+
+  it('swaps every rolled power-up but a shield for the day’s kind', () => {
+    const kinds = ['rapid', 'bomb', 'laser', 'shield', 'wingman', 'warp', 'missiles'] as const;
+    for (const rolled of kinds) {
+      assert.equal(themedDrop(PLAIN_RULES, rolled), rolled, 'a plain run sends what was rolled');
+      assert.equal(themedDrop(null, rolled), rolled);
+      assert.equal(themedDrop(makeRules({ drops: 'bomb' }), rolled), rolled === 'shield' ? 'shield' : 'bomb');
+      assert.equal(themedDrop(makeRules({ drops: 'shield' }), rolled), 'shield');
+    }
+    // The share of shields is the plain game's: the theme takes none away and adds none.
+    let shields = 0;
+    for (let i = 0; i < 1000; i += 1) if (themedDrop(makeRules({ drops: 'warp' }), rollPower(i / 1000)) === 'shield') shields += 1;
+    let plain = 0;
+    for (let i = 0; i < 1000; i += 1) if (rollPower(i / 1000) === 'shield') plain += 1;
+    assert.equal(shields, plain);
+    assert.ok(plain > 100 && plain < 200);
   });
 
   it('builds every wave from one shape under a mix', () => {

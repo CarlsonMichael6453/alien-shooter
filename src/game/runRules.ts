@@ -22,7 +22,7 @@ export interface RunRules {
   kit: readonly PowerKind[];
   /** Run upgrades the ship starts with, one level each time it is listed. */
   boons: readonly UpgradeId[];
-  /** Every power-up that drops is this kind. */
+  /** Every power-up that drops is this kind. A rolled shield stays a shield: see themedDrop. */
   drops: PowerKind | null;
   /** Every grunt is this shape. */
   mix: MixId | null;
@@ -94,6 +94,17 @@ export function mixShape(rules: RunRules): EnemyShape | null {
   return rules.mix ? MIX_SHAPE[rules.mix] : null;
 }
 
+/**
+ * The power-up a day with one kind of drop sends in place of a rolled one. A rolled shield
+ * stays a shield: about one drop in seven is a shield and they are most of what keeps a run
+ * alive, so a themed day swaps the weapons and leaves the cover. (A bot that lasts seven
+ * minutes on a plain day lasted two when the theme took the shields as well.)
+ */
+export function themedDrop(rules: RunRules | null | undefined, rolled: PowerKind): PowerKind {
+  if (!rules?.drops || rolled === 'shield') return rolled;
+  return rules.drops;
+}
+
 /** Ammo box size multiplier. Free ammo drops no boxes at all. */
 export function ammoBoxScale(rules: RunRules): number {
   if (rules.ammo === 'lean') return 0.5;
@@ -117,6 +128,17 @@ const POWER_PLURAL: Record<PowerKind, string> = {
   laser: 'lasers',
   shield: 'shields',
   wingman: 'wingman calls',
+  warp: 'time warps',
+  missiles: 'missile swarms',
+};
+
+/** The kinds as a themed day lists them: "Power-ups are only bombs and shields". */
+const POWER_MANY: Record<PowerKind, string> = {
+  rapid: 'rapid fire',
+  bomb: 'bombs',
+  laser: 'lasers',
+  shield: 'shields',
+  wingman: 'wingmen',
   warp: 'time warps',
   missiles: 'missile swarms',
 };
@@ -157,7 +179,7 @@ export function describeRules(rules: RunRules, worldName: string): string[] {
   if (rules.homeTurf) lines.push(`The run never leaves ${worldName}`);
   if (rules.reverse) lines.push('The worlds run backwards');
   if (rules.mix) lines.push(`Every wave is ${MIX_NAME[rules.mix]}`);
-  if (rules.drops) lines.push(rules.drops === 'wingman' ? 'Every power-up calls wingmen' : `Every power-up is ${POWER_NAME[rules.drops]}`);
+  if (rules.drops) lines.push(rules.drops === 'shield' ? 'Every power-up is a shield' : `Power-ups are only ${POWER_MANY[rules.drops]} and shields`);
   if (rules.lives === 1) lines.push('One life');
   else if (rules.lives === 2) lines.push('Two lives');
   if (rules.score !== 1) lines.push(rules.score === 2 || rules.score === 3 ? `${times(rules.score)} score` : rules.score === 4 ? 'Four times the score' : `Score ${times(rules.score)}`);

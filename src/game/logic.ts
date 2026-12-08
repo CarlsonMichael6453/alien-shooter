@@ -45,7 +45,7 @@ import {
 } from './constants';
 import { createRng } from './rng';
 import { freshRun, inventoryCap, offerOpen, startEndlessRun, tickEndless } from './endless';
-import { ammoBoxScale } from './runRules';
+import { ammoBoxScale, themedDrop } from './runRules';
 import { dropRateBonus, extraMissiles, fireRateBonus, magnetReach, pierceCount, powerDurationBonus, widePairs } from './runUpgrades';
 import { perkFireBonus, perkShipId, perkTractorReach } from './perks';
 import { nextBossScore } from './sectors';
@@ -838,7 +838,7 @@ function spawnPickups(state: GameState, dt: number): void {
   if (state.powerCooldown <= 0) {
     state.powerCooldown = lerp(15, 11, ramp) / (endless ? dropRateBonus(state.run.upgrades) * state.run.rules.dropRate : 1);
     const roll = rng.next();
-    const kind = rules?.drops ?? rollPower(roll);
+    const kind = themedDrop(rules, rollPower(roll));
     spawnPickup(state, kind, 0, rng);
   }
 }
