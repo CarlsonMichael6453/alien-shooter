@@ -40,7 +40,7 @@ export function tutorialLine(cue: 'move' | 'fire' | 'power', family: InputFamily
   }
   return family === 'keyboard'
     ? { title: 'Press 1, 2 or 3 to use a power-up', detail: '' }
-    : { title: `Press ${p.slots[0]}, ${p.slots[1]} or ${p.slots[2]} to use a power-up`, detail: 'Left to right in the bag' };
+    : { title: `Press ${p.slots[0]}, ${p.slots[1]} or ${p.slots[2]} to use a power-up`, detail: 'Left to right across the slots' };
 }
 
 /** Body line for the main menu, by input family. */

@@ -69,7 +69,7 @@ export const CALENDAR: readonly CalendarEntry[] = [
   { day: '02-26', name: 'Abyssal Home Turf', world: 2, rules: { homeTurf: true, twists: ['fuse'] } },
   { day: '02-27', name: 'Umbral Full Rack', world: 5, rules: { kit: ['shield', 'bomb', 'wingman'], twists: ['fuse'] } },
   { day: '02-28', name: 'Crimson Bulwark', world: 1, rules: { kit: ['shield', 'shield', 'shield'], twists: ['hulls'] } },
-  { day: '02-29', name: 'Leap Day', world: 4, rules: { score: 4, drops: 'warp', kit: ['warp'], picks: 2 }, event: 'Special', note: 'Comes round once every four years.' },
+  { day: '02-29', name: 'Leap Day', world: 4, rules: { score: 4, drops: 'warp', kit: ['warp'], picks: 2 }, event: 'Special', note: 'Comes around once every four years.' },
   // March
   { day: '03-01', name: 'Kindled Squadron', world: 0, rules: { drops: 'wingman', twists: ['hulls'] } },
   { day: '03-02', name: 'Frost Salvo', world: 4, rules: { drops: 'missiles', twists: ['hulls'] } },
@@ -103,7 +103,7 @@ export const CALENDAR: readonly CalendarEntry[] = [
   { day: '03-30', name: 'Crimson Bombardment', world: 1, rules: { drops: 'bomb', twists: ['bullets'] } },
   { day: '03-31', name: 'Snowy Fortress', world: 4, rules: { fortress: true, twists: ['fuse', 'tide'] } },
   // April
-  { day: '04-01', name: "Fools' Parade", world: 5, rules: { reverse: true, mix: 'saucers', ammo: 'free' }, event: 'Special', note: 'Nothing today is the right way round.' },
+  { day: '04-01', name: "Fools' Parade", world: 5, rules: { reverse: true, mix: 'saucers', ammo: 'free' }, event: 'Special', note: 'Nothing today is the right way around.' },
   { day: '04-02', name: 'Drift Dart Swarm', world: 3, rules: { mix: 'darts', twists: ['tide'] } },
   { day: '04-03', name: 'Brine Rapid Fire', world: 2, rules: { drops: 'rapid', twists: ['tide'] } },
   { day: '04-04', name: 'Night Lances', world: 5, rules: { drops: 'laser', twists: ['bullets'] } },

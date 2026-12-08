@@ -942,7 +942,8 @@ function GameOver({ model, onRestart, onRetry, onMenu }: { model: HudModel; onRe
     <View pointerEvents="box-none" style={[styles.cardWrap, styles.scrim]}>
       <View ref={choices ? markUi : undefined} collapsable={false} pointerEvents={choices ? 'auto' : 'none'} style={styles.card}>
         <Text style={styles.kicker}>END OF RUN</Text>
-        <Text style={styles.title}>GAME\nOVER</Text>
+        {/* In braces: typed straight into the tag, "\n" is shown as a backslash and an n. */}
+        <Text style={styles.title}>{'GAME\nOVER'}</Text>
         <Text style={styles.finalScore}>{formatScore(model.score)}</Text>
         <Text style={styles.best}>BEST {formatScore(model.best)} · WAVE {model.wave}</Text>
         {endless ? <EndlessSummary run={model.run} /> : null}

@@ -29,6 +29,15 @@ export interface BackContext {
   feedbackBack: UiMode;
 }
 
+/**
+ * Leaving the app in the middle of a fight (another app, the home screen, a call, another
+ * browser tab) opens the pause menu, in exactly the cases where back would pause. The fight
+ * used to pick up the instant the game was back on screen, before a thumb was on the glass.
+ */
+export function pausesOnLeave(context: Pick<BackContext, 'ui' | 'campaignScreen' | 'mode'>): boolean {
+  return context.campaignScreen == null && context.ui === 'none' && context.mode === 'playing';
+}
+
 export function backAction(context: BackContext): BackAction {
   if (context.campaignScreen === 'credits') return { kind: 'endCredits' };
   if (context.campaignScreen != null) return { kind: 'closeStory' };

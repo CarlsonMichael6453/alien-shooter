@@ -84,7 +84,7 @@ import { LASER_AIM_RADIUS } from '../game/laserAim';
 import { useGameInput } from '../input/useGameInput';
 import { ControlHints } from '../input/ControlHints';
 import { gameInputContext } from './gameInputContext';
-import { backAction } from './backAction';
+import { backAction, pausesOnLeave } from './backAction';
 
 const INITIAL_HUD: HudModel = {
   mode: 'ready',
@@ -333,16 +333,26 @@ export function GameScreen() {
   }, []);
 
   useEffect(() => {
+    // Leaving mid-fight opens the pause menu, so the fight waits for a tap when the player comes back.
+    const pauseIfPlaying = () => {
+      if (!pausesOnLeave({ ui: uiRef.current, campaignScreen: campaignScreenRef.current, mode: stateRef.current?.mode })) return;
+      returnRef.current = 'none';
+      openUiRef.current('pause');
+    };
     const onAppState = (next: string) => {
       // On the web, AppState can stay "background" after the tab is visible again and freeze the sim.
       if (Platform.OS === 'web') return;
       pausedRef.current = next !== 'active';
-      if (next !== 'active') controlsRef.current.clearTransient();
+      if (next !== 'active') {
+        controlsRef.current.clearTransient();
+        pauseIfPlaying();
+      }
     };
     const subscription = AppState.addEventListener('change', onAppState);
     const onVisibility = () => {
       pausedRef.current = document.hidden;
       controlsRef.current.clearTransient();
+      if (document.hidden) pauseIfPlaying();
     };
     if (Platform.OS === 'web') document.addEventListener('visibilitychange', onVisibility);
     return () => {
