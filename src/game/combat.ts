@@ -1,4 +1,4 @@
-import { wireHitsShip } from './campaign';
+import { countBossLoss, wireHitsShip } from './campaign';
 import { BOMB_BLAST_TIME, BOMB_DAMAGE, BULLET_DAMAGE, INVULN_TIME, LASER_DPS, MISSILE_DAMAGE, SHIP_HIT_RADIUS } from './constants';
 import { beamNose } from './beam';
 import { damageBoss } from './enemies';
@@ -144,6 +144,8 @@ export function collide(state: GameState, dt: number): void {
       state.mode = 'over';
       state.firing = false;
       state.best = Math.max(state.best, state.score);
+      // Lost at a boss: its checkpoint keeps count, so the next try at that fight is eased.
+      countBossLoss(state);
     }
   };
   const band = giantBand(state);

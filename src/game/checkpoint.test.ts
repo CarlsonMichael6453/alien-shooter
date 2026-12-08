@@ -16,7 +16,7 @@ import {
 import { prepareEndless, spawnEndlessBoss } from './endless';
 import { scaledHp } from './threat';
 import { checkpointLabel, clearCheckpoint, loadCheckpoint, parseCheckpoint, saveCheckpoint } from './checkpoint';
-import { createGame } from './logic';
+import { createGame, idleIntent, step } from './logic';
 import type { GameState } from './types';
 import { memoryStore } from '../ui/kv';
 
@@ -24,6 +24,18 @@ import { memoryStore } from '../ui/kv';
 function advanceToQuiet(state: GameState): void {
   for (let i = 0; i < 40 && (state.commsText || state.commsQueue.length > 0); i += 1) advanceComms(state);
   state.introTimer = 0;
+}
+
+/** End the run the way play does: one fatal shot on a ship with no shield. */
+function loseRun(state: GameState): void {
+  state.mode = 'playing';
+  state.hold = false;
+  state.lives = 1;
+  state.shieldHits = 0;
+  state.invuln = 0;
+  state.enemyBullets.push({ id: 9000 + state.enemyBullets.length, x: state.shipX, y: state.shipY, vx: 0, vy: 0, r: 6, color: '#fff' });
+  step(state, idleIntent(), 0.016);
+  assert.equal(state.mode, 'over', 'the run is lost');
 }
 
 describe('campaign checkpoints', () => {
@@ -197,17 +209,46 @@ describe('campaign checkpoints', () => {
     };
     const first = bossHp();
     assert.equal(first, scaledHp(campaignBossHp(1, false), state));
+    // Quitting to the menu and coming back with Continue is not a loss: the boss is as it was left.
     resumeCheckpoint(state, saved);
+    assert.equal(state.bossLosses, 0);
+    assert.equal(bossHp(), first);
+    // Losing is: the checkpoint counts it the moment the run ends, and Retry finds the boss eased.
+    loseRun(state);
+    assert.equal(state.checkpoint?.losses, 1);
+    resumeCheckpoint(state, state.checkpoint!);
     assert.equal(state.bossLosses, 1);
+    assert.equal(state.checkpoint?.losses, 1, 'a retry adds nothing of its own');
     const second = bossHp();
     assert.equal(second, scaledHp(campaignBossHp(1, false, 1), state));
     assert.ok(second < first);
+    loseRun(state);
     resumeCheckpoint(state, state.checkpoint!);
     assert.equal(state.bossLosses, 2);
     assert.ok(bossHp() < second);
+    // Lost, then off to the menu: Continue later finds the same eased boss, and adds nothing.
+    loseRun(state);
+    const kept = parseCheckpoint(JSON.stringify(state.checkpoint));
+    assert.equal(kept?.losses, 3);
+    const later = createGame(390, 700);
+    resumeCheckpoint(later, kept!);
+    assert.equal(later.bossLosses, 3);
+    assert.equal(later.checkpoint?.losses, 3);
+    assert.equal(parseCheckpoint(JSON.stringify(saved))?.losses, undefined, 'a save from before the count reads as none');
     // Starting the sector over forgets the count.
     beginCampaign(state, 1);
     assert.equal(state.bossLosses, 0);
+  });
+
+  it('counts a loss only at a boss checkpoint', () => {
+    const state = createGame(390, 700);
+    beginCampaign(state, 2);
+    advanceToQuiet(state);
+    const start = state.checkpoint;
+    assert.equal(start?.wave, 1);
+    loseRun(state);
+    assert.equal(state.checkpoint, start, 'a loss in the waves changes nothing');
+    assert.equal(state.checkpoint?.losses, undefined);
   });
 
   it('writes a sector checkpoint when breakout opens Cinder Reach', () => {

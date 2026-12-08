@@ -1,5 +1,5 @@
 import { nextWaveClearLine } from './waveClear';
-import { markCheckpoint } from './checkpoint';
+import { MAX_BOSS_LOSSES, markCheckpoint } from './checkpoint';
 import { START_LIVES } from './constants';
 import { noteAmmoDouble, scaledHp, scaledSpeed } from './threat';
 import type { CampaignCheckpoint, GameState, Tripwire } from './types';
@@ -518,8 +518,34 @@ function sectorOpenLines(index: number): VeraLine[] {
 
 /** The finale is seven stages against the Prism Engine. */
 export const FINALE_STAGES = 7;
-/** Prism Engine HP per stage (before threat scaling). Stage 1 is a bare ship, so it is the softest. */
-export const FINALE_STAGE_HP = [54, 58, 62, 66, 70, 74, 96] as const;
+/** Prism Engine HP per stage as first shipped (before threat scaling): the floor a stage eases down to. */
+export const FINALE_STAGE_FLOOR = [54, 58, 62, 66, 70, 74, 96] as const;
+/**
+ * Prism Engine HP per stage (before threat scaling). Stage 1 is a bare ship, so it is the
+ * softest; every stage after it hands back an upgrade and a wingmate, so the pilot hits
+ * harder each time and the Engine has to grow faster than that for the fight to build.
+ */
+export const FINALE_STAGE_HP = [60, 180, 235, 340, 500, 645, 870] as const;
+
+/** Share of a finale stage's health each retry in a row takes off, down to the first-shipped pool. */
+export const FINALE_MERCY_STEP = 0.4;
+
+/** Health of a finale stage after `losses` retries in a row at it. */
+export function finaleStageHp(stage: number, losses = 0): number {
+  const at = Math.max(1, Math.min(FINALE_STAGES, Math.floor(stage))) - 1;
+  const eased = Math.round(FINALE_STAGE_HP[at] * (1 - FINALE_MERCY_STEP * Math.max(0, Math.floor(losses))));
+  return Math.max(Math.min(FINALE_STAGE_FLOOR[at], FINALE_STAGE_HP[at]), eased);
+}
+
+/**
+ * How much faster the Engine fires its stolen power in each stage: the same patterns,
+ * closer together. 1 is the first-shipped pace.
+ */
+export const FINALE_STAGE_TEMPO = [1, 1, 1, 1, 1, 1, 1.25] as const;
+
+export function finaleTempo(stage: number): number {
+  return FINALE_STAGE_TEMPO[Math.max(1, Math.min(FINALE_STAGES, Math.floor(stage))) - 1];
+}
 /** Short quiet beat between finale stages, after Vera's line and the pilot's exit. */
 export const FINALE_STAGE_BREAK = 1.2;
 /** Seconds between Red Nova bursts. */
@@ -539,6 +565,8 @@ function setFinaleStage(state: GameState, stage: number, join: boolean): void {
   const at = Math.max(1, Math.min(FINALE_STAGES, Math.floor(stage)));
   state.finaleStage = at;
   state.campaignWave = at;
+  // A stage starts at full health. A retry counts its losses after this (resumeCheckpoint).
+  state.bossLosses = 0;
   // Prism Engine frames: calm in stage 1, attack poses in 2 to 6, cracked in the last stage.
   state.finalePhase = at <= 1 ? 1 : at >= FINALE_STAGES ? 3 : 2;
   state.finalePower = finaleStagePower(at);
@@ -1220,7 +1248,7 @@ export function tickCampaign(state: GameState, dt: number): void {
   if (state.campaignStage === 'finale') {
     if (presentComms(state)) return;
     const stage = Math.max(1, state.finaleStage);
-    spawnBoss(state, STORY.vera, FINALE_STAGE_HP[stage - 1]);
+    spawnBoss(state, STORY.vera, finaleStageHp(stage, state.bossLosses));
     state.introText = `${STORY.engine} · stage ${stage} of ${FINALE_STAGES}`;
     return;
   }
@@ -1378,6 +1406,7 @@ function tickFinalePower(state: GameState, dt: number): void {
   state.finalePowerCooldown -= dt;
   if (state.finalePowerCooldown > 0) return;
   const power = FINALE_POWERS[state.finalePower];
+  const tempo = finaleTempo(state.finaleStage);
   const cx = boss.x;
   const cy = boss.y + 36;
   if (state.finalePower === 0) {
@@ -1402,7 +1431,7 @@ function tickFinalePower(state: GameState, dt: number): void {
     for (const off of [-0.16, 0, 0.16]) {
       fireFinaleBullet(state, cx, cy, Math.cos(base + off) * 190, Math.sin(base + off) * 190, power.color);
     }
-    if (Math.floor(state.finalePowerTime / 0.85) % 2 === 0) {
+    if (Math.floor((state.finalePowerTime * tempo) / 0.85) % 2 === 0) {
       fireFinaleBullet(state, cx, cy, (dx / dist) * 150, (dy / dist) * 150, power.color, 6, 1.6);
     }
   } else if (state.finalePower === 3) {
@@ -1430,6 +1459,14 @@ function tickFinalePower(state: GameState, dt: number): void {
         maxHp: 2,
         gun: 999,
       });
+    }
+    // Rocks can be shot down, so on their own they never pressed the pilot: every second
+    // throw also sends a burst of crystal shards at the ship.
+    if (Math.floor((state.finalePowerTime * tempo) / 1.0) % 2 === 1) {
+      const base = Math.atan2(state.shipY - cy, state.shipX - cx);
+      for (const off of [-0.14, 0, 0.14]) {
+        fireFinaleBullet(state, cx, cy, Math.cos(base + off) * 180, Math.sin(base + off) * 180, power.color);
+      }
     }
   } else if (state.finalePower === 4) {
     // Rime: ice-white columns, always leaving the column nearest the ship open.
@@ -1459,6 +1496,7 @@ function tickFinalePower(state: GameState, dt: number): void {
       fireFinaleBullet(state, cx, cy, Math.cos(base + off) * 150, Math.sin(base + off) * 150, power.color, 7);
     }
   }
+  state.finalePowerCooldown /= tempo;
 }
 
 function tuneFinale(state: GameState, dt: number): void {
@@ -1704,13 +1742,30 @@ export function clearCampaignRun(state: GameState): void {
 }
 
 /**
+ * A campaign run was lost. At a sector boss or a finale stage the checkpoint counts it, so the
+ * next try at that fight is eased one step, whether it comes from Retry now or Continue later.
+ * Anywhere else a loss changes nothing.
+ */
+export function countBossLoss(state: GameState): void {
+  const mark = state.checkpoint;
+  if (!mark || state.runKind !== 'campaign' || state.campaignCleared) return;
+  const atBoss = mark.kind === 'sector' && mark.wave != null && mark.wave >= SECTOR_BOSS_CHECKPOINT;
+  if (!atBoss && mark.kind !== 'finale') return;
+  // A new object, so the screen sees the change and saves it.
+  state.checkpoint = { ...mark, losses: Math.min(MAX_BOSS_LOSSES, (mark.losses ?? 0) + 1) };
+}
+
+/**
  * Start the saved sector, belt, or finale, then put the checkpoint stats back.
  * Lives are the exception: a retry always starts with all of them. The checkpoint used to
  * hand back the lives it was reached with, so a pilot who arrived on the last life replayed
  * every attempt on one life.
  */
 export function resumeCheckpoint(state: GameState, saved: CampaignCheckpoint): void {
-  const losses = state.bossLosses;
+  // Losses are counted when a run is lost (countBossLoss), not here: Retry and Continue both
+  // find the fight eased by the losses so far, and quitting to the menu adds none.
+  const losses = Math.max(0, Math.min(MAX_BOSS_LOSSES, Math.floor(saved.losses ?? 0)));
+  const atStage = saved.kind === 'finale';
   if (saved.kind === 'finale') beginFinale(state, saved.wave ?? 1);
   else if (saved.kind === 'breakout') beginBreakout(state);
   else if (saved.kind === 'shatter') beginShatter(state, saved.sector);
@@ -1735,7 +1790,10 @@ export function resumeCheckpoint(state: GameState, saved: CampaignCheckpoint): v
     state.campaignBriefed = false;
     state.waveSpawned = 0;
     state.waveNoted = true;
-    state.bossLosses = losses + 1;
+    state.bossLosses = losses;
+  } else if (atStage) {
+    // Each finale stage is a boss with its own checkpoint: it eases after a loss the same way.
+    state.bossLosses = losses;
   } else if (saved.kind === 'sector' && saved.wave != null && saved.wave > 1) state.campaignWave = saved.wave;
   state.ammoDoubled = saved.ammoDoubled === true || state.ammoDoubled;
   state.checkpoint = {
@@ -1747,6 +1805,7 @@ export function resumeCheckpoint(state: GameState, saved: CampaignCheckpoint): v
     shieldHits: saved.shieldHits,
     ammoDoubled: state.ammoDoubled,
     wave: atBoss ? SECTOR_BOSS_CHECKPOINT : state.campaignWave,
+    ...((atBoss || atStage) && losses > 0 ? { losses } : {}),
   };
 }
 

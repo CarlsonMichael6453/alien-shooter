@@ -275,6 +275,12 @@ export interface CampaignCheckpoint {
   ammoDoubled?: boolean;
   /** Sector wave to resume. 1 is the start. 6 is the half after the mini-boss. 11 is the sector boss. */
   wave?: number;
+  /**
+   * Runs lost in a row at this sector boss or finale stage. Each one eases the fight. It is
+   * counted when the run is lost and saved with the checkpoint, so Retry and Continue both
+   * find the fight as it was left.
+   */
+  losses?: number;
 }
 
 /** Endless and daily-challenge run state. Reset with every endless run. */
@@ -405,7 +411,7 @@ export interface GameState {
   levelNext: '' | 'sector' | 'shatter' | 'finale' | 'stage' | 'ending';
   /** Latest campaign checkpoint. Null until a sector, the belt, or the finale starts. */
   checkpoint: CampaignCheckpoint | null;
-  /** Retries in a row from the current sector-boss checkpoint. Each one eases the boss a little. */
+  /** Runs lost in a row at the current sector boss or finale stage (from its checkpoint). Each one eases the fight. */
   bossLosses: number;
   width: number;
   height: number;
