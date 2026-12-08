@@ -69,7 +69,7 @@ describe('the finale builds', () => {
       const floor = FINALE_STAGE_FLOOR[stage - 1];
       assert.equal(finaleStageHp(stage, 0), full);
       assert.equal(finaleStageHp(stage, 1), Math.max(floor, Math.round(full * (1 - FINALE_MERCY_STEP))));
-      let last = full;
+      let last: number = full;
       for (let losses = 1; losses <= 8; losses += 1) {
         const now = finaleStageHp(stage, losses);
         assert.ok(now <= last, `stage ${stage} never grows back after loss ${losses}`);
