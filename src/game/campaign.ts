@@ -1758,6 +1758,22 @@ export async function saveCampaign(store: Kv, progress: CampaignProgress): Promi
   await store.setItem(CAMPAIGN_KEY, JSON.stringify(progress));
 }
 
+/**
+ * Saved progress only ever grows. A run reports where it is now; what is saved is the
+ * furthest the pilot has been. Replaying Cinder Reach from Umbral Deep, or the Breakout
+ * after the ending, used to write the run's own position over the save and lock every
+ * later world again. (Test builds unlock everything, which hid it.)
+ */
+export function mergeProgress(saved: CampaignProgress, now: CampaignProgress): CampaignProgress {
+  return {
+    sector: Math.max(saved.sector, now.sector),
+    cleared: saved.cleared || now.cleared,
+    breakout: saved.breakout || now.breakout,
+    finale: saved.finale || now.finale,
+    belt: saved.belt || now.belt,
+  };
+}
+
 export function progressFromState(state: GameState): CampaignProgress {
   return {
     sector: state.campaignSector,

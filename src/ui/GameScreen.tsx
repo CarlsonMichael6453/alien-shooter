@@ -22,7 +22,7 @@ import { bindControls } from '../web/bindControls';
 import { installWebGestureLock } from '../web/gestureLock';
 import { pulseHaptic } from './haptics';
 import { ArenaPickups, type ArenaPickupHandle } from './AbilityGlyph';
-import { CAMPAIGN_SECTORS, advanceComms, beginBreakout, beginCampaign, beginFinale, beginShatter, campaignUnlocked as campaignIsOpen, devCampaignFromLocation, devSectorFromLocation, beginEnding, loadCampaign, resumeCheckpoint, saveCampaign, type CampaignProgress } from '../game/campaign';
+import { CAMPAIGN_SECTORS, advanceComms, beginBreakout, beginCampaign, beginFinale, beginShatter, campaignUnlocked as campaignIsOpen, devCampaignFromLocation, devSectorFromLocation, beginEnding, loadCampaign, mergeProgress, progressFromState, resumeCheckpoint, saveCampaign, type CampaignProgress } from '../game/campaign';
 import { checkpointLabel, clearCheckpoint, loadCheckpoint, saveCheckpoint } from '../game/checkpoint';
 import type { CampaignCheckpoint } from '../game/types';
 import { TEST_BUILD_UNLOCK_CAMPAIGN } from '../game/testBuild';
@@ -511,13 +511,9 @@ export function GameScreen() {
             setCampaignScreen('credits');
           }
           if (state.runKind === 'campaign') {
-            const progress: CampaignProgress = {
-              sector: state.campaignSector,
-              cleared: state.campaignCleared,
-              breakout: state.breakoutCleared || (state.campaignStage !== 'breakout' && !state.breakoutBoss),
-              finale: state.campaignStage === 'finale' || state.campaignCleared,
-              belt: state.beltCleared || state.campaignStage === 'shatter' || state.campaignSector > 2,
-            };
+            // What is saved is the furthest the pilot has been, not where this run happens to be:
+            // replaying an earlier world must not lock the later ones again.
+            const progress = mergeProgress(campaignRef.current, progressFromState(state));
             if (
               progress.sector !== campaignRef.current.sector ||
               progress.cleared !== campaignRef.current.cleared ||
