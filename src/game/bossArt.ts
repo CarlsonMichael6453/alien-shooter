@@ -104,6 +104,36 @@ export function bossFrame(state: GameState): BossFrame {
   return 'idle';
 }
 
+/** Gem centres in the Prism Engine art, in hand-back order: Ember, Bloom, Tide, Drift, Rime, Umbral. */
+export const PRISM_GEMS: ReadonlyArray<readonly [number, number]> = [
+  [140, 117],
+  [181, 118],
+  [120, 148],
+  [197, 148],
+  [141, 182],
+  [180, 179],
+];
+
+/** Where gem i sits on screen, from the Prism Engine's centre. */
+export function prismGemOffset(i: number): [number, number] {
+  const [aw, ah] = BOSS_ART_SIZE.prism;
+  const scale = BOSS_DRAW_SIZE.prism / Math.max(aw, ah);
+  const [x, y] = PRISM_GEMS[Math.max(0, Math.min(PRISM_GEMS.length - 1, Math.floor(i)))];
+  return [(x - aw / 2) * scale, (y - ah / 2) * scale];
+}
+
+/**
+ * Prism Engine art for the gems taken so far: prism-* holds all six, prism1-* to prism5-* lose
+ * one more each, and the cracked last-stage frames are prism5-hurt and prism6-hurt. Before the
+ * last stage a dying Engine burns out in its own idle frame.
+ */
+export function prismArtKey(taken: number, frame: BossFrame): string {
+  const k = Math.max(0, Math.min(PRISM_GEMS.length, Math.floor(taken)));
+  if (k === 0) return `prism-${frame}`;
+  if (frame === 'hurt' || k >= PRISM_GEMS.length) return k >= 5 ? `prism${k}-hurt` : `prism${k}-idle`;
+  return `prism${k}-${frame}`;
+}
+
 export function bossArtKey(id: BossId, frame: BossFrame): string {
   return `${id}-${frame}`;
 }

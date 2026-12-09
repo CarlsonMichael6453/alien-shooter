@@ -1,6 +1,6 @@
 import { paintStateTrail } from './trails';
 import { hexPoints } from './abilityArt';
-import { FINALE_POWERS, FINALE_TELEGRAPH, WIRE_COLOR, WIRE_THICKNESS, wireSpan } from './campaign';
+import { FINALE_POWERS, FINALE_TELEGRAPH, GEM_FLIGHT, GEM_LIFT, GEM_TRANSFER, WIRE_COLOR, WIRE_THICKNESS, wireSpan } from './campaign';
 import { SHATTER, STORY_SECTORS } from './story';
 import { menuShipBob, prefersReducedMotion } from './motion';
 import { LASER_PINCH, candyGlowQuad, candyQuads, laserLength } from './candyCane';
@@ -12,7 +12,7 @@ import type { Boss, Enemy, EnemyBullet, GameState, Pickup } from './types';
 import { paintPremiumShip } from './premiumShipArt';
 import { paintScoreShip } from './scoreShipArt';
 import { ENEMY_ART_SIZE, ENEMY_DRAW_SIZE, enemyArtId, enemyArtKey, enemyArtSector } from './enemyArt';
-import { BOSS_ART_SIZE, BOSS_DRAW_SIZE, bossArtKey, bossEnraged, bossFrame, campaignBossId, type BossId } from './bossArt';
+import { BOSS_ART_SIZE, BOSS_DRAW_SIZE, bossArtKey, bossEnraged, bossFrame, campaignBossId, prismArtKey, prismGemOffset, type BossId } from './bossArt';
 import { BOSS_COLORS, DOOR_BAND } from './bossAttacks';
 import { TURRET_BURST, TURRET_TELL } from './enemies';
 import { drawAlly, drawNova } from './allyArt';
@@ -136,6 +136,7 @@ export function paintGame(painter: Painter, state: GameState): void {
   if (state.novaFlash > 0) drawNova(painter, state);
   drawShip(painter, state);
   if (state.shieldHits > 0) drawShield(painter, state, pack);
+  drawGemTransfer(painter, state);
   painter.restore();
 
   if (state.warpTimer > 0) {
@@ -170,8 +171,65 @@ export function paintGame(painter: Painter, state: GameState): void {
     drawShip(painter, state);
     if (state.shieldHits > 0) drawShield(painter, state, pack);
     if (state.boss) painter.fillCircle(state.boss.x, state.boss.y, 22, 'rgba(180, 40, 255, 0.9)');
+    drawGemTransfer(painter, state);
     painter.restore();
   }
+}
+
+/** A pilot takes their power back: the gem's light leaves Vera's ship and flies into the player's. */
+function drawGemTransfer(painter: Painter, state: GameState): void {
+  const gem = state.finaleTransferGem;
+  const boss = state.boss;
+  if (gem < 0 || !boss) return;
+  const t = state.finaleTransfer;
+  const color = FINALE_POWERS[gem]?.color ?? '#FFFFFF';
+  const [ox, oy] = prismGemOffset(gem);
+  // The same bob the painted Engine uses, so the light starts in its socket.
+  const sx = boss.x + ox;
+  const sy = boss.y + Math.sin(state.time * 1.6) * 3 + oy;
+  if (t < GEM_LIFT) {
+    const f = t / GEM_LIFT;
+    painter.fillCircle(sx, sy, 7 + f * 9, rgba(color, 0.25 + f * 0.35));
+    painter.fillCircle(sx, sy, 3 + f * 3, rgba('#FFFFFF', 0.55 + f * 0.45));
+    return;
+  }
+  const tx = state.shipX;
+  const ty = state.shipY;
+  const fly = (t - GEM_LIFT) / GEM_FLIGHT;
+  if (fly < 1) {
+    const dx = tx - sx;
+    const dy = ty - sy;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    // A gentle arc, so it reads as light leaving her rather than a shot.
+    const at = (e: number): [number, number] => {
+      const bend = Math.sin(e * Math.PI) * 36;
+      return [sx + dx * e + nx * bend, sy + dy * e + ny * bend];
+    };
+    const ease = fly * fly * (3 - 2 * fly);
+    const [hx, hy] = at(ease);
+    painter.fillPolygon(
+      [
+        [sx + nx * 1.5, sy + ny * 1.5],
+        [hx + nx * 3, hy + ny * 3],
+        [hx - nx * 3, hy - ny * 3],
+        [sx - nx * 1.5, sy - ny * 1.5],
+      ],
+      rgba(color, 0.22 * (1 - fly)),
+    );
+    for (let i = 6; i >= 1; i -= 1) {
+      const [px, py] = at(Math.max(0, ease - i * 0.035));
+      painter.fillCircle(px, py, 6 - i * 0.6, rgba(color, 0.5 - i * 0.07));
+    }
+    painter.fillCircle(hx, hy, 11, rgba(color, 0.45));
+    painter.fillCircle(hx, hy, 5, rgba('#FFFFFF', 0.95));
+    return;
+  }
+  // It lands: a ring of its colour around the ship.
+  const land = Math.min(1, (t - GEM_LIFT - GEM_FLIGHT) / Math.max(0.01, GEM_TRANSFER - GEM_LIFT - GEM_FLIGHT));
+  painter.strokeCircle(tx, ty, 14 + land * 32, rgba(color, 0.9 * (1 - land)), 3);
+  painter.fillCircle(tx, ty, 18, rgba(color, 0.25 * (1 - land)));
 }
 
 /** The pilot's missiles and shots, with returning pilots' shots and the Red Nova in their faction colour. */
@@ -1563,7 +1621,7 @@ function clamp01(value: number): number {
 function drawBossArt(painter: Painter, state: GameState, boss: Boss, id: BossId): boolean {
   if (!painter.drawImage) return false;
   const frame = bossFrame(state);
-  const key = bossArtKey(id, frame);
+  const key = id === 'prism' ? prismArtKey(state.finaleTaken, frame) : bossArtKey(id, frame);
   const enraged = bossEnraged(state, id);
   if (id === 'hangar') {
     const top = boss.y + DOOR_BAND / 2 - 66;
