@@ -254,6 +254,9 @@ function resetEncounter(state: GameState): void {
   state.finalePhase = 0;
   state.finalePower = -1;
   state.finalePowerTime = 0;
+  state.finaleTaken = 0;
+  state.finaleTransferGem = -1;
+  state.finaleTransfer = 0;
   state.finalePowerCooldown = 0;
   state.campaignBriefed = false;
   state.waveNoted = false;
@@ -579,6 +582,11 @@ function setFinaleStage(state: GameState, stage: number, join: boolean): void {
   state.finalePowerCooldown = 0;
   state.finaleGifts = at - 1;
   state.finaleDark = false;
+  // One gem leaves her ship for each pilot who has handed a power back. A pilot who joins now
+  // still has theirs in her ship until it arrives (tickGemTransfer); a restart finds it gone.
+  state.finaleTaken = Math.max(0, at - (join ? 2 : 1));
+  state.finaleTransferGem = -1;
+  state.finaleTransfer = 0;
   state.boss = null;
   state.enemies = [];
   state.enemyBullets = [];
@@ -1257,6 +1265,11 @@ export function tickCampaign(state: GameState, dt: number): void {
     const stage = Math.max(1, state.finaleStage);
     spawnBoss(state, STORY.vera, finaleStageHp(stage, state.bossLosses));
     state.introText = `${STORY.engine} · stage ${stage} of ${FINALE_STAGES}`;
+    // The newest pilot's gem is still in her ship as it arrives. Its light now flies to yours.
+    if (stage >= 2 && state.finaleTaken < stage - 1) {
+      state.finaleTransferGem = stage - 2;
+      state.finaleTransfer = 0;
+    }
     return;
   }
   if (state.campaignStage === 'breakout') tickRobots(state, dt);
@@ -1355,6 +1368,29 @@ export const FINALE_POWERS = [
   { name: 'Rime', color: '#E7F7FF' },
   { name: 'Umbral', color: '#E10600' },
 ] as const;
+
+/**
+ * A pilot takes their power back: the gem glows in Vera's ship (until GEM_LIFT), its light flies
+ * to the player's ship (GEM_FLIGHT), and lands as a ring (until GEM_TRANSFER). The socket is
+ * empty from the moment the light leaves it.
+ */
+export const GEM_LIFT = 0.5;
+export const GEM_FLIGHT = 0.8;
+export const GEM_TRANSFER = 1.7;
+
+function tickGemTransfer(state: GameState, dt: number): void {
+  const gem = state.finaleTransferGem;
+  if (gem < 0) return;
+  state.finaleTransfer += dt;
+  if (state.finaleTransfer >= GEM_LIFT && state.finaleTaken < gem + 1) {
+    state.finaleTaken = gem + 1;
+    state.cues.powerPickup += 1;
+  }
+  if (state.finaleTransfer >= GEM_TRANSFER) {
+    state.finaleTransferGem = -1;
+    state.finaleTransfer = 0;
+  }
+}
 
 /** Wind-up before a channelled power fires. Vera only glows in its colour. */
 export const FINALE_TELEGRAPH = 0.9;
@@ -1509,6 +1545,7 @@ function tickFinalePower(state: GameState, dt: number): void {
 function tuneFinale(state: GameState, dt: number): void {
   const boss = state.boss;
   if (!boss) return;
+  tickGemTransfer(state, dt);
   const stage = Math.max(1, state.finaleStage);
   state.finalePhase = stage <= 1 ? 1 : stage >= FINALE_STAGES ? 3 : 2;
   // The last stage is fought in the dark. The pilot keeps their own guns: the laser is in
@@ -1730,6 +1767,9 @@ export function clearCampaignRun(state: GameState): void {
   state.finalePhase = 0;
   state.finalePower = -1;
   state.finalePowerTime = 0;
+  state.finaleTaken = 0;
+  state.finaleTransferGem = -1;
+  state.finaleTransfer = 0;
   state.finalePowerCooldown = 0;
   state.rigSplit = false;
   state.shatterPhase = 'off';

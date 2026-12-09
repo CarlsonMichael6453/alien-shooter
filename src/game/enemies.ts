@@ -9,7 +9,7 @@ import { WAVE_BREAK, bossSectorForWave } from './waves';
 import { onEndlessBossDown } from './endless';
 import { stateTwistScale } from './twists';
 import { settleBossShots, tickHangarDoor, tickSignatureBoss } from './bossAttacks';
-import { BOSS_ART_SIZE, BOSS_DRAW_SIZE, bossArtKey, campaignBossId } from './bossArt';
+import { BOSS_ART_SIZE, BOSS_DRAW_SIZE, bossArtKey, campaignBossId, prismArtKey } from './bossArt';
 
 export function rollPower(roll: number): PowerKind {
   if (roll < 0.18) return 'rapid';
@@ -487,7 +487,7 @@ function startBossFx(state: GameState, boss: Boss): void {
     const [aw, ah] = BOSS_ART_SIZE[id];
     const size = BOSS_DRAW_SIZE[id];
     const scale = size / Math.max(aw, ah);
-    key = bossArtKey(id, 'hurt');
+    key = id === 'prism' ? prismArtKey(state.finaleTaken, 'hurt') : bossArtKey(id, 'hurt');
     w = aw * scale;
     h = ah * scale;
   }

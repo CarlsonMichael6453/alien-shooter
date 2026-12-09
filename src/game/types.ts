@@ -368,6 +368,12 @@ export interface GameState {
   finaleGifts: number;
   /** Finale stage, 1 to 7. Stage 1 is bare; each later stage brings one returning pilot. 0 = not in the finale. */
   finaleStage: number;
+  /** Gems taken out of Vera's ship so far, in hand-back order (Ember first). Picks the Prism Engine frame. */
+  finaleTaken: number;
+  /** The gem whose light is flying from her ship to yours, or -1. */
+  finaleTransferGem: number;
+  /** Seconds into that flight. */
+  finaleTransfer: number;
   /** Marshal Nox's Red Nova, returned in the last stage. */
   modNova: boolean;
   novaTimer: number;
