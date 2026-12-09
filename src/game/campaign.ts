@@ -1511,9 +1511,9 @@ function tuneFinale(state: GameState, dt: number): void {
   if (!boss) return;
   const stage = Math.max(1, state.finaleStage);
   state.finalePhase = stage <= 1 ? 1 : stage >= FINALE_STAGES ? 3 : 2;
-  // The last stage is fought in the dark, with the laser lit.
+  // The last stage is fought in the dark. The pilot keeps their own guns: the laser is in
+  // the item slots like any other stage, to fire when they choose.
   state.finaleDark = stage >= FINALE_STAGES;
-  if (state.finaleDark && state.laserTimer <= 0) state.laserTimer = 8;
   if (state.finaleDark && !state.finaleDarkNoted) {
     state.finaleDarkNoted = true;
     say(state, STORY.vera, FINALE_DARK);
