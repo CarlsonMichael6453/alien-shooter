@@ -246,7 +246,7 @@ export const RIME_OPEN: VeraLine = {
 
 /** Finale: Vera kills the lights. */
 export const FINALE_DARK: VeraLine = {
-  text: 'Lights out. Follow your laser and my glow. That is all you get now.',
+  text: 'Lights out. Follow your shots and my glow. That is all you get now.',
   mood: 'neutral',
 };
 

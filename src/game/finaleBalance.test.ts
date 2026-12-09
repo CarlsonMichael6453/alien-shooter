@@ -48,6 +48,27 @@ function untilBoss(state: Game): NonNullable<Game['boss']> {
   return state.boss;
 }
 
+describe('the dark last stage', () => {
+  it('lets the pilot fire their own guns, with the laser left in the item slots', () => {
+    const state = createGame(390, 844);
+    beginFinale(state, FINALE_STAGES);
+    untilBoss(state);
+    // A few seconds of the fight with the trigger held and no item used.
+    for (let i = 0; i < 240; i += 1) {
+      state.commsText = '';
+      state.commsQueue = [];
+      state.hold = false;
+      state.lives = 9;
+      step(state, idleIntent({ firing: true }), 1 / 60);
+    }
+    assert.equal(state.mode, 'playing');
+    assert.equal(state.finaleDark, true, 'the lights are out');
+    assert.equal(state.laserTimer, 0, 'the laser is not lit for the pilot');
+    assert.ok(state.bullets.some((bullet) => !bullet.tint), 'the ship fires its own shots');
+    assert.ok(state.inventory.includes('laser'), 'the laser waits in the item slots');
+  });
+});
+
 describe('the finale builds', () => {
   it('gives every stage more health than the one before, and the last the most by far', () => {
     assert.equal(FINALE_STAGE_HP.length, FINALE_STAGES);

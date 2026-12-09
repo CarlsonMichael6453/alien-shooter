@@ -127,16 +127,7 @@ export function paintGame(painter: Painter, state: GameState): void {
     painter.fillCircle(bullet.x, bullet.y, bullet.r + 2, 'rgba(255, 120, 60, 0.35)');
     painter.fillCircle(bullet.x, bullet.y, bullet.r * 0.7, '#FFE0B0');
   }
-  for (const missile of state.missiles) drawMissile(painter, missile, pack);
-  for (const bullet of state.bullets) {
-    if (bullet.tint) {
-      // Returning pilots' shots and the Red Nova wear their faction colour.
-      painter.fillCircle(bullet.x, bullet.y, bullet.r + 2.5, rgba(bullet.tint, 0.35));
-      painter.fillCircle(bullet.x, bullet.y, bullet.r * 0.7, bullet.tint);
-      continue;
-    }
-    drawBullet(painter, bullet, pack);
-  }
+  drawShots(painter, state, pack);
 
   if (state.wingmanTimer > 0) drawWingmen(painter, state, pack);
   for (const wire of state.tripwires) drawTripwire(painter, state, wire);
@@ -170,8 +161,29 @@ export function paintGame(painter: Painter, state: GameState): void {
   ]);
   if (state.finaleDark) {
     painter.fillRect(0, 0, w, h, 'rgba(0,0,0,0.86)');
+    // In the dark the pilot flies by their own light: their ship, their shots, a lit laser,
+    // and Vera's glow. Her shots stay dim.
+    painter.save();
+    if (shake.x !== 0 || shake.y !== 0) painter.translate(shake.x, shake.y);
+    drawShots(painter, state, pack);
     if (state.laserTimer > 0) drawLaser(painter, state);
+    drawShip(painter, state);
+    if (state.shieldHits > 0) drawShield(painter, state, pack);
     if (state.boss) painter.fillCircle(state.boss.x, state.boss.y, 22, 'rgba(180, 40, 255, 0.9)');
+    painter.restore();
+  }
+}
+
+/** The pilot's missiles and shots, with returning pilots' shots and the Red Nova in their faction colour. */
+function drawShots(painter: Painter, state: GameState, pack: ShipTheme): void {
+  for (const missile of state.missiles) drawMissile(painter, missile, pack);
+  for (const bullet of state.bullets) {
+    if (bullet.tint) {
+      painter.fillCircle(bullet.x, bullet.y, bullet.r + 2.5, rgba(bullet.tint, 0.35));
+      painter.fillCircle(bullet.x, bullet.y, bullet.r * 0.7, bullet.tint);
+      continue;
+    }
+    drawBullet(painter, bullet, pack);
   }
 }
 
