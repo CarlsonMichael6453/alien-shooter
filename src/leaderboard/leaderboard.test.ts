@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { memoryStore } from '../ui/kv';
-import { DAILY_KEEP, LocalLeaderboard, dailyHistory, parseBoards, recordBoards } from './leaderboard';
+import { DAILY_KEEP, DAILY_KEY, LocalLeaderboard, dailyHistory, migrateBoardsToLocal, parseBoards, recordBoards } from './leaderboard';
 
 describe('local leaderboard', () => {
   it('keeps the best daily score, counts every attempt, and tracks the all-time best', async () => {
@@ -25,5 +25,39 @@ describe('local leaderboard', () => {
     assert.equal(Object.keys(boards.days).length, DAILY_KEEP);
     assert.equal(dailyHistory(boards, 3)[0].dateKey, `2027-01-${DAILY_KEEP + 5}`);
     assert.equal(parseBoards('not json').endless, null);
+  });
+});
+
+describe('moving saved UTC daily bests to local days', () => {
+  const old = (days: Record<string, { best: number; wave: number; attempts: number; at: number }>) => ({ days, endless: null });
+
+  it('folds a day dated after the local date into today, keeping the best score and every attempt', () => {
+    const boards = old({
+      '2026-12-05': { best: 400, wave: 3, attempts: 2, at: 1 },
+      '2026-12-06': { best: 900, wave: 6, attempts: 1, at: 2 },
+    });
+    const moved = migrateBoardsToLocal(boards, '2026-12-05');
+    assert.deepEqual(Object.keys(moved.days), ['2026-12-05']);
+    assert.deepEqual(moved.days['2026-12-05'], { best: 900, wave: 6, attempts: 3, at: 2 });
+    assert.equal(moved.keys, 'local');
+  });
+
+  it('keeps earlier days untouched and runs only once', () => {
+    const boards = old({ '2026-12-01': { best: 10, wave: 1, attempts: 1, at: 1 } });
+    const moved = migrateBoardsToLocal(boards, '2026-12-05');
+    assert.deepEqual(moved.days, boards.days);
+    assert.equal(migrateBoardsToLocal(moved, '2026-01-01'), moved);
+  });
+
+  it('writes the moved save back, and keeps the marker through later runs', async () => {
+    const store = memoryStore({ [DAILY_KEY]: JSON.stringify(old({ '2999-01-01': { best: 5, wave: 2, attempts: 1, at: 1 } })) });
+    const board = new LocalLeaderboard(store);
+    const loaded = await board.load();
+    assert.equal(loaded.keys, 'local');
+    assert.equal(Object.keys(loaded.days).includes('2999-01-01'), false);
+    const todayBest = Object.values(loaded.days)[0];
+    assert.equal(todayBest.best, 5);
+    await board.submit({ kind: 'daily', dateKey: '2026-12-05' }, { score: 1, wave: 1, at: 3 });
+    assert.equal(JSON.parse((await store.getItem(DAILY_KEY)) as string).keys, 'local');
   });
 });

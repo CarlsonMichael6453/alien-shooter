@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createGame, idleIntent, step } from './logic';
 import { createRng } from './rng';
-import { utcDateKey } from './daily';
+import { localDateKey, msUntilDailyReset, resetsInLabel, utcDateKey } from './daily';
 import { dailySetup } from './dailyCalendar';
 import {
   LOOP_WAVES,
@@ -140,10 +140,55 @@ describe('loop twists', () => {
   });
 });
 
+/** Runs `fn` with the process clock set to `zone`, then puts the old zone back. */
+function withTimeZone<T>(zone: string, fn: () => T): T {
+  const old = process.env.TZ;
+  process.env.TZ = zone;
+  try {
+    return fn();
+  } finally {
+    if (old === undefined) delete process.env.TZ;
+    else process.env.TZ = old;
+  }
+}
+
 describe('daily challenge seeding', () => {
-  it('keys the day off the UTC date', () => {
+  it('keeps the old UTC key for reading older saves', () => {
     assert.equal(utcDateKey(new Date(Date.UTC(2026, 11, 5, 23, 59))), '2026-12-05');
     assert.equal(utcDateKey(new Date('2026-12-06T07:30:00-08:00')), '2026-12-06');
+  });
+
+  it('keys the day off the LOCAL calendar date and rolls over at local midnight', () => {
+    withTimeZone('America/Los_Angeles', () => {
+      // 11:59 pm Pacific on Dec 5 is already Dec 6 in UTC. The local day is still the 5th.
+      assert.equal(localDateKey(new Date('2026-12-05T23:59:00-08:00')), '2026-12-05');
+      assert.equal(utcDateKey(new Date('2026-12-05T23:59:00-08:00')), '2026-12-06');
+      assert.equal(localDateKey(new Date('2026-12-06T00:00:00-08:00')), '2026-12-06');
+    });
+    withTimeZone('Pacific/Auckland', () => {
+      // 8 am on Dec 6 in New Zealand is still Dec 5 in UTC.
+      assert.equal(localDateKey(new Date('2026-12-06T08:00:00+13:00')), '2026-12-06');
+      assert.equal(utcDateKey(new Date('2026-12-06T08:00:00+13:00')), '2026-12-05');
+    });
+  });
+
+  it('gives players in different timezones the same daily run for the same calendar date', () => {
+    const keys = ['America/Los_Angeles', 'Asia/Tokyo'].map((zone) => withTimeZone(zone, () => localDateKey(new Date(2026, 11, 5, 12, 0))));
+    assert.deepEqual(keys, ['2026-12-05', '2026-12-05']);
+    assert.deepEqual(dailySetup(keys[0]), dailySetup(keys[1]));
+  });
+
+  it('counts down to the next local midnight, including 23 and 25 hour daylight-saving days', () => {
+    withTimeZone('America/Los_Angeles', () => {
+      assert.equal(msUntilDailyReset(new Date('2026-12-05T22:30:00-08:00')), 90 * 60_000);
+      assert.equal(resetsInLabel(new Date('2026-12-05T21:00:00-08:00')), 'Resets in 3h 0m');
+      // Spring forward (Mar 8 2026): midnight to midnight is 23 hours.
+      assert.equal(msUntilDailyReset(new Date(2026, 2, 8, 0, 0, 0)), 23 * 3_600_000);
+      // Fall back (Nov 1 2026): 25 hours.
+      assert.equal(msUntilDailyReset(new Date(2026, 10, 1, 0, 0, 0)), 25 * 3_600_000);
+      // The last minute of the day is never zero or negative.
+      assert.equal(resetsInLabel(new Date(2026, 11, 5, 23, 59, 40)), 'Resets in 1m');
+    });
   });
 
   it('gives everyone the same setup, spawns and drops on the same day', () => {

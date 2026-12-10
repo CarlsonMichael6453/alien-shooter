@@ -92,7 +92,7 @@ export function endlessStage(wave: number): EndlessStage {
 
 /**
  * Set up the next endless run before it starts. The daily challenge needs the
- * UTC date from the caller so the simulation itself never reads the clock.
+ * local date from the caller so the simulation itself never reads the clock.
  */
 export function prepareEndless(state: GameState, options: { daily: boolean; dateKey?: string }): void {
   state.runKind = 'endless';

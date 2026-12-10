@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Image, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import type { VeraMood } from '../game/story';
+import { CardScroll } from './CardScroll';
 import type { Mode, PowerKind } from '../game/types';
 import type { UpgradeId } from '../game/runUpgrades';
 import { veraPortrait } from './veraPortrait';
@@ -940,7 +941,7 @@ function GameOver({ model, onRestart, onRetry, onMenu }: { model: HudModel; onRe
   const choices = endless || campaign;
   return (
     <View pointerEvents="box-none" style={[styles.cardWrap, styles.scrim]}>
-      <View ref={choices ? markUi : undefined} collapsable={false} pointerEvents={choices ? 'auto' : 'none'} style={styles.card}>
+      <CardScroll ref={choices ? markUi : undefined} collapsable={false} pointerEvents={choices ? 'auto' : 'none'} style={styles.card}>
         <Text style={styles.kicker}>END OF RUN</Text>
         {/* In braces: typed straight into the tag, "\n" is shown as a backslash and an n. */}
         <Text style={styles.title}>{'GAME\nOVER'}</Text>
@@ -966,7 +967,7 @@ function GameOver({ model, onRestart, onRetry, onMenu }: { model: HudModel; onRe
             </Pressable>
           </>
         ) : null}
-      </View>
+      </CardScroll>
     </View>
   );
 }

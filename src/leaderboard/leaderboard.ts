@@ -1,5 +1,5 @@
 import type { Kv } from '../ui/kv';
-import { isDateKey } from '../game/daily';
+import { isDateKey, localDateKey } from '../game/daily';
 
 /**
  * Leaderboards. The game talks to one provider through this interface.
@@ -15,7 +15,7 @@ export interface BoardEntry {
   score: number;
   wave: number;
   at: number;
-  /** For daily rows: the UTC day. */
+  /** For daily rows: the local calendar day. */
   dateKey?: string;
 }
 
@@ -81,6 +81,8 @@ export interface DailyRecord {
 
 export interface LocalBoards {
   days: Record<string, DailyRecord>;
+  /** 'local' once the day keys are local calendar dates. Older saves used UTC days. */
+  keys?: 'local';
   endless: { best: number; wave: number; at: number } | null;
 }
 
@@ -104,10 +106,29 @@ export function parseBoards(raw: string | null): LocalBoards {
     }
     const e = value?.endless;
     const endless = e && typeof e === 'object' ? { best: Math.max(0, Math.floor(num(e.best))), wave: Math.max(1, Math.floor(num(e.wave))), at: num(e.at) } : null;
-    return { days, endless };
+    return { days, endless, ...(value?.keys === 'local' ? { keys: 'local' as const } : {}) };
   } catch {
     return { days: {}, endless: null };
   }
+}
+
+/**
+ * Older saves keyed days by UTC date, so a western evening run can sit under tomorrow. Anything
+ * dated after the local `today` is folded into today (best kept, attempts added). Runs once.
+ */
+export function migrateBoardsToLocal(boards: LocalBoards, today: string): LocalBoards {
+  if (boards.keys === 'local' || !isDateKey(today)) return boards;
+  const days: Record<string, DailyRecord> = {};
+  for (const [key, record] of Object.entries(boards.days)) {
+    const target = key > today ? today : key;
+    const old = days[target];
+    if (!old) days[target] = record;
+    else {
+      const better = record.best > old.best;
+      days[target] = { best: better ? record.best : old.best, wave: better ? record.wave : old.wave, attempts: old.attempts + record.attempts, at: better ? record.at : old.at };
+    }
+  }
+  return { ...boards, days, keys: 'local' };
 }
 
 /** Unlimited daily attempts: every run counts as an attempt, and the best score of the day is kept. */
@@ -129,7 +150,7 @@ export function recordBoards(boards: LocalBoards, board: BoardId, result: RunRes
   };
   const days = { ...boards.days, [board.dateKey]: next };
   const keep = Object.keys(days).sort().reverse().slice(0, DAILY_KEEP);
-  return { ...boards, days: Object.fromEntries(keep.map((key) => [key, days[key]])) };
+  return { ...boards, keys: 'local' as const, days: Object.fromEntries(keep.map((key) => [key, days[key]])) };
 }
 
 /** Personal daily bests, newest day first. */
@@ -147,7 +168,12 @@ export class LocalLeaderboard implements LeaderboardProvider {
   constructor(private store: Kv) {}
 
   async load(): Promise<LocalBoards> {
-    if (!this.cache) this.cache = parseBoards(await this.store.getItem(DAILY_KEY));
+    if (!this.cache) {
+      const saved = parseBoards(await this.store.getItem(DAILY_KEY));
+      const moved = migrateBoardsToLocal(saved, localDateKey(new Date()));
+      this.cache = moved;
+      if (moved !== saved) await this.store.setItem(DAILY_KEY, JSON.stringify(moved)).catch(() => {});
+    }
     return this.cache;
   }
 

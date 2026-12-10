@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { SHIPS, shipUnlocked } from './ships';
 import { TEST_BUILD_UNLOCK_SHIPS } from './testBuild';
-import { BUNDLE_PRICE_LABEL, EMPTY_ENTITLEMENTS, PREMIUM_PRODUCTS, SHIP_PRICE_LABEL, devUnlockAllFromLocation, bundleOffered, hasEntitlement, ownedFromEntitlements, ownedShipCount, startScoreFromLocation, testModeActive } from './premium';
+import { BUNDLE_PRICE_LABEL, EMPTY_ENTITLEMENTS, PREMIUM_PRODUCTS, SHIP_PRICE_LABEL, devUnlockAllFromLocation, bundleOffered, bundleShown, hasEntitlement, ownedFromEntitlements, ownedShipCount, startScoreFromLocation, testModeActive } from './premium';
 
 describe('premium ships', () => {
   it('keeps score ships free and locks the three themes until an entitlement exists', () => {
@@ -46,5 +46,23 @@ describe('premium ships', () => {
     assert.equal(bundleOffered({ owned: [PREMIUM_PRODUCTS.bundle], unlockAll: false }), false);
     assert.equal(ownedShipCount([PREMIUM_PRODUCTS.bundle]), 3);
     assert.equal(ownedShipCount([PREMIUM_PRODUCTS.superpink, PREMIUM_PRODUCTS.megadark]), 2);
+  });
+});
+
+describe('bundle shown', () => {
+  it('shows the bundle when no premium ship is owned, even if the test build unlocks every ship', async () => {
+    assert.equal(bundleShown(EMPTY_ENTITLEMENTS, SHIPS, (id) => hasEntitlement(EMPTY_ENTITLEMENTS, id)), true);
+  });
+
+  it('hides the bundle when every premium ship is owned', async () => {
+    const all = { owned: [PREMIUM_PRODUCTS.superpink, PREMIUM_PRODUCTS.festive, PREMIUM_PRODUCTS.megadark], unlockAll: false };
+    assert.equal(bundleShown(all, SHIPS, (id) => hasEntitlement(all, id)), false);
+    const bundle = { owned: [PREMIUM_PRODUCTS.bundle], unlockAll: false };
+    assert.equal(bundleShown(bundle, SHIPS, (id) => hasEntitlement(bundle, id)), false);
+  });
+
+  it('hides the bundle for the dev unlock-all flag', async () => {
+    const dev = { owned: [], unlockAll: true };
+    assert.equal(bundleShown(dev, SHIPS, (id) => hasEntitlement(dev, id)), false);
   });
 });

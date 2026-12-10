@@ -99,3 +99,18 @@ export function testModeActive(search: string): boolean {
     return false;
   }
 }
+
+/**
+ * Should the "All three $3.99" bundle be shown? Only while it still sells something: no premium ship
+ * owned (the existing rule) and at least one premium ship still locked, ignoring the test build's
+ * unlock-everything flag. A dev unlock (`?unlockAll=1`) opens every ship, so the bundle is hidden.
+ */
+export function bundleShown(
+  entitlements: Entitlements,
+  premium: readonly { premium?: boolean; productId?: string | undefined }[],
+  owned: (productId: string) => boolean,
+): boolean {
+  if (!bundleOffered(entitlements)) return false;
+  if (entitlements.unlockAll) return false;
+  return premium.some((ship) => ship.premium && ship.productId != null && !owned(ship.productId));
+}

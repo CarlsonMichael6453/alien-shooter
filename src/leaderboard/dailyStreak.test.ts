@@ -20,6 +20,7 @@ import {
   streakView,
   tierCount,
   tierFor,
+  migrateStreakToLocal,
   weekKey,
   type StreakState,
 } from './dailyStreak';
@@ -212,5 +213,97 @@ describe('streak storage', () => {
   it('keeps the unlocked tiers even if the saved number is lower than the best streak', () => {
     const s = parseStreak(JSON.stringify({ current: 0, best: 14, unlocked: 0, lastDay: '2026-12-01' }));
     assert.equal(s.unlocked, 3);
+  });
+});
+
+describe('moving saved UTC streaks to local days', () => {
+  const legacy = (over: Partial<StreakState>): StreakState => ({ ...EMPTY_STREAK, ...over });
+
+  it('leaves a streak that is not ahead of the local date exactly as it was', () => {
+    const old = play(['2026-12-01', '2026-12-02', '2026-12-03']);
+    const moved = migrateStreakToLocal(legacy({ ...old, keys: undefined }), '2026-12-03');
+    assert.equal(moved.current, 3);
+    assert.equal(moved.best, 3);
+    assert.equal(moved.lastDay, '2026-12-03');
+    assert.equal(moved.keys, 'local');
+    assert.equal(activeStreak(moved, '2026-12-03'), 3);
+  });
+
+  it('keeps a western player\'s streak when their last UTC day is tomorrow locally', () => {
+    // A 6 pm Pacific run on Dec 5 was saved as Dec 6 (UTC). It is still Dec 5 locally.
+    const old = legacy({ ...play(['2026-12-04', '2026-12-05', '2026-12-06'], 2000), keys: undefined });
+    const moved = migrateStreakToLocal(old, '2026-12-05');
+    assert.equal(moved.current, 3, 'streak is not wiped or cut');
+    assert.equal(moved.best, 3);
+    assert.equal(moved.lastDay, '2026-12-05');
+    assert.equal(streakAtRisk(moved, '2026-12-05'), false);
+    // Playing again the same local day does not count twice, and tomorrow extends it.
+    assert.equal(recordStreakRun(moved, '2026-12-05', 10).current, 3);
+    assert.equal(recordStreakRun(moved, '2026-12-06', 10).current, 4);
+  });
+
+  it('folds future-dated week bests onto today without losing the score or the medal', () => {
+    const old = legacy({ ...play(['2026-12-07', '2026-12-08'], 5000), keys: undefined });
+    const moved = migrateStreakToLocal(old, '2026-12-07');
+    assert.equal(moved.lastDay, '2026-12-07');
+    const week = moved.weeks[weekKey('2026-12-07')];
+    assert.equal(week.bests['2026-12-08'], undefined);
+    assert.equal(week.bests['2026-12-07'], 5000);
+    assert.ok(Object.keys(moved.reached).every((day) => day <= '2026-12-07'));
+  });
+
+  it('only runs once and never lowers a streak', () => {
+    const old = legacy({ ...play(['2026-12-04', '2026-12-05']), keys: undefined });
+    const once = migrateStreakToLocal(old, '2026-12-04');
+    assert.equal(once.keys, 'local');
+    assert.equal(migrateStreakToLocal(once, '2026-12-01'), once);
+    assert.ok(once.current >= 1 && once.best >= old.best);
+  });
+
+  it('survives garbage and a fresh save', () => {
+    assert.equal(migrateStreakToLocal(EMPTY_STREAK, '2026-12-05').lastDay, null);
+    assert.equal(migrateStreakToLocal(EMPTY_STREAK, 'nope'), EMPTY_STREAK);
+  });
+
+  it('migrates a stored save once on load and writes it back marked local', async () => {
+    const old = legacy({ ...play(['2999-01-01', '2999-01-02']), keys: undefined });
+    const raw = JSON.stringify(old);
+    const store = memoryStore({ [STREAK_KEY]: raw });
+    const loaded = await new DailyStreakStore(store).load();
+    assert.equal(loaded.keys, 'local');
+    assert.equal(loaded.current, 2, 'a streak from the far future is clamped, not dropped');
+    assert.notEqual(loaded.lastDay, '2999-01-02');
+    assert.equal(JSON.parse((await store.getItem(STREAK_KEY)) as string).keys, 'local');
+  });
+});
+
+describe('timezone changes and daylight saving', () => {
+  it('does not double count a run when the clock goes back a day', () => {
+    const s = play(['2026-12-05', '2026-12-06']);
+    const back = recordStreakRun(s, '2026-12-05', 9999, Date.now());
+    assert.equal(back.current, 2);
+    assert.equal(back.lastDay, '2026-12-06');
+  });
+
+  it('keeps the streak when a flight east skips a calendar date inside 24 hours', () => {
+    const t0 = Date.parse('2026-12-05T20:00:00-08:00');
+    const first = recordStreakRun(EMPTY_STREAK, '2026-12-05', 1000, t0);
+    // Landing in Tokyo ten hours later: the local date is two days on.
+    const second = recordStreakRun(first, '2026-12-07', 1000, t0 + 10 * 3_600_000);
+    assert.equal(second.current, 2);
+  });
+
+  it('still breaks the streak when a real day was missed, even with timestamps', () => {
+    const t0 = Date.parse('2026-12-05T20:00:00-08:00');
+    const first = recordStreakRun(EMPTY_STREAK, '2026-12-05', 1000, t0);
+    assert.equal(recordStreakRun(first, '2026-12-07', 1000, t0 + 40 * 3_600_000).current, 1);
+  });
+
+  it('counts consecutive local days across the daylight-saving change', () => {
+    const s = play(['2026-03-07', '2026-03-08', '2026-03-09', '2026-11-01', '2026-11-02']);
+    assert.equal(dayGap('2026-03-07', '2026-03-09'), 2);
+    assert.equal(play(['2026-03-07', '2026-03-08', '2026-03-09']).current, 3);
+    assert.equal(play(['2026-10-31', '2026-11-01', '2026-11-02']).current, 3);
+    assert.equal(s.best, 3);
   });
 });

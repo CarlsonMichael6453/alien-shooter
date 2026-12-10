@@ -285,9 +285,9 @@ export interface CampaignCheckpoint {
 
 /** Endless and daily-challenge run state. Reset with every endless run. */
 export interface EndlessRun {
-  /** The daily challenge: seeded from the UTC date, the same run for everyone. */
+  /** The daily challenge: seeded from the local calendar date, the same run for everyone on that date. */
   daily: boolean;
-  /** UTC day of the daily run, "2026-12-05". Empty for regular endless. */
+  /** Local day of the daily run, "2026-12-05". Empty for regular endless. */
   dateKey: string;
   seed: number;
   /** Story world the run opens in. Regular endless opens in Cinder Reach. */

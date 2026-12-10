@@ -33,7 +33,8 @@ import { FRESH_PROFILE, loadProfile, playableShipId, recordCampaign, recordRun, 
 import { EMPTY_RUN_HUD, Overlay, type DailyInfo, type HudModel, type UiMode } from './Hud';
 import { LocalLeaderboard, dailyHistory } from '../leaderboard/leaderboard';
 import { chooseUpgrade, prepareEndless } from '../game/endless';
-import { utcDateKey } from '../game/daily';
+import { localDateKey } from '../game/daily';
+import type { Kv } from './kv';
 import { DailyStreakStore, EMPTY_STREAK_VIEW, selectedTrail, streakView, type TrailChoice } from '../leaderboard/dailyStreak';
 import { publishDebug } from './gameDebug';
 import { freshAudioPrev, syncAudio } from './syncAudio';
@@ -85,6 +86,9 @@ import { useGameInput } from '../input/useGameInput';
 import { ControlHints } from '../input/ControlHints';
 import { gameInputContext } from './gameInputContext';
 import { backAction, pausesOnLeave } from './backAction';
+
+/** Reads nothing and writes nothing. The fallback when browser storage is blocked. */
+const EMPTY_KV: Kv = { getItem: async () => null, setItem: async () => {} };
 
 const INITIAL_HUD: HudModel = {
   mode: 'ready',
@@ -202,7 +206,7 @@ export function GameScreen() {
   const audioPrev = useRef(freshAudioPrev());
   const leaderboardRef = useRef<LocalLeaderboard | null>(null);
   if (!leaderboardRef.current) leaderboardRef.current = new LocalLeaderboard(storeRef.current);
-  const [daily, setDaily] = useState<DailyInfo>({ dateKey: utcDateKey(new Date()), todayBest: null, attempts: 0, history: [], allTime: 0, streak: EMPTY_STREAK_VIEW });
+  const [daily, setDaily] = useState<DailyInfo>({ dateKey: localDateKey(new Date()), todayBest: null, attempts: 0, history: [], allTime: 0, streak: EMPTY_STREAK_VIEW });
   const streakStoreRef = useRef<DailyStreakStore | null>(null);
   if (!streakStoreRef.current) streakStoreRef.current = new DailyStreakStore(storeRef.current);
   const trailRef = useRef<ReturnType<typeof selectedTrail>>(null);
@@ -210,7 +214,7 @@ export function GameScreen() {
   refreshDailyRef.current = async () => {
     const board = leaderboardRef.current;
     if (!board) return;
-    const dateKey = utcDateKey(new Date());
+    const dateKey = localDateKey(new Date());
     const boards = await board.load();
     const today = boards.days[dateKey];
     const streakState = await streakStoreRef.current!.load();
@@ -365,19 +369,22 @@ export function GameScreen() {
     let cancel = false;
     const store = storeRef.current;
     void (async () => {
-      const [progress, saved, rating, audioSettings, messageSettings, savedScheme, savedProfile, laserSeen, campaignSaved, checkpointSaved] = await Promise.all([
-        loadTutorial(store),
-        loadLayout(store),
-        loadRatingMemory(store),
-        loadAudio(store),
-        loadMessageSettings(store),
-        loadControlScheme(store),
-        loadProfile(store),
-        loadLaserHintSeen(store),
-        loadCampaign(store),
-        loadCheckpoint(store),
-        loadWaveClear(store),
-      ]);
+      // A store that throws (blocked browser storage) must not leave a blank page: fall back to nothing saved.
+      const loadAll = (kv: Kv) =>
+        Promise.all([
+        loadTutorial(kv),
+        loadLayout(kv),
+        loadRatingMemory(kv),
+        loadAudio(kv),
+        loadMessageSettings(kv),
+        loadControlScheme(kv),
+        loadProfile(kv),
+        loadLaserHintSeen(kv),
+        loadCampaign(kv),
+        loadCheckpoint(kv),
+        loadWaveClear(kv),
+        ]);
+      const [progress, saved, rating, audioSettings, messageSettings, savedScheme, savedProfile, laserSeen, campaignSaved, checkpointSaved] = await loadAll(store).catch(() => loadAll(EMPTY_KV));
       if (cancel) return;
       laserHintSeenRef.current = laserSeen;
       campaignRef.current = campaignSaved;
@@ -878,7 +885,7 @@ export function GameScreen() {
             }}
             onPlayDaily={() => {
               const current = stateRef.current;
-              if (current) prepareEndless(current, { daily: true, dateKey: utcDateKey(new Date()) });
+              if (current) prepareEndless(current, { daily: true, dateKey: localDateKey(new Date()) });
               openUi('none');
               startRef.current = true;
               if (Platform.OS === 'web') {
@@ -941,8 +948,8 @@ export function GameScreen() {
             }}
             onRestart={() => {
               const current = stateRef.current;
-              // A daily restart after midnight UTC moves on to the new day's run.
-              if (current?.run.daily) current.run.dateKey = utcDateKey(new Date());
+              // A daily restart after local midnight moves on to the new day's run.
+              if (current?.run.daily) current.run.dateKey = localDateKey(new Date());
               restartRef.current = true;
             }}
             onRetry={() => {
