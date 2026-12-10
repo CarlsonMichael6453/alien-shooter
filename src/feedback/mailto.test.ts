@@ -17,9 +17,9 @@ const draft = (overrides: Partial<FeedbackDraft> = {}): FeedbackDraft => ({
 
 describe('feedback mailto', () => {
   it('sends to the configured inbox', () => {
-    assert.equal(FEEDBACK_EMAIL, 'bykeh1sy@mail.grokbot.com');
+    assert.equal(FEEDBACK_EMAIL, 'hello@koiflame.com');
     const url = buildMailto(FEEDBACK_EMAIL, draft({ email: '' }));
-    assert.ok(url?.startsWith('mailto:bykeh1sy@mail.grokbot.com?'));
+    assert.ok(url?.startsWith('mailto:hello@koiflame.com?'));
   });
 
   it('refuses to build a link when the address is empty', () => {

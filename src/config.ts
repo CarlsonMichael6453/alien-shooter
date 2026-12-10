@@ -3,7 +3,7 @@
  * (public/privacy.html, public/support.html: change it there too).
  * An empty value shows a note instead of opening a broken mailto link.
  */
-export const FEEDBACK_EMAIL = 'bykeh1sy@mail.grokbot.com';
+export const FEEDBACK_EMAIL = 'hello@koiflame.com';
 
 export const PUBLISHER = 'KoiFlame Studios';
 
