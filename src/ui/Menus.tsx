@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ShipIcon } from './ShipIcon';
 import { CAMPAIGN_UNLOCK_SCORE, campaignCountLabel, campaignProgress, menuBestLabel } from '../game/campaign';
-import { BUNDLE_NAME, BUNDLE_PRICE_LABEL, PREMIUM_PRODUCTS, bundleOffered, type Entitlements } from '../game/premium';
+import { BUNDLE_NAME, BUNDLE_PRICE_LABEL, PREMIUM_PRODUCTS, bundleShown, hasEntitlement, type Entitlements } from '../game/premium';
 import { purchases } from '../purchases';
 import type { PurchasesService } from '../purchases/types';
 import { usePurchasesState } from '../purchases/usePurchases';
 import { SHIPS, shipUnlocked, type ShipStyle } from '../game/ships';
 import { shipPerk } from '../game/perks';
+import { CardScroll } from './CardScroll';
 import { Flame, TierBadge } from './StreakArt';
 import { TIERS } from '../leaderboard/dailyStreak';
 import type { Profile } from './profile';
@@ -53,7 +54,7 @@ export function MainMenu({
   dailyBest: number | null;
   /** Today's run on the daily calendar, shown until it has been played. */
   dailyName?: string;
-  /** Consecutive UTC days with a finished daily run; 0 hides the flame. */
+  /** Consecutive local days with a finished daily run; 0 hides the flame. */
   dailyStreak?: number;
   /** Keyboard or controller family when one is the active input; null for touch and mouse. */
   input?: InputFamily | null;
@@ -67,10 +68,13 @@ export function MainMenu({
   onPrivacy: () => void;
 }) {
   const progress = campaignProgress(bestScore);
+  // The title stays on one line: on a narrow card (a phone held sideways in the browser) it shrinks to fit.
+  const [cardWidth, setCardWidth] = useState(0);
+  const titleSize = cardWidth > 0 ? Math.min(40, Math.floor((cardWidth - 36) / 4.8)) : 40;
   return (
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, styles.menuWrap]}>
-      <View style={styles.card}>
-        <Text style={styles.title}>AZHUREL</Text>
+      <CardScroll style={styles.card} onLayout={(event) => setCardWidth(event.nativeEvent.layout.width)}>
+        <Text numberOfLines={1} style={[styles.title, titleSize < 40 ? { fontSize: titleSize, lineHeight: titleSize + 2 } : null]}>AZHUREL</Text>
         <Text style={styles.best}>{menuBestLabel(bestScore)}</Text>
         <Text style={styles.body}>{menuBody(input ?? null)}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Endless" onPress={onPlay} style={styles.primary}>
@@ -132,7 +136,7 @@ export function MainMenu({
             <Text style={styles.footerLink}>Privacy</Text>
           </Pressable>
         </View>
-      </View>
+      </CardScroll>
     </View>
   );
 }
@@ -140,7 +144,7 @@ export function MainMenu({
 export function PauseMenu({ onResume, onSettings, onQuit, notes = [] }: { onResume: () => void; onSettings: () => void; onQuit: () => void; notes?: string[] }) {
   return (
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, styles.scrim]}>
-      <View style={styles.card}>
+      <CardScroll style={styles.card}>
         <Text style={styles.kicker}>PAUSED</Text>
         <Text style={styles.menuTitle}>HOLDING</Text>
         {notes.length > 0 ? <Text style={styles.body}>Upgrades: {notes.join(' · ')}</Text> : null}
@@ -153,7 +157,7 @@ export function PauseMenu({ onResume, onSettings, onQuit, notes = [] }: { onResu
         <Pressable accessibilityRole="button" onPress={onQuit} style={styles.button}>
           <Text style={styles.buttonText}>Quit to menu</Text>
         </Pressable>
-      </View>
+      </CardScroll>
     </View>
   );
 }
@@ -174,7 +178,7 @@ function ScoreRows({ rows, empty, sector }: { rows: Profile['scores']; empty: st
 export function ScoreBoard({ profile, onClose }: { profile: Profile; onClose: () => void }) {
   return (
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, styles.scrim]}>
-      <View style={styles.card}>
+      <CardScroll style={styles.card}>
         <Text style={styles.kicker}>THIS DEVICE</Text>
         <Text style={styles.menuTitle}>HIGH SCORES</Text>
         <ScrollView style={styles.scores}>
@@ -186,7 +190,7 @@ export function ScoreBoard({ profile, onClose }: { profile: Profile; onClose: ()
         <Pressable accessibilityRole="button" onPress={onClose} style={styles.primary}>
           <Text style={styles.primaryText}>CLOSE</Text>
         </Pressable>
-      </View>
+      </CardScroll>
     </View>
   );
 }
@@ -212,7 +216,8 @@ export function ShipSelect({
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   usePurchasesState(store);
-  const showBundle = bundleOffered(entitlements);
+  // The bundle only makes sense while there is still a paid ship to get. A test build (or any unlock) that already opens all three hides it.
+  const showBundle = bundleShown(entitlements, SHIPS, (productId) => hasEntitlement(entitlements, productId));
   const bundlePrice = store.priceLabel(PREMIUM_PRODUCTS.bundle, BUNDLE_PRICE_LABEL);
   const shipPrice = (ship: ShipStyle) => store.priceLabel(ship.productId ?? '', ship.priceLabel ?? '');
 
@@ -246,7 +251,7 @@ export function ShipSelect({
   const offerShip = offer && offer !== 'bundle' ? offer : SHIPS.find((ship) => ship.id === 'superpink')!;
   return (
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, styles.scrim]}>
-      <View style={styles.card}>
+      <CardScroll style={styles.card}>
         <Text style={styles.kicker}>HANGAR</Text>
         <Text style={styles.menuTitle}>SHIPS</Text>
         <View style={styles.tierRow}>
@@ -313,7 +318,7 @@ export function ShipSelect({
         <Pressable accessibilityRole="button" onPress={onClose} style={styles.primary}>
           <Text style={styles.primaryText}>CLOSE</Text>
         </Pressable>
-      </View>
+      </CardScroll>
       {offer ? (
         <View style={styles.sheetScrim}>
           <View style={styles.sheet}>
@@ -366,7 +371,7 @@ function LockMark() {
 export function PrivacyPage({ onClose }: { onClose: () => void }) {
   return (
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, styles.scrim]}>
-      <View style={styles.card}>
+      <CardScroll style={styles.card}>
         <Text style={styles.kicker}>{PUBLISHER.toUpperCase()}</Text>
         <Text style={styles.menuTitle}>PRIVACY</Text>
         <ScrollView style={styles.list}>
@@ -386,7 +391,7 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
         <Pressable accessibilityRole="button" onPress={onClose} style={styles.primary}>
           <Text style={styles.primaryText}>CLOSE</Text>
         </Pressable>
-      </View>
+      </CardScroll>
     </View>
   );
 }

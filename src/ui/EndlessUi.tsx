@@ -4,7 +4,7 @@ import Svg, { Circle, ClipPath, Defs, Ellipse, G, Line, Path, Polygon, RadialGra
 import { upgradeDef, type UpgradeId } from '../game/runUpgrades';
 import { clampFocus, padDirHeld, padNavOwns, padSouthHeld, upgradeIndexFromKey, upgradeIndexFromPad } from '../game/upgradeInput';
 import { formatMultiplier } from '../game/streak';
-import { dateLabel } from '../game/daily';
+import { dateLabel, resetsInLabel } from '../game/daily';
 import { dailyRun, dailySummary } from '../game/dailyCalendar';
 import type { BoardEntry } from '../leaderboard/leaderboard';
 import type { RunHud } from './Hud';
@@ -240,6 +240,7 @@ export function UpgradePick({ run, onChoose }: { run: RunHud; onChoose: (index: 
   const prompts = ['1 / X', '2 / Y', '3 / B'];
   return (
     <View ref={markRoot} collapsable={false} pointerEvents="auto" style={[styles.fill, styles.scrim]}>
+      <ScrollView style={styles.pickScroll} contentContainerStyle={styles.pickScrollContent} showsVerticalScrollIndicator={false}>
       <View style={styles.pickWrap}>
         <Text style={styles.kicker}>BOSS DOWN</Text>
         <Text style={styles.pickTitle}>CHOOSE AN UPGRADE</Text>
@@ -269,11 +270,22 @@ export function UpgradePick({ run, onChoose }: { run: RunHud; onChoose: (index: 
         })}
         <Text style={styles.pickHint}>Upgrades last until the run ends. 1 / X, 2 / Y, 3 / B, or move and confirm.</Text>
       </View>
+      </ScrollView>
     </View>
   );
 }
 
 /** Daily challenge: today's setup, personal bests, and the store leaderboards to come. */
+/** "Resets in 3h 12m": counts down to the next local midnight, when the daily run changes. It only reads the clock. */
+function ResetsIn() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  return <Text style={styles.resets}>{resetsInLabel(now)}</Text>;
+}
+
 export function DailyScreen({
   dateKey,
   todayBest,
@@ -301,6 +313,7 @@ export function DailyScreen({
       <View style={styles.card}>
         <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
         <Text style={styles.kicker}>{(today.event || 'Daily challenge').toUpperCase()} · {dateLabel(dateKey).toUpperCase()}</Text>
+        <ResetsIn />
         <Text style={styles.cardTitle}>{today.name.toUpperCase()}</Text>
         <Text style={styles.body}>
           {today.note ? `${today.note} ` : ''}{dailySummary(today)} The same run for every pilot today: the same ships, drops and upgrade cards. Ship perks are off. Play as often as you like; your best score counts.
@@ -348,7 +361,7 @@ export function DailyScreen({
             );
           })}
         </View>
-        <Text style={styles.note}>Scores are kept on this device. Online rankings arrive with the App Store and Google Play release.</Text>
+        <Text style={styles.note}>Your scores are kept on this device.</Text>
         </ScrollView>
         <Pressable accessibilityRole="button" accessibilityLabel="Play daily challenge" onPress={onPlay} style={styles.primary}>
           <Text style={styles.primaryText}>PLAY DAILY</Text>
@@ -475,7 +488,9 @@ const styles = StyleSheet.create({
   banner: { position: 'absolute', left: 24, right: 24, top: '30%', alignItems: 'center' },
   bannerTitle: { color: '#F4FBFF', fontFamily: font, fontSize: 26, fontWeight: '800', letterSpacing: 1, textAlign: 'center', marginTop: 4 },
   bannerText: { color: '#D5E2F2', fontFamily: font, fontSize: 15, textAlign: 'center', marginTop: 4 },
-  pickWrap: { flex: 1, justifyContent: 'center', paddingHorizontal: 18, gap: 10, maxWidth: 420, width: '100%', alignSelf: 'center' },
+  pickScroll: { flex: 1, width: '100%' },
+  pickScrollContent: { flexGrow: 1, justifyContent: 'center', paddingVertical: 12 },
+  pickWrap: { justifyContent: 'center', paddingHorizontal: 18, gap: 10, maxWidth: 420, width: '100%', alignSelf: 'center' },
   pickTitle: { color: '#F4FBFF', fontFamily: font, fontSize: 24, fontWeight: '800', letterSpacing: 1, textAlign: 'center', marginBottom: 6 },
   pickCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(126, 240, 255, 0.35)', backgroundColor: 'rgba(8, 14, 28, 0.94)' },
   pickCardOn: { borderColor: '#FFD36A', backgroundColor: 'rgba(30, 26, 12, 0.96)' },
@@ -519,6 +534,7 @@ const styles = StyleSheet.create({
   pastCell: { alignItems: 'center' },
   pastLabel: { color: '#9BB0C9', fontFamily: font, fontSize: 10, fontWeight: '700' },
   row: { color: '#D5E2F2', fontFamily: font, fontSize: 14, lineHeight: 22 },
+  resets: { color: '#7EF0FF', fontFamily: font, fontSize: 12, fontWeight: '700', letterSpacing: 0.6, marginTop: 4, textAlign: 'center', opacity: 0.8 },
   note: { color: '#8597AD', fontFamily: font, fontSize: 12, lineHeight: 17, marginTop: 8 },
   primary: { marginTop: 10, backgroundColor: '#7EF0FF', borderRadius: 999, paddingVertical: 12, alignItems: 'center' },
   primaryText: { color: '#071018', fontFamily: font, fontWeight: '800', letterSpacing: 1.4 },

@@ -5,6 +5,7 @@ import type { ControlScheme } from './controlsMode';
 import type { Field, HudElement, HudElementId } from './hudLayout';
 import { elementLabel } from './hudLayout';
 import { styles } from './hudStyles';
+import { CardScroll } from './CardScroll';
 
 function markUi(node: unknown): void {
   const element = node as { setAttribute?: (name: string, value: string) => void } | null;
@@ -56,7 +57,7 @@ export function SettingsMenu({
       {MENU_STARS.map((star, index) => (
         <View key={index} pointerEvents="none" style={[styles.menuStar, { left: star.left, top: star.top, width: star.size, height: star.size }]} />
       ))}
-      <View style={styles.card}>
+      <CardScroll style={styles.card}>
         <Text style={styles.kicker}>{paused ? 'PAUSED' : 'OPTIONS'}</Text>
         <Text style={styles.menuTitle}>SETTINGS</Text>
         <Text style={styles.menuBody}>Tutorials, controls, and the HUD layout stay on this device.</Text>
@@ -132,7 +133,7 @@ export function SettingsMenu({
         <Pressable accessibilityRole="button" onPress={onClose} style={styles.menuPrimary}>
           <Text style={styles.menuPrimaryText}>{closeLabel}</Text>
         </Pressable>
-      </View>
+      </CardScroll>
     </View>
   );
 }

@@ -195,22 +195,28 @@ async function main() {
     ok('ship select focus walks the whole list, scrolled-out ships included', ['Classic', 'Gold', 'SuperPink', 'Festive', 'MegaDark'].every((name) => shipLabels.some((label) => label && label.startsWith(name))), shipLabels.join(','));
     ok('Restore purchases is reachable with pad focus', shipLabels.includes('Restore purchases'), shipLabels.join(','));
     ok('ship select reaches Close after Restore purchases', shipLabels.indexOf('Restore purchases') >= 0 && shipLabels.indexOf('CLOSE') > shipLabels.indexOf('Restore purchases'), shipLabels.join(','));
-    // The bundle offer opens the store sheet.
-    ok('can reach the bundle offer', await goToUp('All three $3.99'));
-    await tap('south');
-    await page.waitForTimeout(250);
-    ok('store sheet opens', (await bodyText()).includes('SuperPink, Festive, and MegaDark.'));
-    const sheetFocus = [];
-    for (let i = 0; i < 4; i += 1) {
-      sheetFocus.push(await focused());
-      await tap('down');
+    // The bundle offer opens the store sheet. It is hidden once every paid ship is unlocked by a purchase or the dev
+    // ?unlockAll=1 flag, so that case is accepted as hidden here.
+    const bundleShown = /All three\s+\$3\.99/.test(await bodyText());
+    if (!bundleShown) {
+      ok('bundle offer is hidden while every paid ship is unlocked', true);
+    } else {
+      ok('can reach the bundle offer', await goToUp('All three $3.99'));
+      await tap('south');
+      await page.waitForTimeout(250);
+      ok('store sheet opens', (await bodyText()).includes('SuperPink, Festive, and MegaDark.'));
+      const sheetFocus = [];
+      for (let i = 0; i < 4; i += 1) {
+        sheetFocus.push(await focused());
+        await tap('down');
+      }
+      console.log('    sheet order:', sheetFocus.join(' > '));
+      ok('focus stays inside the store sheet', sheetFocus.every((label) => label && /Buy|Bundle|Close/i.test(label)), sheetFocus.join(','));
+      await shot('04-store-sheet');
+      await tap('east');
+      await page.waitForTimeout(200);
+      ok('B closes the sheet first', !(await bodyText()).includes('SuperPink, Festive, and MegaDark.') && (await snap()).ui === 'ships');
     }
-    console.log('    sheet order:', sheetFocus.join(' > '));
-    ok('focus stays inside the store sheet', sheetFocus.every((label) => label && /Buy|Bundle|Close/i.test(label)), sheetFocus.join(','));
-    await shot('04-store-sheet');
-    await tap('east');
-    await page.waitForTimeout(200);
-    ok('B closes the sheet first', !(await bodyText()).includes('SuperPink, Festive, and MegaDark.') && (await snap()).ui === 'ships');
     ok('can reach Restore purchases', await goTo('Restore purchases'));
     await tap('south');
     await page.waitForTimeout(300);

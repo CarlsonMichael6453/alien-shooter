@@ -2,12 +2,21 @@ import { createRng } from './rng';
 import type { Rng } from './types';
 
 /**
- * Daily challenge. Everyone gets the same run each UTC day: the same starting
- * world and rules (from the calendar in dailyCalendar.ts), the same enemy order
- * and drop order, and the same upgrade offers at each boss.
+ * Daily challenge. Everyone who plays on the same calendar date gets the same run: the
+ * same starting world and rules (from the calendar in dailyCalendar.ts), the same enemy
+ * order and drop order, and the same upgrade offers at each boss. The day is the player's
+ * own LOCAL calendar date and it rolls over at local midnight, so the seed is just the date.
  */
 
-/** "2026-12-05" for the UTC calendar day of `date`. */
+/** "2026-12-05" for the LOCAL calendar day of `date`. This is the daily key. */
+export function localDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/** "2026-12-05" for the UTC calendar day of `date`. Older saves used this as their day key. */
 export function utcDateKey(date: Date): string {
   const y = date.getUTCFullYear();
   const m = String(date.getUTCMonth() + 1).padStart(2, '0');
@@ -52,4 +61,21 @@ export function dateLabel(dateKey: string): string {
   const [, m, d] = dateKey.split('-').map(Number);
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return `${months[m - 1] ?? ''} ${d}`;
+}
+
+/**
+ * Milliseconds from `now` to the next LOCAL midnight, when the daily run changes. Built from the
+ * calendar date, not by adding 24 hours, so a 23-hour or 25-hour daylight-saving day is right.
+ */
+export function msUntilDailyReset(now: Date): number {
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+  return Math.max(0, next - now.getTime());
+}
+
+/** "Resets in 3h 12m", or "Resets in 12m" under an hour. Never says 0m: the last minute reads "1m". */
+export function resetsInLabel(now: Date): string {
+  const minutes = Math.max(1, Math.ceil(msUntilDailyReset(now) / 60_000));
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h > 0 ? `Resets in ${h}h ${m}m` : `Resets in ${m}m`;
 }

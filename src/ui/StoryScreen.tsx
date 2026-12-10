@@ -54,8 +54,10 @@ export function IntroScreen({ onDone }: { onDone: () => void }) {
   return (
     <Pressable ref={markUi} accessibilityRole="button" accessibilityLabel="Skip intro" onPress={skip} style={styles.intro}>
       <Starfield />
-      <TypedBlock text={INTRO_TEXT} count={line.count} textStyle={styles.introLine} />
-      <Text style={styles.hint}>Tap to skip</Text>
+      <ScrollView style={styles.menuScroller} contentContainerStyle={styles.introContent} showsVerticalScrollIndicator={false}>
+        <TypedBlock text={INTRO_TEXT} count={line.count} textStyle={styles.introLine} />
+        <Text style={styles.hint}>Tap to skip</Text>
+      </ScrollView>
     </Pressable>
   );
 }
@@ -245,6 +247,10 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
     padding: 28,
+  },
+  introContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
   },
   introLine: {
     color: '#FFFFFF',

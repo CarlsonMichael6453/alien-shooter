@@ -1,11 +1,11 @@
 import type { Kv } from '../ui/kv';
-import { isDateKey } from '../game/daily';
+import { isDateKey, localDateKey } from '../game/daily';
 
 /**
  * Daily play streak, streak trails and weekly medals. All of it is looks and bragging
  * rights: nothing here touches the simulation, and nothing changes how a run plays.
  *
- * A "streak day" is a UTC day (the same key the daily seed uses) on which at least one
+ * A "streak day" is a local calendar day (the same key the daily seed uses) on which at least one
  * daily run was finished. Missing a day resets the current streak to zero, but the best
  * streak, the unlocked tiers and the earned medals are kept for good.
  */
@@ -55,11 +55,13 @@ export function nextTier(days: number): { tier: StreakTier; daysLeft: number } |
   return { tier: TIERS[count], daysLeft: TIERS[count].days - days };
 }
 
-/* ---------- UTC days and weeks ---------- */
+/* ---------- Calendar days and weeks ----------
+ * Day keys are the player's local calendar dates. The arithmetic below treats a key as a plain
+ * year-month-day (Date.UTC on those numbers), so it never touches the timezone or daylight saving. */
 
 const DAY_MS = 86_400_000;
 
-/** Whole UTC days since 1970-01-01 for a date key. */
+/** Whole calendar days since 1970-01-01 for a date key. */
 export function dayNumber(dateKey: string): number {
   const [y, m, d] = dateKey.split('-').map(Number);
   return Math.round(Date.UTC(y, m - 1, d) / DAY_MS);
@@ -78,7 +80,7 @@ export function dayGap(a: string, b: string): number {
   return dayNumber(b) - dayNumber(a);
 }
 
-/** The Monday (UTC) that starts the Mon–Sun week holding `dateKey`. */
+/** The Monday that starts the Mon–Sun week holding `dateKey`. */
 export function weekKey(dateKey: string): string {
   const day = dayNumber(dateKey);
   // 1970-01-01 was a Thursday, so day 0 is Thursday: Monday-based index is (day + 3) mod 7.
@@ -93,7 +95,7 @@ export type Medal = 'bronze' | 'silver' | 'gold';
 export interface MedalDef {
   id: Medal;
   name: string;
-  /** Total of the week's daily bests (best score of each UTC day, Mon to Sun). */
+  /** Total of the week's daily bests (best score of each local day, Mon to Sun). */
   target: number;
 }
 
@@ -133,7 +135,7 @@ export function nextMedal(total: number): { medal: MedalDef; remaining: number }
 export type TrailChoice = 'auto' | 'none' | TierId;
 
 export interface WeekRecord {
-  /** Best daily score for each UTC day played that week. */
+  /** Best daily score for each local day played that week. */
   bests: Record<string, number>;
   /** Best medal reached that week; kept even if the totals are later pruned. */
   medal: Medal | null;
@@ -150,6 +152,10 @@ export interface StreakState {
   weeks: Record<string, WeekRecord>;
   /** The streak length reached on each recent day, for the badge in the history. */
   reached: Record<string, number>;
+  /** 'local' once the day keys are local calendar dates. Older saves used UTC days and have no marker. */
+  keys?: 'local';
+  /** When the last streak day was recorded (ms), so a timezone change cannot cost a day. */
+  lastAt?: number;
 }
 
 export const EMPTY_STREAK: StreakState = { current: 0, best: 0, lastDay: null, unlocked: 0, trail: 'auto', weeks: {}, reached: {} };
@@ -202,10 +208,47 @@ export function parseStreak(raw: string | null): StreakState {
       trail: isTrail(v.trail) ? v.trail : 'auto',
       weeks,
       reached,
+      ...(v.keys === 'local' ? { keys: 'local' as const } : {}),
+      ...(typeof v.lastAt === 'number' && Number.isFinite(v.lastAt) && v.lastAt > 0 ? { lastAt: v.lastAt } : {}),
     };
   } catch {
     return { ...EMPTY_STREAK, weeks: {}, reached: {} };
   }
+}
+
+/**
+ * Older saves keyed their days by UTC date. Moving to local dates, a run made on a western evening
+ * can sit under tomorrow's key. The streak is never wiped or lowered: any day recorded after the
+ * local `today` is pulled back onto today (that run really happened on or before today), a streak
+ * that was alive stays alive, and nothing is double counted. Runs once, then marks the save 'local'.
+ */
+export function migrateStreakToLocal(state: StreakState, today: string): StreakState {
+  if (state.keys === 'local' || !isDateKey(today)) return state;
+  const later = (day: string) => day > today;
+  const weeks: Record<string, WeekRecord> = {};
+  const pulled: Record<string, number> = {};
+  for (const [key, record] of Object.entries(state.weeks)) {
+    const bests: Record<string, number> = {};
+    for (const [day, score] of Object.entries(record.bests)) {
+      if (later(day)) pulled[today] = Math.max(pulled[today] ?? 0, score);
+      else bests[day] = score;
+    }
+    weeks[key] = { bests, medal: record.medal };
+  }
+  if (pulled[today] != null) {
+    const key = weekKey(today);
+    const old = weeks[key] ?? { bests: {}, medal: null };
+    const bests = { ...old.bests, [today]: Math.max(old.bests[today] ?? 0, pulled[today]) };
+    const earned = medalFor(weekTotal({ bests, medal: null }));
+    weeks[key] = { bests, medal: medalRank(earned) > medalRank(old.medal) ? earned : old.medal };
+  }
+  const reached: Record<string, number> = {};
+  for (const [day, count] of Object.entries(state.reached)) {
+    const target = later(day) ? today : day;
+    reached[target] = Math.max(reached[target] ?? 0, count);
+  }
+  const lastDay = state.lastDay !== null && later(state.lastDay) ? today : state.lastDay;
+  return { ...state, lastDay, weeks, reached, keys: 'local' };
 }
 
 /** The streak to show on `today`: a gap of more than one day since the last run has broken it. */
@@ -229,22 +272,31 @@ export function weekTotal(record: WeekRecord | undefined): number {
 }
 
 /**
- * Records one finished daily run. Any number of runs on one UTC day count as one streak day.
- * A run stamped with a day before the last recorded day (a clock set back) never lowers or
+ * Records one finished daily run. Any number of runs on one local day count as one streak day.
+ * `at` (ms, optional) is when it finished: a trip east can skip a calendar date in under a day, and that
+ * must not break the streak. A run stamped with a day before the last recorded day (a clock set back) never lowers or
  * breaks anything; it only counts toward that day's best score.
  */
-export function recordStreakRun(state: StreakState, dateKey: string, score: number): StreakState {
+export function recordStreakRun(state: StreakState, dateKey: string, score: number, at?: number): StreakState {
   if (!isDateKey(dateKey)) return state;
   const points = whole(score);
   let { current, best, lastDay } = state;
+  let lastAtNext = state.lastAt;
+  if (lastDay === null) lastAtNext = at;
   if (lastDay === null) {
     current = 1;
     lastDay = dateKey;
   } else if (dateKey === lastDay) {
     // Another run on a day already counted.
+    if (at != null && (lastAtNext == null || at > lastAtNext)) lastAtNext = at;
   } else if (dateKey > lastDay) {
-    current = dayGap(lastDay, dateKey) === 1 ? current + 1 : 1;
+    const gap = dayGap(lastDay, dateKey);
+    // Two calendar days apart but under 24 hours since the last run is only possible when the clock's
+    // timezone moved (a flight east). That is still the next day of play, not a missed day.
+    const travelled = gap === 2 && at != null && state.lastAt != null && at >= state.lastAt && at - state.lastAt < DAY_MS;
+    current = gap === 1 || travelled ? current + 1 : 1;
     lastDay = dateKey;
+    lastAtNext = at;
   }
   best = Math.max(best, current);
   const unlocked = Math.max(state.unlocked, tierCount(best));
@@ -269,6 +321,8 @@ export function recordStreakRun(state: StreakState, dateKey: string, score: numb
     best,
     lastDay,
     unlocked,
+    keys: 'local' as const,
+    ...(lastAtNext != null ? { lastAt: lastAtNext } : {}),
     weeks: Object.fromEntries(keepWeeks.map((key) => [key, weeks[key]])),
     reached: Object.fromEntries(keepReached.map((key) => [key, reached[key]])),
   };
@@ -288,7 +342,7 @@ export function setTrailChoice(state: StreakState, choice: TrailChoice): StreakS
   return { ...state, trail: choice };
 }
 
-/** Everything the Daily screen, the menu and the ship select need, for one UTC day. */
+/** Everything the Daily screen, the menu and the ship select need, for one local day. */
 export interface StreakView {
   current: number;
   best: number;
@@ -359,7 +413,12 @@ export class DailyStreakStore {
   constructor(private store: Kv) {}
 
   async load(): Promise<StreakState> {
-    if (!this.cache) this.cache = parseStreak(await this.store.getItem(STREAK_KEY));
+    if (!this.cache) {
+      const saved = parseStreak(await this.store.getItem(STREAK_KEY));
+      const moved = migrateStreakToLocal(saved, localDateKey(new Date()));
+      this.cache = moved;
+      if (moved !== saved) await this.save(moved).catch(() => {});
+    }
     return this.cache;
   }
 
@@ -369,8 +428,8 @@ export class DailyStreakStore {
     return next;
   }
 
-  async recordRun(dateKey: string, score: number): Promise<StreakState> {
-    return this.save(recordStreakRun(await this.load(), dateKey, score));
+  async recordRun(dateKey: string, score: number, at: number = Date.now()): Promise<StreakState> {
+    return this.save(recordStreakRun(await this.load(), dateKey, score, at));
   }
 
   async setTrail(choice: TrailChoice): Promise<StreakState> {
