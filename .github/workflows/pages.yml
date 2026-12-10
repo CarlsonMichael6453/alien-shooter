@@ -63,6 +63,25 @@ jobs:
           curl -sf "$SCREENS_URL" > /dev/null || { PORT=4176 node scripts/preview-web.js > /tmp/preview2.log 2>&1 & sleep 3; }
           node scripts/screen-text-check.cjs
 
+      # Touch power-ups and the gamepad / keyboard menu navigation, on the built game.
+      - name: Power-up touch check
+        run: |
+          export CHROME_PATH=$(command -v google-chrome || echo /opt/google/chrome/chrome)
+          if ! curl -sf http://127.0.0.1:4176/alien-shooter/ > /dev/null; then
+            PORT=4176 node scripts/preview-web.js > /tmp/preview3.log 2>&1 &
+            for i in $(seq 1 30); do curl -sf http://127.0.0.1:4176/alien-shooter/ > /dev/null && break; sleep 1; done
+          fi
+          POWER_URL='http://127.0.0.1:4176/alien-shooter/?debug=1' npm run test:power
+
+      - name: Pad navigation check
+        run: |
+          export CHROME_PATH=$(command -v google-chrome || echo /opt/google/chrome/chrome)
+          if ! curl -sf http://127.0.0.1:4176/alien-shooter/ > /dev/null; then
+            PORT=4176 node scripts/preview-web.js > /tmp/preview4.log 2>&1 &
+            for i in $(seq 1 30); do curl -sf http://127.0.0.1:4176/alien-shooter/ > /dev/null && break; sleep 1; done
+          fi
+          PAD_URL='http://127.0.0.1:4176/alien-shooter/?debug=1' npm run test:pad
+
       - name: Upload web export
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
