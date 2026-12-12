@@ -8,6 +8,7 @@ import { dateLabel, resetsInLabel } from '../game/daily';
 import { dailyRun, dailySummary } from '../game/dailyCalendar';
 import type { BoardEntry } from '../leaderboard/leaderboard';
 import type { RunHud } from './Hud';
+import { FitTitle } from './FitTitle';
 import { Flame, MedalIcon, TierBadge } from './StreakArt';
 import { MEDALS, TIERS, dateLabelWeek, nextTier, tierFor, type StreakView, type TrailChoice } from '../leaderboard/dailyStreak';
 
@@ -243,7 +244,7 @@ export function UpgradePick({ run, onChoose }: { run: RunHud; onChoose: (index: 
       <ScrollView style={styles.pickScroll} contentContainerStyle={styles.pickScrollContent} showsVerticalScrollIndicator={false}>
       <View style={styles.pickWrap}>
         <Text style={styles.kicker}>BOSS DOWN</Text>
-        <Text style={styles.pickTitle}>CHOOSE AN UPGRADE</Text>
+        <FitTitle style={styles.pickTitle}>CHOOSE AN UPGRADE</FitTitle>
         {offer.map((id, index) => {
           const def = upgradeDef(id);
           const on = index === focus;
@@ -314,7 +315,7 @@ export function DailyScreen({
         <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
         <Text style={styles.kicker}>{(today.event || 'Daily challenge').toUpperCase()} · {dateLabel(dateKey).toUpperCase()}</Text>
         <ResetsIn />
-        <Text style={styles.cardTitle}>{today.name.toUpperCase()}</Text>
+        <FitTitle style={styles.cardTitle}>{today.name.toUpperCase()}</FitTitle>
         <Text style={styles.body}>
           {today.note ? `${today.note} ` : ''}{dailySummary(today)} The same run for every pilot today: the same ships, drops and upgrade cards. Ship perks are off. Play as often as you like; your best score counts.
         </Text>

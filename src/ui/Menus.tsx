@@ -9,6 +9,7 @@ import { usePurchasesState } from '../purchases/usePurchases';
 import { SHIPS, shipUnlocked, type ShipStyle } from '../game/ships';
 import { shipPerk } from '../game/perks';
 import { CardScroll } from './CardScroll';
+import { FitTitle } from './FitTitle';
 import { Flame, TierBadge } from './StreakArt';
 import { TIERS } from '../leaderboard/dailyStreak';
 import type { Profile } from './profile';
@@ -146,7 +147,7 @@ export function PauseMenu({ onResume, onSettings, onQuit, notes = [] }: { onResu
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, styles.scrim]}>
       <CardScroll style={styles.card}>
         <Text style={styles.kicker}>PAUSED</Text>
-        <Text style={styles.menuTitle}>HOLDING</Text>
+        <FitTitle style={styles.menuTitle}>HOLDING</FitTitle>
         {notes.length > 0 ? <Text style={styles.body}>Upgrades: {notes.join(' · ')}</Text> : null}
         <Pressable accessibilityRole="button" accessibilityLabel="Resume" onPress={onResume} style={styles.primary}>
           <Text style={styles.primaryText}>RESUME</Text>
@@ -180,7 +181,7 @@ export function ScoreBoard({ profile, onClose }: { profile: Profile; onClose: ()
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, styles.scrim]}>
       <CardScroll style={styles.card}>
         <Text style={styles.kicker}>THIS DEVICE</Text>
-        <Text style={styles.menuTitle}>HIGH SCORES</Text>
+        <FitTitle style={styles.menuTitle}>HIGH SCORES</FitTitle>
         <ScrollView style={styles.scores}>
           <Text style={styles.section}>Endless</Text>
           <ScoreRows rows={profile.scores} empty="No endless runs yet." />
@@ -253,7 +254,7 @@ export function ShipSelect({
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, styles.scrim]}>
       <CardScroll style={styles.card}>
         <Text style={styles.kicker}>HANGAR</Text>
-        <Text style={styles.menuTitle}>SHIPS</Text>
+        <FitTitle style={styles.menuTitle}>SHIPS</FitTitle>
         <View style={styles.tierRow}>
           {TIERS.map((tier, index) => (
             <TierBadge key={tier.id} id={tier.id} size={26} locked={index >= streakUnlocked} />
@@ -373,7 +374,7 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, styles.scrim]}>
       <CardScroll style={styles.card}>
         <Text style={styles.kicker}>{PUBLISHER.toUpperCase()}</Text>
-        <Text style={styles.menuTitle}>PRIVACY</Text>
+        <FitTitle style={styles.menuTitle}>PRIVACY</FitTitle>
         <ScrollView style={styles.list}>
           <Text style={styles.body}>
             This game stores scores, the selected ship, controls, tutorial progress, and sound settings on this device only. It does not create an account, sell data, show ads, or send analytics. Monetization is optional premium ships only. There is no product that removes ads.
