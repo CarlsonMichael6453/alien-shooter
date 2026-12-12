@@ -6,6 +6,7 @@ import type { Field, HudElement, HudElementId } from './hudLayout';
 import { elementLabel } from './hudLayout';
 import { styles } from './hudStyles';
 import { CardScroll } from './CardScroll';
+import { FitTitle } from './FitTitle';
 
 function markUi(node: unknown): void {
   const element = node as { setAttribute?: (name: string, value: string) => void } | null;
@@ -59,7 +60,7 @@ export function SettingsMenu({
       ))}
       <CardScroll style={styles.card}>
         <Text style={styles.kicker}>{paused ? 'PAUSED' : 'OPTIONS'}</Text>
-        <Text style={styles.menuTitle}>SETTINGS</Text>
+        <FitTitle style={styles.menuTitle}>SETTINGS</FitTitle>
         <Text style={styles.menuBody}>Tutorials, controls, and the HUD layout stay on this device.</Text>
         <View style={styles.toggleRow}>
           <Text style={styles.schemeLabel}>Joystick</Text>

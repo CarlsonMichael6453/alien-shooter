@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Image, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import type { VeraMood } from '../game/story';
 import { CardScroll } from './CardScroll';
+import { FitTitle } from './FitTitle';
 import type { Mode, PowerKind } from '../game/types';
 import type { UpgradeId } from '../game/runUpgrades';
 import { veraPortrait } from './veraPortrait';
@@ -421,8 +422,9 @@ export function Overlay({
         <RatingPrompt score={model.score} onRate={onRate} onLater={onLater} onNever={onNever} />
       ) : null}
 
-      {playing && ui === 'none' ? <PauseButton rect={pauseRect(field)} onPress={onPause} /> : null}
-      {ui === 'none' && model.mode !== 'ready' ? <GearButton rect={gear} onPress={onOpenSettings} /> : null}
+      {/* While the boss upgrade cards are up they own the screen, so the pause and settings buttons step aside. */}
+      {playing && ui === 'none' && !model.run.offer ? <PauseButton rect={pauseRect(field)} onPress={onPause} /> : null}
+      {ui === 'none' && model.mode !== 'ready' && !(playing && model.run.offer) ? <GearButton rect={gear} onPress={onOpenSettings} /> : null}
       {ui === 'pause' ? <PauseMenu onResume={onResume} onSettings={onOpenSettings} onQuit={onQuit} notes={model.endless ? model.run.owned : []} /> : null}
       {ui === 'scores' ? <ScoreBoard profile={profile} onClose={onCloseUi} /> : null}
       {ui === 'ships' ? <ShipSelect profile={profile} entitlements={entitlements} onSelect={onSelectShip} onClose={onCloseUi} streakUnlocked={daily.streak.unlocked} /> : null}
@@ -944,7 +946,7 @@ function GameOver({ model, onRestart, onRetry, onMenu }: { model: HudModel; onRe
       <CardScroll ref={choices ? markUi : undefined} collapsable={false} pointerEvents={choices ? 'auto' : 'none'} style={styles.card}>
         <Text style={styles.kicker}>END OF RUN</Text>
         {/* In braces: typed straight into the tag, "\n" is shown as a backslash and an n. */}
-        <Text style={styles.title}>{'GAME\nOVER'}</Text>
+        <FitTitle style={styles.title}>{'GAME\nOVER'}</FitTitle>
         <Text style={styles.finalScore}>{formatScore(model.score)}</Text>
         <Text style={styles.best}>BEST {formatScore(model.best)} · WAVE {model.wave}</Text>
         {endless ? <EndlessSummary run={model.run} /> : null}
