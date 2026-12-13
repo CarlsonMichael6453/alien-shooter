@@ -87,9 +87,9 @@ export function SettingsMenu({
           <Text style={styles.menuButtonText}>Feedback</Text>
         </Pressable>
         <Text style={styles.menuBody}>Vera’s lines close on their own unless you keep them.</Text>
-        <View style={styles.toggleRow}>
+        <View style={{ gap: 6, marginVertical: 8 }}>
           <Text style={styles.schemeLabel}>Text speed</Text>
-          <View style={{ flexDirection: 'row', gap: 6 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {(['slow', 'medium', 'fast'] as TextSpeed[]).map((speed) => (
               <Pressable
                 key={speed}
@@ -97,9 +97,9 @@ export function SettingsMenu({
                 accessibilityState={{ selected: messages.speed === speed }}
                 accessibilityLabel={`Text speed ${speed}`}
                 onPress={() => onMessages({ speed })}
-                style={[styles.menuButton, messages.speed === speed ? styles.toggleOn : null, { paddingVertical: 6, paddingHorizontal: 8 }]}
+                style={[styles.menuButton, messages.speed === speed ? styles.toggleOn : null, { flexGrow: 1, minHeight: 44, marginTop: 0, paddingHorizontal: 5, justifyContent: 'center' }]}
               >
-                <Text style={styles.menuButtonText}>{speed === 'slow' ? 'Slow' : speed === 'fast' ? 'Fast' : 'Medium'}</Text>
+                <Text style={[styles.menuButtonText, messages.speed === speed && { color: '#071018' }]}>{speed === 'slow' ? 'Slow' : speed === 'fast' ? 'Fast' : 'Medium'}</Text>
               </Pressable>
             ))}
           </View>
