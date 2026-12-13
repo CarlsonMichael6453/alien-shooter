@@ -156,10 +156,11 @@ export function SectorSelect({
   const [confirmNew, setConfirmNew] = useState(false);
   return (
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.intro, styles.sectorScreen]}>
+      <Starfield />
       <ScrollView style={styles.menuScroller} contentContainerStyle={styles.menuContent} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>{STORY.routes}</Text>
       {checkpoint ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Continue" onPress={onContinue} style={styles.row}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Continue" onPress={onContinue} style={[styles.row, styles.destination]}>
           <Text style={styles.continueText}>Continue</Text>
           <Text style={styles.checkpointHint}>{checkpoint}</Text>
         </Pressable>
@@ -171,9 +172,9 @@ export function SectorSelect({
           if (checkpoint) setConfirmNew(true);
           else onNewCampaign();
         }}
-        style={styles.row}
+        style={[styles.row, !checkpoint && styles.destination]}
       >
-        <Text style={styles.rowText}>New Campaign</Text>
+        <Text style={checkpoint ? styles.rowText : styles.continueText}>New Campaign</Text>
       </Pressable>
       <Pressable accessibilityRole="button" onPress={onBreakout} style={styles.row}><Text style={styles.rowText}>Breakout</Text></Pressable>
       {STORY_SECTORS.map((sector, index) => {
@@ -322,7 +323,20 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   row: {
+    minHeight: 44,
+    justifyContent: 'center',
+    marginVertical: 3,
     paddingVertical: 8,
+    paddingHorizontal: 14,
+    backgroundColor: 'rgba(9, 23, 36, 0.85)',
+    borderWidth: 1,
+    borderColor: '#203948',
+    borderRadius: 10,
+  },
+  destination: {
+    backgroundColor: '#103240',
+    borderColor: '#8FE7EA',
+    borderLeftWidth: 5,
   },
   rowText: {
     color: '#E7F7F8',
@@ -333,7 +347,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   checkpointHint: {
-    color: '#6F8A96',
+    color: '#B1CDD4',
     fontFamily: 'monospace',
     fontSize: 12,
     marginTop: 2,
@@ -346,6 +360,6 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   locked: {
-    color: '#5C7080',
+    color: '#879EAE',
   },
 });
