@@ -1,6 +1,6 @@
 # Purchases (RevenueCat)
 
-Azhurel sells three optional looks-only ships and a bundle. There are no ads and no product that removes ads. Premium ships change looks only (hull, shots, power-up styling). Handling and stats are identical.
+**The free release is the default.** It has no purchases, ads, trials or restore actions. The purchase adapter stays unloaded. Native builds can still read cached ownership on the device. The browser never connects to the store. The catalog below describes a possible later cosmetic update.
 
 ## Where the code is
 
@@ -24,7 +24,7 @@ Azhurel sells three optional looks-only ships and a bundle. There are no ads and
 | MegaDark | `com.koiflame.azhurel.ship.megadark` | same | $1.99 |
 | All three | `com.koiflame.azhurel.bundle.allships` | same | $3.99 |
 
-The code asks the store for these ids. The price shown on a button is the store's own localized price. The game falls back to `$1.99` / `$3.99` only until the store answers.
+These are proposed US reference prices. Only the localized price returned by the store can appear on a purchase action. If a price is missing, the game hides that offer.
 
 ## RevenueCat entitlements
 
@@ -39,26 +39,25 @@ Create four entitlements and attach products like this:
 
 The game reads only `customerInfo.entitlements.active`. `ship_all` is a safety net: even if the bundle is attached to nothing else, it still counts as owning every ship. Offerings are not needed. The app fetches the products by id and buys them directly, so no "default" offering has to exist (you can add one later).
 
-## Keys
+## Build mode
 
-- `EXPO_PUBLIC_REVENUECAT_IOS_KEY`: Apple app public key (`appl_...`)
-- `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY`: Google app public key (`goog_...`)
-- `EXPO_PUBLIC_REVENUECAT_TEST_KEY`: optional Test Store key (`test_...`), used on both platforms when no platform key is set. Needed in Expo Go, where Apple and Google keys are refused.
+Put public SDK keys in the appropriate EAS environment or a git-ignored `.env.local` file. Each `EXPO_PUBLIC_` field is readable in the final bundle. Never put private keys in these fields.
 
-Local builds: put them in `.env.local` (git-ignored; template in `.env.example`). Store builds: create the same names as EAS environment variables (`eas env:create`); `eas.json` profiles already point at the matching EAS environments. Expo inlines `EXPO_PUBLIC_*` values at bundle time. They are RevenueCat public keys, so they are visible inside the shipped app by design, but they are never committed.
+| `EXPO_PUBLIC_AZHUREL_STORE` | Behavior |
+| --- | --- |
+| unset, `off` or unrecognized | No SDK configuration, offers or restore actions, even with keys present |
+| `test` | Development only, with a `test_` public key in `EXPO_PUBLIC_REVENUECAT_TEST_KEY`. Separate receipt cache |
+| `live` | Native only, with an `appl_` key in `EXPO_PUBLIC_REVENUECAT_IOS_KEY` or a `goog_` key in `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY` |
 
-No key, or web: the service is "off". Buy and Restore answer "Coming soon", nothing is granted, and the native store module is not even created. The GitHub Pages site always behaves this way (RevenueCat's web billing is not used).
+A missing or mismatched key disables the store. Use the real platform configuration with sandbox accounts in signed internal builds to test platform billing. Expo Go and mocks cannot validate a real transaction.
 
-## Behaviour
+## Ownership and offers
 
-- **Buy single ship:** grants that ship, closes the sheet, selects the ship, shows "Unlocked. Thank you!".
-- **Buy bundle:** one purchase, unlocks all three.
-- **Owning some ships:** the bundle is only offered while the player owns **no** premium ship. Stores have no upgrade price for a non-consumable bundle, so a player with one ship would pay $3.99 for two new ships when buying them singly costs $3.98 (and with two owned, one costs $1.99). Hiding the bundle avoids a bad deal and any refund requests. Owning the bundle owns every ship, and the Buy buttons never appear for owned ships.
-- **Restore purchases:** on iOS and Android the ship screen has a "Restore purchases" button (Apple requires it). It calls RevenueCat `restorePurchases`, then reports "Restored N ships." or "No purchases to restore.".
-- **Cancel:** closing the store sheet shows nothing. **Pending** (Google "slow card", Apple Ask to Buy): "waiting for approval", and the ship unlocks when RevenueCat reports it. **Already owned** at purchase time turns into a restore.
-- **Offline / refunds:** the owned list is saved on the device (`alien-shooter:purchases-owned`) so ships stay unlocked offline. Every time RevenueCat answers, its answer replaces the saved list, so a refund removes the ship. If the player's selected ship is no longer owned, the game switches back to Classic.
-- **Saves:** existing storage keys and the web path `/alien-shooter/` are unchanged.
-- **Test flags:** `TEST_BUILD_UNLOCK_SHIPS` and `TEST_BUILD_UNLOCK_CAMPAIGN` in `src/game/testBuild.ts` are untouched. While `TEST_BUILD_UNLOCK_SHIPS` is true every ship is selectable, so the Buy sheet never shows. Flip both to false only right before submission (see `docs/LAUNCH_CHECKLIST.md`).
+- A single verified purchase unlocks its theme. The bundle unlocks all three. All paid themes use Classic gameplay stats.
+- A player with any theme gets no bundle offer. The service rechecks ownership and the price before dispatching a purchase. Existing owners can select their themes offline from the saved native cache.
+- A successful restore reconciles the entitlement list, including revocations. A failed restore keeps existing ownership. Cancellation and pending approval grant nothing. Only an active entitlement unlocks a theme.
+- The free release keeps both test unlock flags false. A URL cannot grant ownership. A previous test selection without a valid unlock falls back to Classic while retaining saved scores and progress.
+- The browser path and existing save keys stay unchanged. The development receipt cache uses a separate suffix.
 
 ## Native build
 

@@ -5,7 +5,8 @@
  *
  * EXPO_PUBLIC_REVENUECAT_IOS_KEY      the Apple app key, appl_...
  * EXPO_PUBLIC_REVENUECAT_ANDROID_KEY  the Google app key, goog_...
- * EXPO_PUBLIC_REVENUECAT_TEST_KEY     optional: the Test Store key, used on both platforms. Expo Go needs it.
+ * EXPO_PUBLIC_REVENUECAT_TEST_KEY     optional Test Store key, development only
+ * EXPO_PUBLIC_AZHUREL_STORE          off (default), live, or test
  */
 export interface RevenueCatKeys {
   ios?: string;
@@ -26,8 +27,14 @@ function clean(value: string | undefined): string | null {
   return trimmed ? trimmed : null;
 }
 
-/** The key for this platform, or null when none is set. The store stays off on web and on null. */
-export function pickApiKey(os: string, keys: RevenueCatKeys): string | null {
+// A key alone cannot switch on sales. Never substitute a test key in a release.
+export function pickApiKey(os: string, keys: RevenueCatKeys, mode = 'off', development = false): string | null {
   if (os !== 'ios' && os !== 'android') return null;
-  return clean(os === 'ios' ? keys.ios : keys.android) ?? clean(keys.test);
+  if (mode === 'test' && development) {
+    const key = clean(keys.test);
+    return key?.startsWith('test_') ? key : null;
+  }
+  if (mode !== 'live') return null;
+  const key = clean(os === 'ios' ? keys.ios : keys.android);
+  return key?.startsWith(os === 'ios' ? 'appl_' : 'goog_') ? key : null;
 }

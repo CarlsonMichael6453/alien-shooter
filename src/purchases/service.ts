@@ -2,7 +2,7 @@ import { PREMIUM_PRODUCTS, hasEntitlement, ownedFromEntitlements, ownedShipCount
 import { PurchaseSdkError, type BuyOutcome, type CustomerSnapshot, type PurchasesSdk, type PurchasesService, type PurchasesState, type RestoreOutcome } from './types';
 
 export const OWNED_CACHE_KEY = 'alien-shooter:purchases-owned';
-export const COMING_SOON = 'Coming soon';
+const UNAVAILABLE = 'Purchases are unavailable.';
 export const ALL_PRODUCT_IDS: readonly string[] = [PREMIUM_PRODUCTS.superpink, PREMIUM_PRODUCTS.festive, PREMIUM_PRODUCTS.megadark, PREMIUM_PRODUCTS.bundle];
 
 const KNOWN = new Set<string>(ALL_PRODUCT_IDS);
@@ -26,13 +26,18 @@ export interface PurchasesServiceOptions {
   sdk: PurchasesSdk | null;
   /** Null when no key is configured. */
   apiKey: string | null;
+  /** A free native update can still honor previously cached purchases. */
+  keepNativeOwnership?: boolean;
+  /** Isolate development receipts from real purchases. */
+  testStore?: boolean;
 }
 
 /**
  * Purchases for the three premium ships and the bundle. With no SDK or no API key the service is "off":
- * Buy answers "Coming soon", Restore answers the same, and nothing is granted.
+ * A disabled store cannot buy, restore or grant new ownership.
  */
-export function createPurchasesService({ sdk, apiKey }: PurchasesServiceOptions): PurchasesService {
+export function createPurchasesService({ sdk, apiKey, keepNativeOwnership, testStore }: PurchasesServiceOptions): PurchasesService {
+  const cacheKey = testStore ? OWNED_CACHE_KEY + ':test' : OWNED_CACHE_KEY;
   const enabled = sdk != null && apiKey != null && apiKey !== '';
   let state: PurchasesState = { status: 'off', owned: [], prices: {} };
   const listeners = new Set<(next: PurchasesState) => void>();
@@ -52,7 +57,7 @@ export function createPurchasesService({ sdk, apiKey }: PurchasesServiceOptions)
   function apply(snapshot: CustomerSnapshot): void {
     const owned = ownedFromEntitlements(snapshot.activeEntitlements);
     setState({ owned });
-    if (cache) void cache.setItem(OWNED_CACHE_KEY, JSON.stringify(owned)).catch(() => {});
+    if (cache) void cache.setItem(cacheKey, JSON.stringify(owned)).catch(() => {});
   }
 
   async function connect(): Promise<void> {
@@ -64,7 +69,6 @@ export function createPurchasesService({ sdk, apiKey }: PurchasesServiceOptions)
         sdk.onCustomerUpdate(apply);
       }
       apply(await sdk.getCustomerSnapshot());
-      setState({ status: 'ready' });
     } catch {
       setState({ status: 'error' });
       return;
@@ -72,11 +76,12 @@ export function createPurchasesService({ sdk, apiKey }: PurchasesServiceOptions)
     try {
       const products = await sdk.getProducts(ALL_PRODUCT_IDS);
       const prices: Record<string, string> = {};
-      for (const product of products) if (KNOWN.has(product.id) && product.priceString) prices[product.id] = product.priceString;
+      for (const product of products) if (KNOWN.has(product.id) && product.priceString.trim()) prices[product.id] = product.priceString;
       setState({ prices });
     } catch {
-      // Without store prices the menu keeps its default labels. Buy tries the store again.
+      // Existing ownership and restore remain available even without product prices.
     }
+    setState({ status: 'ready' });
   }
 
   function ensureConnected(): Promise<void> {
@@ -110,17 +115,17 @@ export function createPurchasesService({ sdk, apiKey }: PurchasesServiceOptions)
     init(store) {
       if (initPromise) return initPromise;
       initPromise = (async () => {
-        if (!enabled) return;
+        if (!enabled && !keepNativeOwnership) return;
         cache = store;
-        setState({ status: 'loading' });
+        if (enabled) setState({ status: 'loading' });
         if (store) {
           try {
-            setState({ owned: parseCache(await store.getItem(OWNED_CACHE_KEY)) });
+            setState({ owned: parseCache(await store.getItem(cacheKey)) });
           } catch {
             // A broken cache just means we wait for the store.
           }
         }
-        void ensureConnected();
+        if (enabled) void ensureConnected();
       })();
       return initPromise;
     },
@@ -128,12 +133,18 @@ export function createPurchasesService({ sdk, apiKey }: PurchasesServiceOptions)
       return state.prices[productId] ?? fallback;
     },
     async buy(productId): Promise<BuyOutcome> {
-      if (!enabled || !sdk) return { kind: 'unavailable', message: COMING_SOON };
+      if (!enabled || !sdk) return { kind: 'unavailable', message: UNAVAILABLE };
       if (busy) return { kind: 'busy', message: '' };
       busy = true;
       try {
         if (!(await ready())) return { kind: 'failed', message: "Can't reach the store right now. Try again in a moment." };
         if (owns(productId)) return { kind: 'already-owned', message: 'You already own this.' };
+        // Recheck after the sheet opens. A restore or a purchase on another device
+        // can make an offer ineligible while it is still on screen.
+        if (!KNOWN.has(productId) || !state.prices[productId] ||
+            (productId === PREMIUM_PRODUCTS.bundle && ownedShipCount(state.owned) > 0)) {
+          return { kind: 'unavailable', message: UNAVAILABLE };
+        }
         try {
           apply(await sdk.purchase(productId));
         } catch (error) {
@@ -141,7 +152,8 @@ export function createPurchasesService({ sdk, apiKey }: PurchasesServiceOptions)
           if (kind === 'cancelled') return { kind: 'cancelled', message: '' };
           if (kind === 'pending') return { kind: 'pending', message: 'Your purchase is waiting for approval. The ship unlocks when it clears.' };
           if (kind === 'already-owned') {
-            apply(await sdk.restore().catch(() => ({ activeEntitlements: [] as string[] })));
+            const restored = await sdk.restore().catch(() => null);
+            if (restored) apply(restored);
             return owns(productId) ? { kind: 'purchased', message: 'Restored. This ship is yours.' } : { kind: 'failed', message: 'Tap Restore purchases to unlock it.' };
           }
           if (kind === 'network') return { kind: 'failed', message: 'No connection. Check your internet and try again.' };
@@ -154,7 +166,7 @@ export function createPurchasesService({ sdk, apiKey }: PurchasesServiceOptions)
       }
     },
     async restore(): Promise<RestoreOutcome> {
-      if (!enabled || !sdk) return { kind: 'unavailable', message: COMING_SOON };
+      if (!enabled || !sdk) return { kind: 'unavailable', message: UNAVAILABLE };
       if (busy) return { kind: 'busy', message: '' };
       busy = true;
       try {

@@ -1657,6 +1657,8 @@ export function onCampaignBossDown(state: GameState): boolean {
       state.waveSpawned = 0;
       state.waveNoted = false;
       state.campaignBriefed = false;
+      // Advance Continue before the level break, just as for the other sector transitions.
+      markCheckpoint(state, 'shatter', state.campaignSector);
       startLevelBreak(state, STORY_SECTORS[2].name, 'shatter');
       return false;
     }

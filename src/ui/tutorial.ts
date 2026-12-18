@@ -1,3 +1,4 @@
+import { regularEndless } from '../game/endless';
 import { pickupBob } from '../game/draw';
 import type { GameState } from '../game/types';
 import type { Kv } from './kv';
@@ -100,8 +101,8 @@ export interface TutorialFrame {
   inventory: number;
   inventoryBefore: number;
   frozen: boolean;
-  /** Campaign runs skip the opening prompts. The saved tutorial is left alone. */
-  campaign?: boolean;
+  /** Daily, campaign and practice runs never change progress or inject training pickups. */
+  skip?: boolean;
 }
 
 export function advanceTutorial(
@@ -109,7 +110,7 @@ export function advanceTutorial(
   session: TutorialSession,
   frame: TutorialFrame,
 ): { progress: TutorialProgress; session: TutorialSession; cue: TutorialCue } {
-  if (frame.campaign) return { progress, session, cue: null };
+  if (frame.skip) return { progress, session: session.inRun ? freshSession() : session, cue: null };
   if (frame.mode !== 'playing') {
     return { progress, session: { ...session, inRun: false }, cue: null };
   }
@@ -165,6 +166,15 @@ export function advanceTutorial(
   return { progress: result.progress, session: nextSession, cue: result.cue };
 }
 
+/** Give a new pilot a straight first shot. Once placed, the target never follows the player. */
+export function alignOpeningTarget(state: GameState, progress: TutorialProgress): void {
+  if (progress.ammo || state.mode !== 'playing' || !regularEndless(state) || state.wave !== 1 || state.waveSpawned !== 1) return;
+  const first = state.enemies[0];
+  if (!first || first.y >= 0 || first.aimUntil != null) return;
+  first.x = first.baseX = state.shipX;
+  first.aimUntil = state.time + 2;
+}
+
 /** Where the tutorial arrow should point, once that drop is on screen. */
 export function tutorialGuide(state: GameState, cue: TutorialCue): { x: number; y: number } | null {
   if (cue !== 'ammo' && cue !== 'pickup') return null;
@@ -173,7 +183,7 @@ export function tutorialGuide(state: GameState, cue: TutorialCue): { x: number; 
   for (const pickup of state.pickups) {
     if ((pickup.kind === 'ammo') !== wantAmmo) continue;
     if (pickup.y < 12 || pickup.y > state.height - 12) continue;
-    const score = Math.abs(pickup.x - state.shipX) + (pickup.y < state.shipY ? 0 : 1000);
+    const score = Math.hypot(pickup.x - state.shipX, pickup.y - state.shipY);
     if (!best || score < best.score) best = { x: pickup.x, y: pickup.y, spin: pickup.spin, score };
   }
   if (!best) return null;

@@ -1,7 +1,7 @@
 import { markFireZone, markIgnoresPointer, markLaserZone } from '../web/bindControls';
 import { elementBounds, FIRE_HIT_SLOP, laserStickRect, type Field, type HudLayout } from './hudLayout';
 import { styles } from './hudStyles';
-import { Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 
 export function LaserAimStick({
   field,
@@ -31,7 +31,7 @@ export function LaserAimStick({
           if (!armed) markIgnoresPointer(node);
         }}
         collapsable={false}
-        pointerEvents={armed ? 'auto' : 'none'}
+        pointerEvents={armed && Platform.OS === 'web' ? 'auto' : 'none'}
         accessibilityLabel="Aim laser"
         style={[styles.laserStick, { left: stick.x, top: stick.y, width: stick.w, height: stick.h }]}
       >
@@ -81,7 +81,7 @@ export function FireCatcher({ layout, field }: { layout: HudLayout; field: Field
     <View
       ref={markFireZone}
       collapsable={false}
-      pointerEvents="auto"
+      pointerEvents={Platform.OS === 'web' ? 'auto' : 'none'}
       accessibilityLabel="Fire button"
       style={[
         styles.fireZone,

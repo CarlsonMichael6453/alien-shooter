@@ -1,5 +1,6 @@
 import type { Kv } from './kv';
 import { EMPTY_ENTITLEMENTS, type Entitlements } from '../game/premium';
+import { isBossWave } from '../game/endless';
 import { DEFAULT_SHIP, SHIPS, shipUnlocked } from '../game/ships';
 
 export const PROFILE_KEY = 'alien-shooter:profile';
@@ -19,9 +20,10 @@ export interface Profile {
   bestScore: number;
   bestWave: number;
   shipId: string;
+  lastBossWave: number | null;
 }
 
-export const FRESH_PROFILE: Profile = { scores: [], campaignScores: [], bestScore: 0, bestWave: 1, shipId: DEFAULT_SHIP };
+export const FRESH_PROFILE: Profile = { scores: [], campaignScores: [], bestScore: 0, bestWave: 1, shipId: DEFAULT_SHIP, lastBossWave: null };
 
 export function parseProfile(raw: string | null): Profile {
   if (!raw) return { ...FRESH_PROFILE, scores: [] };
@@ -33,7 +35,8 @@ export function parseProfile(raw: string | null): Profile {
     const shipId = SHIPS.some((ship) => ship.id === value.shipId) ? (value.shipId as string) : DEFAULT_SHIP;
     const bestScore = Math.max(0, finite(value.bestScore), ...scores.map((entry) => entry.score));
     const bestWave = Math.max(1, finite(value.bestWave), ...scores.map((entry) => entry.wave));
-    return { scores: sortScores(scores), campaignScores: sortScores(campaignScores), bestScore, bestWave, shipId };
+    const lastBossWave = isBossWave(value.lastBossWave) ? value.lastBossWave : null;
+    return { scores: sortScores(scores), campaignScores: sortScores(campaignScores), bestScore, bestWave, shipId, lastBossWave };
   } catch {
     return { ...FRESH_PROFILE, scores: [] };
   }
@@ -60,11 +63,10 @@ export function recordRun(profile: Profile, score: number, wave: number, at: num
   const nextWave = Math.max(1, Math.floor(wave));
   const scores = sortScores([...profile.scores, { score: nextScore, wave: nextWave, at }]);
   return {
+    ...profile,
     scores,
-    campaignScores: profile.campaignScores,
     bestScore: Math.max(profile.bestScore, nextScore),
     bestWave: Math.max(profile.bestWave, nextWave),
-    shipId: profile.shipId,
   };
 }
 

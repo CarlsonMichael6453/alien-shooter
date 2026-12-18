@@ -108,6 +108,7 @@ async function main() {
   });
   const viewport = devices['iPhone 13'].viewport;
   const page = await browser.newPage({ viewport, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await require('./local-qa.cjs')(page);
   // An error thrown while a screen is open is a bug whatever the screen says.
   page.on('pageerror', (error) => problems.push(`script error: ${String(error).split('\n')[0]}`));
   const hook = (call) => page.evaluate(call);
@@ -158,11 +159,12 @@ async function main() {
     problems.push('Game over: the card did not appear');
     await read(page, 'Game over (did not open)');
   }
-  await screen(page, 'Rating prompt', () => hook(() => window.__ALIEN__.offerRating()), 'Rate it');
+  await screen(page, 'Rating prompt', () => hook(() => window.__ALIEN__.offerRating()), 'Give feedback');
 
-  // The campaign's first screen, from a clean start: the sector list in a test build, the intro in a store build.
+  // Check the visible intro copy. The control’s accessibility label is checked separately.
   await fresh(page);
-  await screen(page, 'Campaign', () => page.getByRole('button', { name: /campaign/i }).first().tap(), ['New Campaign', 'Skip intro']);
+  await screen(page, 'Campaign', () => page.getByRole('button', { name: /campaign/i }).first().tap(), 'Tap to skip');
+  await page.getByRole('button', { name: 'Skip intro' }).waitFor({ state: 'visible' });
 
   await browser.close();
 

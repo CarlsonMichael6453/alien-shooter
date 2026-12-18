@@ -39,7 +39,7 @@ describe('tutorial prompts', () => {
     const campaign = advanceTutorial(
       partial,
       session,
-      field({ campaign: true, moveInput: true, shipX: 40, shotsFired: 4, shotsBefore: 0, ammo: 260, ammoBefore: 200, inventory: 1 }),
+      field({ skip: true, moveInput: true, shipX: 40, shotsFired: 4, shotsBefore: 0, ammo: 260, ammoBefore: 200, inventory: 1 }),
     );
     assert.equal(campaign.cue, null);
     assert.deepEqual(campaign.progress, partial);

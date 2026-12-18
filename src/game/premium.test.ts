@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { SHIPS, shipUnlocked } from './ships';
-import { TEST_BUILD_UNLOCK_SHIPS } from './testBuild';
+import { TEST_BUILD_UNLOCK_CAMPAIGN, TEST_BUILD_UNLOCK_SHIPS } from './testBuild';
 import { BUNDLE_PRICE_LABEL, EMPTY_ENTITLEMENTS, PREMIUM_PRODUCTS, SHIP_PRICE_LABEL, devUnlockAllFromLocation, bundleOffered, bundleShown, hasEntitlement, ownedFromEntitlements, ownedShipCount, startScoreFromLocation, testModeActive } from './premium';
 
 describe('premium ships', () => {
@@ -19,8 +19,15 @@ describe('premium ships', () => {
     assert.equal(hasEntitlement({ owned: [PREMIUM_PRODUCTS.superpink], unlockAll: false }, PREMIUM_PRODUCTS.superpink), true);
     assert.equal(hasEntitlement({ owned: [PREMIUM_PRODUCTS.bundle], unlockAll: false }, PREMIUM_PRODUCTS.megadark), true);
     assert.equal(hasEntitlement({ owned: [], unlockAll: true }, PREMIUM_PRODUCTS.festive), true);
-    assert.equal(TEST_BUILD_UNLOCK_SHIPS, true);
-    for (const ship of SHIPS) assert.equal(shipUnlocked(ship, 0, 1, EMPTY_ENTITLEMENTS), true);
+    assert.equal(TEST_BUILD_UNLOCK_CAMPAIGN, false);
+    assert.equal(TEST_BUILD_UNLOCK_SHIPS, false);
+    assert.deepEqual(SHIPS.filter((ship) => shipUnlocked(ship, 0, 1)).map((ship) => ship.id), ['classic']);
+    for (const [id, score, wave] of [['ember', 2500, 4], ['violet', 8000, 7], ['gold', 15000, 10]] as const) {
+      const ship = SHIPS.find((item) => item.id === id)!;
+      assert.equal(shipUnlocked(ship, score - 1, wave - 1), false);
+      assert.equal(shipUnlocked(ship, score, 1), true);
+      assert.equal(shipUnlocked(ship, 0, wave), true);
+    }
     assert.equal(BUNDLE_PRICE_LABEL, '$3.99');
     assert.equal(devUnlockAllFromLocation('?debug=1&unlockAll=1'), true);
     assert.equal(devUnlockAllFromLocation('?debug=1'), false);

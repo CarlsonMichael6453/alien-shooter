@@ -32,6 +32,7 @@ function mockSdk(options: { owned?: string[]; failNext?: PurchaseSdkError; offli
       return [
         { id: PREMIUM_PRODUCTS.superpink, priceString: '€1,99' },
         { id: PREMIUM_PRODUCTS.bundle, priceString: '€3,99' },
+        { id: PREMIUM_PRODUCTS.festive, priceString: '€1,99' },
       ];
     },
     async purchase(id) {
@@ -137,25 +138,25 @@ describe('purchases service', () => {
     assert.equal(outcome.message, 'No purchases to restore.');
   });
 
-  it('falls back to "Coming soon" with no keys and grants nothing', async () => {
+  it('declines checkout with no keys and grants nothing', async () => {
     const mock = mockSdk();
     const service = createPurchasesService({ sdk: mock.sdk, apiKey: null });
     await service.init(memoryStore());
     assert.equal(service.getState().status, 'off');
-    assert.deepEqual(await service.buy(PREMIUM_PRODUCTS.superpink), { kind: 'unavailable', message: 'Coming soon' });
-    assert.deepEqual(await service.restore(), { kind: 'unavailable', message: 'Coming soon' });
+    assert.deepEqual(await service.buy(PREMIUM_PRODUCTS.superpink), { kind: 'unavailable', message: 'Purchases are unavailable.' });
+    assert.deepEqual(await service.restore(), { kind: 'unavailable', message: 'Purchases are unavailable.' });
     assert.equal(mock.calls.configure, 0);
     assert.equal(mock.calls.purchase.length, 0);
     assert.deepEqual(service.getState().owned, []);
   });
 
-  it('falls back to "Coming soon" when there is no native store (web)', async () => {
+  it('declines checkout when there is no native store (web)', async () => {
     const service = createPurchasesService({ sdk: null, apiKey: 'k' });
     await service.init(memoryStore({ [OWNED_CACHE_KEY]: JSON.stringify([PREMIUM_PRODUCTS.festive]) }));
     assert.equal(service.getState().status, 'off');
     assert.deepEqual(service.getState().owned, []);
-    assert.equal((await service.buy(PREMIUM_PRODUCTS.festive)).message, 'Coming soon');
-    assert.equal((await service.restore()).message, 'Coming soon');
+    assert.equal((await service.buy(PREMIUM_PRODUCTS.festive)).message, 'Purchases are unavailable.');
+    assert.equal((await service.restore()).message, 'Purchases are unavailable.');
   });
 
   it('shows store prices once known and the default label before', async () => {
@@ -166,7 +167,7 @@ describe('purchases service', () => {
     await service.restore();
     assert.equal(service.priceLabel(PREMIUM_PRODUCTS.superpink, '$1.99'), '€1,99');
     assert.equal(service.priceLabel(PREMIUM_PRODUCTS.bundle, '$3.99'), '€3,99');
-    assert.equal(service.priceLabel(PREMIUM_PRODUCTS.festive, '$1.99'), '$1.99');
+    assert.equal(service.priceLabel(PREMIUM_PRODUCTS.megadark, '$1.99'), '$1.99');
   });
 
   it('stays quiet when the player cancels, and keeps ownership unchanged', async () => {
@@ -251,6 +252,31 @@ describe('purchases service', () => {
     await second.init(memoryStore());
     assert.equal((await second.restore()).kind, 'failed');
     assert.equal(second.getState().status, 'error');
+  });
+
+  it('blocks stale bundles, unknown products and items without a store price before checkout', async () => {
+    const mock = mockSdk();
+    const { service } = await started(mock);
+    await settle(service);
+    mock.pushUpdate([PREMIUM_ENTITLEMENTS.superpink]);
+    for (const id of [PREMIUM_PRODUCTS.bundle, PREMIUM_PRODUCTS.megadark, 'unknown']) {
+      assert.equal((await service.buy(id)).kind, 'unavailable');
+    }
+    assert.equal((await service.buy(PREMIUM_PRODUCTS.superpink)).kind, 'already-owned');
+    assert.deepEqual(mock.calls.purchase, []);
+  });
+
+  it('a free native update keeps cached ownership without loading the store or test receipts', async () => {
+    const kv = memoryStore({ [OWNED_CACHE_KEY]: JSON.stringify([PREMIUM_PRODUCTS.festive]) });
+    const mock = mockSdk({ owned: [PREMIUM_ENTITLEMENTS.all] });
+    const sandbox = createPurchasesService({ sdk: mock.sdk, apiKey: 'test_x', testStore: true });
+    await sandbox.init(kv);
+    await settle(sandbox);
+    const free = createPurchasesService({ sdk: null, apiKey: null, keepNativeOwnership: true });
+    await free.init(kv);
+    assert.equal(free.getState().status, 'off');
+    assert.deepEqual(free.getState().owned, [PREMIUM_PRODUCTS.festive]);
+    assert.equal((await free.buy(PREMIUM_PRODUCTS.bundle)).kind, 'unavailable');
   });
 
   it('follows store updates such as a refund', async () => {

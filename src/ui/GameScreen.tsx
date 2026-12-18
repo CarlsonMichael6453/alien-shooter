@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Controls } from '../game/controls';
-import { createGame, ensureTutorialDrop, quitToMenu, resizeGame, step } from '../game/logic';
+import { createGame, ensureTutorialDrop, quitToMenu, resizeGame, restartFromCheckpoint, startBossPractice, step } from '../game/logic';
 import { sectorTheme } from '../game/sectors';
 import type { GameState } from '../game/types';
 import { GameCanvas } from '../render/GameCanvas';
@@ -22,24 +22,25 @@ import { bindControls } from '../web/bindControls';
 import { installWebGestureLock } from '../web/gestureLock';
 import { pulseHaptic } from './haptics';
 import { ArenaPickups, type ArenaPickupHandle } from './AbilityGlyph';
-import { CAMPAIGN_SECTORS, advanceComms, beginBreakout, beginCampaign, beginFinale, beginShatter, campaignUnlocked as campaignIsOpen, devCampaignFromLocation, devSectorFromLocation, beginEnding, loadCampaign, mergeProgress, progressFromState, resumeCheckpoint, saveCampaign, type CampaignProgress } from '../game/campaign';
+import { CAMPAIGN_SECTORS, advanceComms, beginBreakout, beginCampaign, beginFinale, beginShatter, campaignUnlocked as campaignIsOpen, devCampaignFromLocation, devSectorFromLocation, beginEnding, loadCampaign, mergeProgress, progressFromState, saveCampaign, type CampaignProgress } from '../game/campaign';
 import { checkpointLabel, clearCheckpoint, loadCheckpoint, saveCheckpoint } from '../game/checkpoint';
 import type { CampaignCheckpoint } from '../game/types';
-import { TEST_BUILD_UNLOCK_CAMPAIGN } from '../game/testBuild';
+import { TEST_BUILD_UNLOCK_CAMPAIGN, localQaEnabled } from '../game/testBuild';
 import { IntroScreen, PrologueScreen, SectorSelect, TransmissionScreen } from './StoryScreen';
 import { purchases } from '../purchases';
 import { EMPTY_ENTITLEMENTS, rememberTestMode, startScoreFromLocation, testModeActive, type Entitlements } from '../game/premium';
 import { FRESH_PROFILE, loadProfile, playableShipId, recordCampaign, recordRun, saveProfile, selectShip, type Profile } from './profile';
 import { EMPTY_RUN_HUD, Overlay, type DailyInfo, type HudModel, type UiMode } from './Hud';
 import { LocalLeaderboard, dailyHistory } from '../leaderboard/leaderboard';
-import { chooseUpgrade, prepareEndless } from '../game/endless';
+import { chooseUpgrade, prepareEndless, regularEndless } from '../game/endless';
 import { localDateKey } from '../game/daily';
 import type { Kv } from './kv';
 import { DailyStreakStore, EMPTY_STREAK_VIEW, selectedTrail, streakView, type TrailChoice } from '../leaderboard/dailyStreak';
 import { publishDebug } from './gameDebug';
 import { freshAudioPrev, syncAudio } from './syncAudio';
 import { bestBefore, isNewBest, medalRaised, NEW_BEST_DELAY } from './celebrate';
-import { nativeTouchProps, useBrowserInsets, useFinePointer } from './screenInput';
+import { nativeTouchProps } from './nativeTouches';
+import { useBrowserInsets, useFinePointer } from './screenInput';
 import { publishHud } from './publishHud';
 import {
   clampLayout,
@@ -76,6 +77,7 @@ import {
   sameProgress,
   saveTutorial,
   tutorialGuide,
+  alignOpeningTarget,
   type TutorialCue,
   type TutorialProgress,
   type TutorialSession,
@@ -154,7 +156,7 @@ export function GameScreen() {
   const fineRef = useRef(false);
   const pausedRef = useRef(false);
   const startRef = useRef(false);
-  const restartRef = useRef(false);
+  const restartRef = useRef<'field' | 'button' | null>(null);
   const storyQuietRef = useRef(false);
   /** A tap can end before the next frame. Remember it so that frame still shoots once. */
   const triggerPulseRef = useRef(false);
@@ -210,14 +212,17 @@ export function GameScreen() {
   const streakStoreRef = useRef<DailyStreakStore | null>(null);
   if (!streakStoreRef.current) streakStoreRef.current = new DailyStreakStore(storeRef.current);
   const trailRef = useRef<ReturnType<typeof selectedTrail>>(null);
+  const dailyRequestRef = useRef(0);
   const refreshDailyRef = useRef(async () => {});
   refreshDailyRef.current = async () => {
     const board = leaderboardRef.current;
     if (!board) return;
     const dateKey = localDateKey(new Date());
+    const request = ++dailyRequestRef.current;
     const boards = await board.load();
     const today = boards.days[dateKey];
     const streakState = await streakStoreRef.current!.load();
+    if (request !== dailyRequestRef.current) return;
     trailRef.current = selectedTrail(streakState);
     setDaily({
       dateKey,
@@ -228,6 +233,14 @@ export function GameScreen() {
       streak: streakView(streakState, dateKey),
     });
   };
+  // The menu and Daily card can stay open across local midnight. Refresh their
+  // title, rules and best score together without touching a run already in flight.
+  useEffect(() => {
+    const now = new Date();
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const timer = setTimeout(() => void refreshDailyRef.current(), next.getTime() - now.getTime() + 50);
+    return () => clearTimeout(timer);
+  }, [daily.dateKey]);
   const topRef = useRef(14);
   const fieldRef = useRef<Field>({ width: 0, height: 0, top: 14, bottom: 14 });
   playfieldRef.current = playfield;
@@ -246,7 +259,7 @@ export function GameScreen() {
     // A campaign run never restarts from a tap: death has Retry, and the ending rolls the credits.
     const campaignDeath = current?.runKind === 'campaign';
     if (mode === 'ready') startRef.current = true;
-    else if (mode === 'over' && !campaignDeath) restartRef.current = true;
+    else if (mode === 'over' && !campaignDeath) restartRef.current ??= 'field';
     if (controlsRef.current.frame().firing) triggerPulseRef.current = true;
     if (Platform.OS === 'web') activateKeepAwakeAsync().catch(() => {});
     if (Platform.OS === 'web') audio.unlock();
@@ -254,7 +267,7 @@ export function GameScreen() {
 
   useEffect(() => {
     if (Platform.OS === 'web') audio.installUnlock();
-    if (Platform.OS !== 'web') return;
+    if (Platform.OS !== 'web' || !localQaEnabled()) return;
     const search = globalThis.location?.search ?? '';
     if (testModeActive(search)) {
       rememberTestMode(true);
@@ -318,6 +331,7 @@ export function GameScreen() {
       openUiRef.current('pause');
     },
     press: () => onPressRef.current(),
+    leaveStory: () => { if (campaignScreenRef.current) backRef.current(); },
   });
 
   useEffect(() => {
@@ -347,6 +361,7 @@ export function GameScreen() {
       // On the web, AppState can stay "background" after the tab is visible again and freeze the sim.
       if (Platform.OS === 'web') return;
       pausedRef.current = next !== 'active';
+      if (next === 'active') void refreshDailyRef.current();
       if (next !== 'active') {
         controlsRef.current.clearTransient();
         pauseIfPlaying();
@@ -357,6 +372,7 @@ export function GameScreen() {
       pausedRef.current = document.hidden;
       controlsRef.current.clearTransient();
       if (document.hidden) pauseIfPlaying();
+      else void refreshDailyRef.current();
     };
     if (Platform.OS === 'web') document.addEventListener('visibilitychange', onVisibility);
     return () => {
@@ -430,7 +446,7 @@ export function GameScreen() {
       const { width, height } = playfieldRef.current;
       if (!stateRef.current && width > 0 && height > 0) {
         stateRef.current = createGame(width, height);
-        if (Platform.OS === 'web') {
+        if (Platform.OS === 'web' && localQaEnabled()) {
           stateRef.current.devStartScore = startScoreFromLocation(globalThis.location?.search ?? '');
         }
         stateRef.current.shipId = profileRef.current.shipId;
@@ -494,9 +510,9 @@ export function GameScreen() {
         triggerPulseRef.current = false;
         if (storyQuiet) {
           startRef.current = false;
-          restartRef.current = false;
+          restartRef.current = null;
         } else if (!frozen) {
-          const restarting = restartRef.current && state.mode === 'over';
+          const restarting = restartRef.current !== null && state.mode === 'over';
           step(
             state,
             {
@@ -505,15 +521,18 @@ export function GameScreen() {
               moveActive: restarting ? false : control.moveActive,
               activateSlot: controlsRef.current.consumePower(),
               start: startRef.current,
-              restart: restartRef.current,
+              restart: restarting,
+              restartButton: restartRef.current === 'button',
+              restartDateKey: restarting && state.run.daily ? localDateKey(new Date()) : undefined,
             },
             dt,
           );
           startRef.current = false;
-          restartRef.current = false;
+          restartRef.current = null;
           // Streak trail: looks only, so it is set outside the simulation step.
           state.trailId = trailRef.current;
           if (restarting) controlsRef.current.reanchor(state.shipX, state.shipY);
+          if ((modeBefore === 'playing' && state.mode === 'over') || state.run.offer) controlsRef.current.clearTransient();
           if (state.mode === 'over' && state.campaignCleared && campaignScreenRef.current !== 'credits') {
             setCampaignScreen('credits');
           }
@@ -565,7 +584,13 @@ export function GameScreen() {
             // Haptics never gate the simulation.
           }
         }
-        if (ratingLoadedRef.current && !frozen && modeBefore !== 'over' && state.mode === 'over') {
+        if (loadedRef.current && regularEndless(state) && state.boss && profileRef.current.lastBossWave !== state.wave) {
+          const next = { ...profileRef.current, lastBossWave: state.wave };
+          profileRef.current = next;
+          setProfile(next);
+          void saveProfile(storeRef.current, next);
+        }
+        if (ratingLoadedRef.current && !state.run.practice && !frozen && modeBefore !== 'over' && state.mode === 'over') {
           const now = Date.now();
           const previousBest = bestBefore(profileRef.current, state.runKind === 'campaign');
           let cheered = false;
@@ -580,12 +605,14 @@ export function GameScreen() {
             const result = { score: state.score, wave: state.wave, at: now };
             const leaderboard = leaderboardRef.current;
             if (leaderboard) {
+              // Keep the day that ended even if a restart crosses midnight during the write.
+              const { daily: wasDaily, dateKey } = state.run;
               void (async () => {
-                if (state.run.daily) {
-                  await leaderboard.submit({ kind: 'daily', dateKey: state.run.dateKey }, result);
+                if (wasDaily) {
+                  await leaderboard.submit({ kind: 'daily', dateKey }, result);
                   const before = await streakStoreRef.current?.load();
-                  const after = await streakStoreRef.current?.recordRun(state.run.dateKey, result.score);
-                  if (!cheered && before && after && medalRaised(before, after, state.run.dateKey)) {
+                  const after = await streakStoreRef.current?.recordRun(dateKey, result.score);
+                  if (!cheered && before && after && medalRaised(before, after, dateKey)) {
                     audio.effect('newBest', { delay: Math.max(0, NEW_BEST_DELAY - (Date.now() - now) / 1000) });
                   }
                 }
@@ -606,7 +633,8 @@ export function GameScreen() {
           ratingRef.current = next;
           void saveRatingMemory(storeRef.current, next);
         }
-        const campaignRun = state.runKind === 'campaign';
+        const training = regularEndless(state);
+        if (training && !frozen) alignOpeningTarget(state, tutorialRef.current);
         const tutorial = advanceTutorial(tutorialRef.current, sessionRef.current, {
           mode: state.mode,
           dt,
@@ -620,13 +648,13 @@ export function GameScreen() {
           inventory: state.inventory.length,
           inventoryBefore,
           frozen,
-          campaign: campaignRun,
+          skip: !training,
         });
         let session = tutorial.session;
-        if (!campaignRun && !frozen && state.mode === 'playing' && tutorial.cue === 'ammo') {
+        if (training && !frozen && state.mode === 'playing' && tutorial.cue === 'ammo') {
           session = { ...session, ammoDropId: ensureTutorialDrop(state, 'ammo', session.ammoDropId) };
         }
-        if (!campaignRun && !frozen && state.mode === 'playing' && tutorial.cue === 'pickup' && session.powerDropWait >= TUTORIAL_POWER_DELAY) {
+        if (training && !frozen && state.mode === 'playing' && tutorial.cue === 'pickup' && session.powerDropWait >= TUTORIAL_POWER_DELAY) {
           session = { ...session, powerDropId: ensureTutorialDrop(state, 'power', session.powerDropId) };
         }
         sessionRef.current = session;
@@ -778,8 +806,14 @@ export function GameScreen() {
       collapsable={false}
       accessibilityLabel="Azhurel. Drag to move. Hold the fire button to shoot."
       style={[styles.root, webTouch as object]}
-      {...nativeTouchProps(controlsRef, stateRef, uiRef, () => onPressRef.current())}
     >
+      {Platform.OS !== 'web' && hud.mode === 'playing' && !hud.run.offer && !storyQuiet && ui === 'none' ? (
+        <View
+          collapsable={false}
+          style={StyleSheet.absoluteFill}
+          {...nativeTouchProps(controlsRef, stateRef, uiRef, () => onPressRef.current())}
+        />
+      ) : null}
       <View pointerEvents="box-none" style={[{ width: playfield.width, height: playfield.height }, webTouch as object]}>
         {storyQuiet ? null : (
           <View pointerEvents="none" style={[styles.playfield, webTouch as object]}>
@@ -804,7 +838,7 @@ export function GameScreen() {
             }}
             onReplayTutorial={() => {
               const current = stateRef.current;
-              if (current?.runKind === 'campaign') {
+              if (current && current.mode === 'playing' && !regularEndless(current)) {
                 openUiRef.current('none');
                 return;
               }
@@ -896,6 +930,18 @@ export function GameScreen() {
                 }
               }
             }}
+            onPractice={() => {
+              const current = stateRef.current;
+              const wave = profileRef.current.lastBossWave;
+              if (!current || !wave || current.mode === 'playing' || !startBossPractice(current, wave)) return;
+              startRef.current = false;
+              restartRef.current = null;
+              controlsRef.current.clearTransient();
+              controlsRef.current.reanchor(current.shipX, current.shipY);
+              setRatingOffer(false);
+              openUi('none');
+              if (Platform.OS === 'web') audio.unlock();
+            }}
             onPlay={() => {
               const current = stateRef.current;
               if (current) prepareEndless(current, { daily: false });
@@ -911,7 +957,7 @@ export function GameScreen() {
             onCampaign={() => {
               const current = stateRef.current;
               if (!current) return;
-              const search = Platform.OS === 'web' ? (globalThis.location?.search ?? '') : '';
+              const search = Platform.OS === 'web' && localQaEnabled() ? (globalThis.location?.search ?? '') : '';
               const jump = devSectorFromLocation(search);
               if (jump === 'finale') beginFinale(current);
               else if (jump === 'ending' || jump === 'credits') {
@@ -921,7 +967,7 @@ export function GameScreen() {
               else if (jump === 'breakout') beginBreakout(current);
               else if (jump === 'asteroids') beginShatter(current, campaignRef.current.sector);
               else if (typeof jump === 'number') beginCampaign(current, jump);
-              else if (TEST_BUILD_UNLOCK_CAMPAIGN || campaignRef.current.breakout || campaignDev || entitlementsRef.current.unlockAll) setCampaignScreen('select');
+              else if (TEST_BUILD_UNLOCK_CAMPAIGN || checkpointRef.current || campaignRef.current.breakout || campaignDev || entitlementsRef.current.unlockAll) setCampaignScreen('select');
               else setCampaignScreen('intro');
               if (Platform.OS === 'web') {
                 try {
@@ -947,16 +993,17 @@ export function GameScreen() {
               openUi('none');
             }}
             onRestart={() => {
-              const current = stateRef.current;
-              // A daily restart after local midnight moves on to the new day's run.
-              if (current?.run.daily) current.run.dateKey = localDateKey(new Date());
-              restartRef.current = true;
+              restartRef.current = 'button';
             }}
             onRetry={() => {
               const current = stateRef.current;
               const saved = checkpointRef.current;
-              if (current && saved) resumeCheckpoint(current, saved);
-              else restartRef.current = true;
+              if (current && saved) {
+                controlsRef.current.clearTransient();
+                restartFromCheckpoint(current, saved);
+                controlsRef.current.reanchor(current.shipX, current.shipY);
+              }
+              else restartRef.current = 'button';
             }}
             onMenu={() => {
               const current = stateRef.current;
@@ -1012,7 +1059,11 @@ export function GameScreen() {
             onContinue={() => {
               const current = stateRef.current;
               const saved = checkpointRef.current;
-              if (current && saved) resumeCheckpoint(current, saved);
+              if (current && saved) {
+                controlsRef.current.clearTransient();
+                restartFromCheckpoint(current, saved);
+                controlsRef.current.reanchor(current.shipX, current.shipY);
+              }
               setCampaignScreen(null);
             }}
             onNewCampaign={() => {

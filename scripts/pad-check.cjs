@@ -80,6 +80,7 @@ async function main() {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true });
   await context.addInitScript(MOCK);
   const page = await context.newPage();
+  await require('./local-qa.cjs')(page);
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));
   const snap = () => page.evaluate(() => window.__ALIEN__.snapshot());
@@ -115,7 +116,6 @@ async function main() {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__ALIEN__ && window.__ALIEN__.snapshot().width > 0);
-    await page.evaluate(() => document.documentElement.setAttribute('data-alien-show-restore', '1'));
     await page.waitForTimeout(400);
 
     // --- Touch is the default and nothing is highlighted -------------------------------------
@@ -157,21 +157,18 @@ async function main() {
     ok('left stick navigates menus', (await focused()) !== afterUp, String(await focused()));
 
     // Repeat while held.
-    const before = await focused();
+    // Observe the intermediate positions. A held direction can wrap around to its start.
+    const repeated = new Set([await focused()]);
     await press('down');
-    await page.waitForTimeout(1100);
+    for (let i = 0; i < 14 && repeated.size < 3; i += 1) {
+      await page.waitForTimeout(85);
+      repeated.add(await focused());
+    }
     await release('down');
     await page.waitForTimeout(100);
-    ok('holding a direction repeats', (await focused()) !== before);
+    ok('holding a direction repeats', repeated.size >= 3, [...repeated].join(', '));
 
     // Go to Ships with focus by label.
-    const goToUp = async (label) => {
-      for (let i = 0; i < 14; i += 1) {
-        if ((await focused()) === label) return true;
-        await tap('up');
-      }
-      return (await focused()) === label;
-    };
     const goTo = async (label) => {
       for (let i = 0; i < 12; i += 1) {
         if ((await focused()) === label) return true;
@@ -192,36 +189,9 @@ async function main() {
       await tap('down');
     }
     console.log('    ship order:', shipLabels.join(' > '));
-    ok('ship select focus walks the whole list, scrolled-out ships included', ['Classic', 'Gold', 'SuperPink', 'Festive', 'MegaDark'].every((name) => shipLabels.some((label) => label && label.startsWith(name))), shipLabels.join(','));
-    ok('Restore purchases is reachable with pad focus', shipLabels.includes('Restore purchases'), shipLabels.join(','));
-    ok('ship select reaches Close after Restore purchases', shipLabels.indexOf('Restore purchases') >= 0 && shipLabels.indexOf('CLOSE') > shipLabels.indexOf('Restore purchases'), shipLabels.join(','));
-    // The bundle offer opens the store sheet. It is hidden once every paid ship is unlocked by a purchase or the dev
-    // ?unlockAll=1 flag, so that case is accepted as hidden here.
-    const bundleShown = /All three\s+\$3\.99/.test(await bodyText());
-    if (!bundleShown) {
-      ok('bundle offer is hidden while every paid ship is unlocked', true);
-    } else {
-      ok('can reach the bundle offer', await goToUp('All three $3.99'));
-      await tap('south');
-      await page.waitForTimeout(250);
-      ok('store sheet opens', (await bodyText()).includes('SuperPink, Festive, and MegaDark.'));
-      const sheetFocus = [];
-      for (let i = 0; i < 4; i += 1) {
-        sheetFocus.push(await focused());
-        await tap('down');
-      }
-      console.log('    sheet order:', sheetFocus.join(' > '));
-      ok('focus stays inside the store sheet', sheetFocus.every((label) => label && /Buy|Bundle|Close/i.test(label)), sheetFocus.join(','));
-      await shot('04-store-sheet');
-      await tap('east');
-      await page.waitForTimeout(200);
-      ok('B closes the sheet first', !(await bodyText()).includes('SuperPink, Festive, and MegaDark.') && (await snap()).ui === 'ships');
-    }
-    ok('can reach Restore purchases', await goTo('Restore purchases'));
-    await tap('south');
-    await page.waitForTimeout(300);
-    ok('A on Restore stays on the ships screen and shows a message', (await snap()).ui === 'ships' && /coming soon/i.test(await bodyText()));
-    await shot('03b-restore');
+    ok('ship select focus walks all four free ships', ['Classic', 'Ember', 'Violet', 'Gold'].every((name) => shipLabels.includes(name)), shipLabels.join(','));
+    ok('ship select reaches Close', shipLabels.includes('CLOSE'), shipLabels.join(','));
+    ok('free hangar offers no sales, prices, premium previews or restore', !/SuperPink|Festive|MegaDark|All three|Restore purchases|Coming soon|\$\d/i.test(await bodyText()));
     await tap('east');
     await page.waitForTimeout(250);
     ok('B closes ship select', (await snap()).ui === 'none');
@@ -237,8 +207,23 @@ async function main() {
     await page.waitForTimeout(250);
     ok('B leaves settings', (await snap()).ui === 'none');
 
-    // Campaign map.
+    // A fresh save opens the intro. A returning pilot gets the map with progress locks.
     ok('can reach Campaign', await goTo('Campaign'));
+    await tap('south');
+    await page.waitForTimeout(400);
+    ok('first visit opens the story', (await focused()) === 'Skip intro', String(await focused()));
+    await tap('east');
+    await page.waitForTimeout(250);
+    ok('B leaves the intro', await page.getByRole('button', { name: 'Endless' }).isVisible());
+
+    await page.evaluate(() => localStorage.setItem('alien-shooter:campaign', JSON.stringify({ sector: 1, breakout: true })));
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.__ALIEN__ && window.__ALIEN__.snapshot().width > 0);
+    await page.evaluate(() => window.__pad.connect());
+    await page.waitForTimeout(100);
+    await tap('south');
+    await page.waitForTimeout(250);
+    ok('can return to Campaign', await goTo('Campaign'));
     await tap('south');
     await page.waitForTimeout(500);
     const mapBody = await bodyText();
@@ -252,6 +237,7 @@ async function main() {
     }
     console.log('    campaign order:', mapSeen.join(' > '));
     ok('campaign focus moves', new Set(mapSeen).size >= 3, mapSeen.join(','));
+    ok('campaign skips locked sectors', /locked/i.test(mapBody) && !mapSeen.some((label) => /locked/i.test(label)), mapSeen.join(','));
     await tap('east');
     await page.waitForTimeout(300);
     ok('B leaves the campaign screen', (await focused()) === 'Endless' || (await focused()) !== null);
@@ -573,6 +559,7 @@ async function main() {
       const phone = await browser.newContext({ ...devices['iPhone 13'] });
       await phone.addInitScript(MOCK);
       const p = await phone.newPage();
+      await require('./local-qa.cjs')(p);
       await p.goto(base, { waitUntil: 'networkidle' });
       await p.evaluate(() => localStorage.clear());
       await p.reload({ waitUntil: 'networkidle' });
