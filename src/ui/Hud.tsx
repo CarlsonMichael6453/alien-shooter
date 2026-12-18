@@ -98,6 +98,7 @@ export interface HudModel {
 
 export interface RunHud {
   daily: boolean;
+  practice: 'playing' | 'won' | 'lost' | null;
   dateKey: string;
   loop: number;
   streak: number;
@@ -118,6 +119,7 @@ export interface RunHud {
 
 export const EMPTY_RUN_HUD: RunHud = {
   daily: false,
+  practice: null,
   dateKey: '',
   loop: 0,
   streak: 0,
@@ -169,6 +171,7 @@ interface Props {
   profile: Profile;
   entitlements: Entitlements;
   onPlay: () => void;
+  onPractice: () => void;
   onCampaign: () => void;
   campaignUnlocked: boolean;
   testMode: boolean;
@@ -260,6 +263,7 @@ export function Overlay({
   profile,
   entitlements,
   onPlay,
+  onPractice,
   onCampaign,
   campaignUnlocked,
   testMode,
@@ -303,7 +307,8 @@ export function Overlay({
             if (element.id === 'lowAmmo' && model.ammo > 30 && !editing) return null;
             if (editingButtons && element.id !== 'fire' && element.id !== 'inventory' && element.id !== 'joystick') return null;
             if (element.id === 'joystick' && scheme !== 'joystick' && !editingHud) return null;
-            if (element.id === 'streak' && !editing && !model.endless) return null;
+            if (element.id === 'streak' && !editing && (!model.endless || model.run.practice ||
+              (field.height < 630 && (model.sectorBanner > 0.15 || model.story || model.run.banner)))) return null;
             if (element.id === 'streak' && editingButtons) return null;
             if ((element.id === 'joystick' || element.id === 'fire') && !touchUi && !editing) return null;
             const count = element.id === 'inventory' ? Math.max(1, inventoryCount) : 1;
@@ -390,6 +395,8 @@ export function Overlay({
         <MainMenu
           input={touchUi ? null : inputFamily(input)}
           onPlay={onPlay}
+          onPractice={onPractice}
+          practiceWave={profile.lastBossWave}
           onCampaign={onCampaign}
           campaignUnlocked={campaignUnlocked}
           bestScore={profile.bestScore}
@@ -417,7 +424,7 @@ export function Overlay({
           onClose={onCloseUi}
         />
       ) : null}
-      {model.mode === 'over' && ui === 'none' ? <GameOver model={model} onRestart={onRestart} onRetry={onRetry} onMenu={onMenu} /> : null}
+      {model.mode === 'over' && ui === 'none' ? <GameOver model={model} onRestart={onRestart} onRetry={onRetry} onMenu={onMenu} onPractice={profile.lastBossWave ? onPractice : null} /> : null}
       {ratingOffer && model.mode === 'over' && ui === 'none' ? (
         <RatingPrompt score={model.score} onRate={onRate} onLater={onLater} onNever={onNever} />
       ) : null}
@@ -431,9 +438,10 @@ export function Overlay({
       {ui === 'privacy' ? <PrivacyPage onClose={onCloseUi} /> : null}
       {ui === 'settings' ? (
         <SettingsMenu
+          field={field}
           paused={playing}
           onClose={onCloseUi}
-          onReplay={onReplayTutorial}
+          onReplay={playing && (!model.endless || model.run.practice || model.run.daily) ? undefined : onReplayTutorial}
           onFeedback={onOpenFeedback}
           onEdit={onEditHud}
           onEditButtons={onEditButtons}
@@ -753,8 +761,8 @@ function ElementBody({
   if (element.id === 'score') {
     return (
       <View>
-        <Text style={[styles.label, { fontSize: 11 * scale }]}>SCORE</Text>
-        <Text style={[styles.score, { fontSize: 28 * scale }]}>{formatScore(model.score)}</Text>
+        <Text style={[styles.label, { fontSize: 11 * scale }]}>{model.run.practice ? 'PRACTICE' : 'SCORE'}</Text>
+        <Text style={[styles.score, { fontSize: 28 * scale }]}>{model.run.practice ? 'W' + model.wave : formatScore(model.score)}</Text>
       </View>
     );
   }
@@ -934,13 +942,31 @@ function StartCard({ finePointer, scheme }: { finePointer: boolean; scheme: Cont
   );
 }
 
-function GameOver({ model, onRestart, onRetry, onMenu }: { model: HudModel; onRestart: () => void; onRetry: () => void; onMenu: () => void }) {
+function GameOver({ model, onRestart, onRetry, onMenu, onPractice }: { model: HudModel; onPractice: (() => void) | null; onRestart: () => void; onRetry: () => void; onMenu: () => void }) {
   // The campaign ending rolls the credits on its own, so this card is only for a death or an endless run.
-  const ending = model.story.length > 0 && !model.campaign;
+  const ending = !model.endless && !model.campaign;
   if (ending) return null;
   const endless = model.endless;
   const campaign = model.campaign;
   const choices = endless || campaign;
+  const practice = model.run.practice;
+  if (practice) {
+    return (
+      <View pointerEvents="box-none" style={[styles.cardWrap, styles.scrim]}>
+        <CardScroll ref={markUi} collapsable={false} style={styles.card}>
+          <Text style={styles.kicker}>BOSS PRACTICE</Text>
+          <FitTitle style={styles.title}>{practice === 'won' ? 'BOSS DOWN' : 'TRY AGAIN'}</FitTitle>
+          <Text style={styles.best}>Wave {model.wave} · Unranked · No score saved</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Retry boss" onPress={onPractice ?? onRestart} style={styles.overRestart}>
+            <Text style={styles.overRestartText}>Retry boss</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Main menu" onPress={onMenu} style={styles.overMenu}>
+            <Text style={styles.overMenuText}>Main menu</Text>
+          </Pressable>
+        </CardScroll>
+      </View>
+    );
+  }
   return (
     <View pointerEvents="box-none" style={[styles.cardWrap, styles.scrim]}>
       <CardScroll ref={choices ? markUi : undefined} collapsable={false} pointerEvents={choices ? 'auto' : 'none'} style={styles.card}>
@@ -955,6 +981,11 @@ function GameOver({ model, onRestart, onRetry, onMenu }: { model: HudModel; onRe
             <Pressable accessibilityRole="button" accessibilityLabel="Restart" onPress={onRestart} style={styles.overRestart}>
               <Text style={styles.overRestartText}>RESTART</Text>
             </Pressable>
+            {onPractice && !model.run.daily ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Boss practice" onPress={onPractice} style={styles.overMenu}>
+                <Text style={styles.overMenuText}>Boss practice · Unranked</Text>
+              </Pressable>
+            ) : null}
             <Pressable accessibilityRole="button" accessibilityLabel="Main menu" onPress={onMenu} style={styles.overMenu}>
               <Text style={styles.overMenuText}>Main menu</Text>
             </Pressable>

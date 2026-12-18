@@ -13,6 +13,8 @@ export interface GameInputBridge {
   context: () => PadContext;
   /** Open the pause menu. Only called during play. */
   pause: () => void;
+  /** Story screens have no DOM Close target. */
+  leaveStory: () => void;
   /** The same "screen was pressed" the touch path sends: starts a run, restarts one, shoots once. */
   press: () => void;
 }
@@ -130,7 +132,7 @@ export function useGameInput(bridge: GameInputBridge): void {
         if (wasPad) {
           for (const dir of events.nav) nav.move(dir);
           if (events.confirm && !nav.activate()) b.press();
-          if (events.back) nav.back();
+          if (events.back && !nav.back()) b.leaveStory();
         }
       }
       lastContext = context;
@@ -177,7 +179,7 @@ export function useGameInput(bridge: GameInputBridge): void {
       if (event.code === 'Escape' || (context === 'pause' && event.code === 'KeyP')) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        if (!event.repeat) nav.back();
+        if (!event.repeat && !nav.back()) b.leaveStory();
       }
     };
 

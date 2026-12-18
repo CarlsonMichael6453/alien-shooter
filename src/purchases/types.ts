@@ -33,7 +33,7 @@ export interface PurchasesSdk {
 }
 
 export type StoreStatus =
-  /** Web, or a native build with no API key. Buy shows "Coming soon". */
+  /** Web or a build with no active store. No purchase controls. */
   | 'off'
   | 'loading'
   | 'ready'

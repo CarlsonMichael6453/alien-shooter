@@ -42,6 +42,7 @@ async function openCredits(browser, profile) {
   const { cpu, name, ...options } = profile;
   const context = await browser.newContext(options);
   const page = await context.newPage();
+  await require('./local-qa.cjs')(page);
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));
   await page.goto(`${base}?debug=1&sector=credits`, { waitUntil: 'networkidle' });

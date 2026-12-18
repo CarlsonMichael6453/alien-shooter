@@ -39,13 +39,13 @@ export function TutorialPrompt({
     loop.start();
     return () => loop.stop();
   }, [drift]);
+  const promptTop = Math.max(field.top + 74, field.height * 0.18);
   if ((cue === 'ammo' || cue === 'pickup') && guide) {
-    const title = cue === 'ammo' ? 'Grab ammo boxes to refill your ammo' : 'Pick up a power-up';
+    const title = cue === 'ammo' ? 'Fly into an ammo box' : 'Collect a power-up';
     const detail = cue === 'pickup' ? 'Fly into the glowing badge' : null;
     const upper = guide.y < field.height * 0.42;
-    const textTop = upper
-      ? Math.min(field.height * 0.7, Math.max(guide.y + 86, field.height * 0.48))
-      : Math.max(field.top + 72, guide.y - 132);
+    // Leave the middle of the field clear and keep the label off the target.
+    const textTop = Math.abs(guide.y - promptTop) < 90 ? field.height * 0.63 : promptTop;
     const arrowTop = upper ? guide.y + 32 : guide.y - 36;
     return (
       <View ref={markIgnoresPointer} pointerEvents="none" style={styles.overlay}>
@@ -77,7 +77,7 @@ export function TutorialPrompt({
     const arrowTop = pointDown ? Math.max(field.top + 8, bounds.y - 28) : bounds.y + bounds.h + 6;
     return (
       <View ref={markIgnoresPointer} pointerEvents="none" style={styles.overlay}>
-        <Text style={[styles.powerText, { top: Math.max(field.top + 28, field.height * 0.3) }]}>{input ? tutorialLine('power', input).title : 'Tap the icon to use it'}</Text>
+        <Text style={[styles.powerText, { top: promptTop }]}>{input ? tutorialLine('power', input).title : 'Tap the icon to use it'}</Text>
         <Animated.View
           style={[
             styles.arrow,
@@ -96,17 +96,18 @@ export function TutorialPrompt({
   if (input && (cue === 'move' || cue === 'shoot')) {
     const line = tutorialLine(cue === 'shoot' ? 'fire' : 'move', input);
     return (
-      <View ref={markIgnoresPointer} pointerEvents="none" style={[styles.prompt, { top: Math.max(field.top + 28, field.height * 0.3) }]}>
+      <View ref={markIgnoresPointer} pointerEvents="none" style={[styles.prompt, { top: promptTop }]}>
         <Text style={styles.promptTitle}>{line.title}</Text>
-        {line.detail ? <Text style={styles.promptDetail}>{line.detail}</Text> : null}
+        {cue === 'shoot' ? <Text style={styles.promptDetail}>Line up below a target</Text>
+          : line.detail ? <Text style={styles.promptDetail}>{line.detail}</Text> : null}
       </View>
     );
   }
   const title =
     cue === 'ammo'
-      ? 'Grab ammo boxes to refill your ammo'
+      ? 'Fly into an ammo box'
       : cue === 'pickup'
-        ? 'Pick up a power-up'
+        ? 'Collect a power-up'
         : scheme === 'joystick'
           ? cue === 'move'
             ? 'Drag the stick to move'
@@ -114,15 +115,16 @@ export function TutorialPrompt({
           : cue === 'move'
             ? 'Drag to move'
             : 'Hold the fire button';
-  const detail =
-    cue === 'ammo' ? '' : cue === 'pickup' ? 'Fly into the glowing badge' : scheme === 'joystick' ? (cue === 'move' ? 'Left side' : 'Right side') : cue === 'move' ? 'Anywhere except the fire button' : 'Right side';
+  const detail = cue === 'shoot' ? 'Line up below a target'
+    : cue === 'move' ? 'Slide under an enemy to aim'
+    : cue === 'pickup' ? 'Fly into the glowing badge' : '';
   return (
-    <View ref={markIgnoresPointer} pointerEvents="none" style={[styles.prompt, { top: Math.max(field.top + 28, field.height * 0.3) }]}>
+    <View ref={markIgnoresPointer} pointerEvents="none" style={[styles.prompt, { top: promptTop }]}>
       <Text style={styles.promptTitle}>{title}</Text>
       {detail ? <Text style={styles.promptDetail}>{detail}</Text> : null}
-      <Animated.View style={{ marginTop: 14, transform: [{ translateX: drift.interpolate({ inputRange: [0, 1], outputRange: [-6, 36] }) }] }}>
+      {cue === 'move' ? <Animated.View style={{ marginTop: 6, transform: [{ translateX: drift.interpolate({ inputRange: [0, 1], outputRange: [-6, 36] }) }] }}>
         <Finger />
-      </Animated.View>
+      </Animated.View> : null}
     </View>
   );
 }

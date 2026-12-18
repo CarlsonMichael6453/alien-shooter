@@ -1,3 +1,4 @@
+import { localQaEnabled } from '../game/testBuild';
 import type { Controls } from '../game/controls';
 import { classifyTouch, liveTrackIds, pointerKey, resolveTouchSurface } from './touchUi';
 
@@ -474,7 +475,7 @@ export function bindControls(
     style.textContent = '[data-alien-fire][data-pressed="1"]{background:rgba(255,90,58,.92)!important;box-shadow:inset 0 0 0 4px #fff6c8}';
     document.head.appendChild(style);
   }
-  const debugOn = new URLSearchParams(window.location.search).get('debugTouch') === '1';
+  const debugOn = localQaEnabled() && new URLSearchParams(window.location.search).get('debugTouch') === '1';
   const debugLines: string[] = [];
   let debugPanel: HTMLDivElement | null = null;
   rememberTouch = (line: string) => {

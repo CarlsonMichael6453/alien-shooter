@@ -25,6 +25,7 @@ const MENU_STARS = [
 ];
 
 export function SettingsMenu({
+  field,
   paused,
   onClose,
   onReplay,
@@ -39,9 +40,10 @@ export function SettingsMenu({
   onScheme,
   closeLabel,
 }: {
+  field: Field;
   paused: boolean;
   onClose: () => void;
-  onReplay: () => void;
+  onReplay?: () => void;
   onFeedback: () => void;
   onEdit: () => void;
   onEditButtons: () => void;
@@ -54,11 +56,15 @@ export function SettingsMenu({
   closeLabel: string;
 }) {
   return (
-    <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.cardWrap, styles.menuScrim]}>
+    <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.cardWrap, styles.menuScrim, { paddingTop: field.top, paddingBottom: field.bottom }]}>
       {MENU_STARS.map((star, index) => (
         <View key={index} pointerEvents="none" style={[styles.menuStar, { left: star.left, top: star.top, width: star.size, height: star.size }]} />
       ))}
-      <CardScroll style={styles.card}>
+      <CardScroll style={styles.card} footer={
+        <Pressable accessibilityRole="button" onPress={onClose} style={styles.menuPrimary}>
+          <Text style={styles.menuPrimaryText}>{closeLabel}</Text>
+        </Pressable>
+      }>
         <Text style={styles.kicker}>{paused ? 'PAUSED' : 'OPTIONS'}</Text>
         <FitTitle style={styles.menuTitle}>SETTINGS</FitTitle>
         <Text style={styles.menuBody}>Tutorials, controls, and the HUD layout stay on this device.</Text>
@@ -74,9 +80,11 @@ export function SettingsMenu({
             <View style={[styles.toggleKnob, scheme === 'joystick' ? styles.toggleKnobOn : null]} />
           </Pressable>
         </View>
-        <Pressable accessibilityRole="button" onPress={onReplay} style={styles.menuButton}>
-          <Text style={styles.menuButtonText}>Replay tutorial</Text>
-        </Pressable>
+        {onReplay ? (
+          <Pressable accessibilityRole="button" onPress={onReplay} style={styles.menuButton}>
+            <Text style={styles.menuButtonText}>Replay tutorial</Text>
+          </Pressable>
+        ) : null}
         <Pressable accessibilityRole="button" onPress={onEdit} style={styles.menuButton}>
           <Text style={styles.menuButtonText}>Edit HUD</Text>
         </Pressable>
@@ -131,9 +139,6 @@ export function SettingsMenu({
             <View style={[styles.toggleKnob, audio.vibrate ? styles.toggleKnobOn : null]} />
           </Pressable>
         </View>
-        <Pressable accessibilityRole="button" onPress={onClose} style={styles.menuPrimary}>
-          <Text style={styles.menuPrimaryText}>{closeLabel}</Text>
-        </Pressable>
       </CardScroll>
     </View>
   );

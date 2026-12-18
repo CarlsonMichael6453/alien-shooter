@@ -143,7 +143,7 @@ export function collide(state: GameState, dt: number): void {
       state.cues.gameOver += 1;
       state.mode = 'over';
       state.firing = false;
-      state.best = Math.max(state.best, state.score);
+      if (!state.run.practice) state.best = Math.max(state.best, state.score);
       // Lost at a boss: its checkpoint keeps count, so the next try at that fight is eased.
       countBossLoss(state);
     }

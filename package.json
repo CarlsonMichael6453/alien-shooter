@@ -29,7 +29,7 @@
   "devDependencies": {
     "@types/node": "^26.6.6",
     "@types/react": "~19.3.0",
-    "playwright-core": "^1.65.1",
+    "playwright-core": "1.65.1",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3"
   },
@@ -40,6 +40,8 @@
     "web": "expo start --web",
     "test": "tsx --test \"src/**/*.test.ts\"",
     "store:shots": "node scripts/store-shots.cjs",
+    "test:release": "node scripts/release-check.cjs",
+    "test:practice": "node scripts/practice-check.cjs",
     "test:gear": "node scripts/gear-touch-check.cjs",
     "typecheck": "tsc --noEmit",
     "export:web": "expo export --platform web && node scripts/patch-web-export.js",

@@ -33,6 +33,7 @@ const CAMPAIGN_WAVE_FOR = [1, 1, 3, 5, 6, 8, 10] as const;
 
 export function freshRun(seed = 1): EndlessRun {
   return {
+    practice: false,
     daily: false,
     dateKey: '',
     seed,
@@ -81,6 +82,20 @@ export function endlessWorld(startWorld: number, wave: number, order: WorldOrder
 /** Boss rush counts in boss waves: 3, 6, 9 and so on, so every wave is a mini-boss or a boss. */
 export const RUSH_STEP = WORLD_WAVES / 2;
 
+export function isBossWave(wave: unknown): wave is number {
+  return typeof wave === 'number' && Number.isSafeInteger(wave) && wave > 0 && endlessStage(wave) !== 'waves';
+}
+
+/** Only ordinary Endless encounters can become a rematch. A daily can start on a different world. */
+export function regularEndless(state: GameState): boolean {
+  return state.runKind === 'endless' && !state.run.daily && !state.run.practice;
+}
+
+export function practiceBossName(wave: number): string {
+  const sector = STORY_SECTORS[endlessWorld(0, wave)];
+  return endlessStage(wave) === 'miniboss' ? sector.mini : sector.boss;
+}
+
 export type EndlessStage = 'waves' | 'miniboss' | 'boss';
 
 export function endlessStage(wave: number): EndlessStage {
@@ -96,6 +111,7 @@ export function endlessStage(wave: number): EndlessStage {
  */
 export function prepareEndless(state: GameState, options: { daily: boolean; dateKey?: string }): void {
   state.runKind = 'endless';
+  state.run.practice = false;
   state.run.daily = options.daily && isDateKey(options.dateKey);
   state.run.dateKey = state.run.daily ? (options.dateKey as string) : '';
 }
@@ -276,6 +292,14 @@ export function beginEndlessWave(state: GameState): void {
 
 /** Boss or mini-boss down in endless: bonus points, a power-up drop, then the upgrade pick. */
 export function onEndlessBossDown(state: GameState, x: number, y: number, drop: PowerKind): void {
+  if (state.run.practice) {
+    state.run.bosses = 1;
+    state.firing = false;
+    state.mode = 'over';
+    state.overTimer = 0;
+    explode(state, x, y, '#F4FBFF');
+    return;
+  }
   const world = state.campaignSector;
   const mini = state.campaignStage === 'miniboss';
   const rules = state.run.rules;

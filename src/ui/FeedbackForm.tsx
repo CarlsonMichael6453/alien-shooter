@@ -133,11 +133,11 @@ export function RatingPrompt({
   return (
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={styles.scrim}>
       <View style={styles.prompt}>
-        <Text style={styles.kicker}>NEW HIGH SCORE</Text>
+        <Text style={styles.kicker}>HOW WAS YOUR RUN?</Text>
         <Text style={styles.score}>{Math.max(0, Math.floor(score)).toString()}</Text>
-        <Text style={styles.promptBody}>If you're enjoying the game, a rating helps. You can skip this.</Text>
+        <Text style={styles.promptBody}>Share a private rating or note by email. You choose whether to send it.</Text>
         <Pressable accessibilityRole="button" onPress={onRate} style={styles.primary}>
-          <Text style={styles.primaryText}>Rate it</Text>
+          <Text style={styles.primaryText}>Give feedback</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={onLater} style={styles.secondary}>
           <Text style={styles.secondaryText}>Not now</Text>

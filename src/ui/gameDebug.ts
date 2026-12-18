@@ -1,3 +1,4 @@
+import { localQaEnabled } from '../game/testBuild';
 import { Platform } from 'react-native';
 import type { Controls } from '../game/controls';
 import type { GameState } from '../game/types';
@@ -99,5 +100,5 @@ export function publishDebug(
 }
 
 function debugEnabled(): boolean {
-  return new URLSearchParams(window.location.search).get('debug') === '1';
+  return localQaEnabled() && new URLSearchParams(window.location.search).get('debug') === '1';
 }

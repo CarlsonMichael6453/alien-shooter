@@ -1,25 +1,24 @@
 # Azhurel
 
-A portrait alien shooter you play with two fingers. One finger drags the ship around. A second finger, held anywhere, fires straight up.
+A portrait arcade shooter with a story campaign, six looping worlds in Endless and a new seeded challenge each local day. The free build has no ads, checkout, player account or gameplay analytics. [Play the published web version](https://carlsonmichael6453.github.io/alien-shooter/). Changes on branches reach the site only after a merge and Pages deployment.
 
-Play it in the browser: [https://carlsonmichael6453.github.io/alien-shooter/](https://carlsonmichael6453.github.io/alien-shooter/)
+## Play
 
-That link goes live after this branch is merged to `main` and the Pages workflow finishes. Until then, use the local web server below.
+- Drag to move. Hold the fire button to shoot and lift to stop. A second finger can hold fire while you steer. Use Settings to swap sides, use a joystick, edit the HUD or move the buttons. Press Pause to take a break. On a computer use WASD or arrow keys, Space to fire, and 1–3 for power-ups. Menus also support keyboard and controller navigation.
+- Regular Endless starts with 200 rounds. Collect boxes worth 50, 100 or 200 rounds. Once doubled, those refills give 100, 200 or 400. At 30 rounds or fewer a halo marks the nearest visible refill in regular Endless and boss practice. Daily has its own rules.
+- Collect a power-up, then tap the stored icon when you need it. The first regular run walks through steering, lining up a shot, firing, refilling and using a power-up. Replay tutorial is in Settings.
+- Each Endless world has a mini-boss on the third wave and a boss on the sixth. The next loop starts after wave 36. Boss practice becomes available when you encounter a boss in ordinary Endless. Practice starts with a fresh loadout, ends after the fight and saves no score, streak or unlock.
+- Daily gives every pilot the same seed, rule set, opening world, drop stream and upgrade choices for a given date. Ship perks and tutorial pickups are disabled. The attempt stays on the date it started. A retry after local midnight uses the new challenge.
+- Campaign opens with the story and Breakout on a fresh save. Continue resumes the last checkpoint. Each of six sectors saves at the start, after the mini-boss and before the boss. The asteroid belt and all seven finale stages have checkpoints too. A loss at a sector boss or finale stage eases that encounter. Starting over replaces the checkpoint and keeps unlocked destinations.
 
-## How to play
+| Ship | Earn with either mark | Endless perk |
+| --- | --- | --- |
+| Classic | Available at launch | Standard |
+| Ember | 2,500 points or wave 4 | Fires 10% faster |
+| Violet | 8,000 points or wave 7 | Pulls nearby pickups |
+| Gold | 15,000 points or wave 10 | Starts with a shield |
 
-- Drag on the left to move. Hold the fire button on the right to shoot, and lift it to stop. Settings has a Joystick switch that replaces the drag with the analog stick, and Edit button layout saves where those buttons sit.
-- You start with 200 rounds. Each bullet spends one. Ammo boxes marked 100, 200, and 400 drift down; fly into them to reload. The 100 box is the common one and the 400 box is rare.
-- Scouts have 5 health, saucers 10, and big gold cruisers 15. A bullet does 1 damage, and a bar over each ship shows what is left. Tougher ships show up less often.
-- Power-ups are not used the moment you touch them. Their icons start on the right, stacked above the fire button, up to three at a time, including duplicates. A fourth pickup stays in space until a slot is free. Lift the firing finger and tap an icon (or press 1, 2, or 3). Only one power-up runs at a time; the others dim until it ends.
-- Besides rapid fire, the bomb, and the laser, you can find a shield (one hit or 6 seconds), wingman drones (8 seconds, no ammo), and a time warp (enemies move at half speed for 5 seconds). A shield or a time warp can run at the same time as another power-up.
-- Endless waves get busier, and every third wave is a boss. Beat it and the sector changes: Deep Space, Asteroid Belt, Nebula, Red Giant, Alien Homeworld, then the cycle returns harder. From the Asteroid Belt on, battleships (40 health) and carriers (30 health) show up. The sector name can be moved in the HUD editor. The top 10 scores stay on this device. Classic, Ember, Violet, and Gold unlock from score or wave. SuperPink, Festive, and MegaDark are optional premium ships. The game has no ads.
-- The first time you play, prompts walk you through dragging to move, holding the fire button, grabbing an ammo box, picking up a power-up, and tapping it. The ammo box and the power-up are placed in reach for those steps. They do not come back after you finish them. Replay tutorial is in settings. Pause is the button at the top left. The gear opens settings.
-- Settings also has Edit HUD. Drag the score, ammo, low-ammo warning, lives, power-up slots, joystick, and fire button. Each one can be resized, faded, or hidden, and Reset to default puts them back. The layout is saved on this device. Tapping the gear never steers or fires.
-- Rapid fire lasts 5 seconds, shoots four times as fast inside a 30° cone, and does not spend ammo. The bomb drifts forward, ticks once a second for 3 seconds, then bursts across about half the screen. The laser lasts 8 seconds, does not spend ammo, and aims with a stick on the right. The ship turns with the beam.
-- If a ship hits you, you lose a life. Three lives, then tap to play again.
-
-On a computer: drag or use WASD / arrows to move, hold Space or hold the mouse on the fire button to fire, and press 1, 2, or 3 to use a stored power-up. While the laser is active, point the mouse to aim it. Music and effects are synthesized in the browser (no recorded tracks) and start after the first tap. Volume and mute live in settings.
+Scores, unlocks, streaks and settings stay on this device. Clearing browser data or removing the app can lose them. Feedback drafts a private email that you can review and choose to send.
 
 ## Run it on the web
 
@@ -60,13 +59,29 @@ The site is hosted under `/alien-shooter/`. `experiments.baseUrl` in `app.config
 
 Pages has to use **GitHub Actions** as its source (Settings → Pages → Build and deployment → Source). The deploy job only runs from `main`.
 
-## Development
+## Verify the free build
+
+Use Node 22.13 or newer. The lockfile pins the browser runner. Fetch its matching WebKit revision with `./node_modules/.bin/playwright-core install webkit`. Set `CHROME_PATH` to a local Chrome or Chromium executable. After `npm ci`, run the first four commands, leave the preview listening, then run the remaining checks in another terminal.
 
 ```bash
 npm test
 npm run typecheck
 npm run export:web
+PORT=4176 npm run preview:web
+
+export PORT=4176
+export POWER_URL='http://127.0.0.1:4176/alien-shooter/?debug=1'
+export PAD_URL="$POWER_URL"
+npm run test:release
+npm run test:practice
+npm run test:gear
 npm run test:touch
+npm run test:webkit
+npm run test:power
+npm run test:pad
+npm run test:credits
+node scripts/screen-text-check.cjs
+node scripts/credits-perf.cjs
 ```
 
-`test:touch` serves the export and drives two real touch points in Chrome, including the case where the steering finger lifts while the firing finger stays down.
+`test:release` uses a normal build with no test marker at 320 × 568 and 390 × 664 in Chromium and WebKit. It checks the title, settings, editors, hangar, campaign gates and saved progress. `test:practice` uses a local-only driver to accelerate boss encounters, cross midnight and check the saved results. Query parameters alone do not turn on QA commands or unlock content. See [release checks](docs/LAUNCH_CHECKLIST.md) and [the optional store plan](docs/PURCHASES.md).

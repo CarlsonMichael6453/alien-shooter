@@ -275,7 +275,7 @@ export const styles = StyleSheet.create({
     textAlign: 'center',
     color: '#F4FBFF',
     fontFamily: font,
-    fontSize: 26,
+    fontSize: 20,
     fontWeight: '800',
     letterSpacing: 0.2,
     textShadowColor: 'rgba(0, 0, 0, 0.85)',
