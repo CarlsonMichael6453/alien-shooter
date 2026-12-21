@@ -69,6 +69,7 @@ export function publishHud(
   const endless = state.runKind === 'endless';
   const runHud: RunHud = {
     daily: endless && run.daily,
+    practice: !endless || !run.practice ? null : state.mode !== 'over' ? 'playing' : run.bosses ? 'won' : 'lost',
     dateKey: run.dateKey,
     loop: run.loop,
     streak: endless ? run.streak : 0,

@@ -33,6 +33,7 @@ async function main() {
     args: ['--use-gl=angle', '--ignore-gpu-blocklist'],
   });
   const page = await browser.newPage({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await require('./local-qa.cjs')(page);
   const errors = [];
   const loaded = new Set();
   page.on('pageerror', (error) => errors.push(String(error)));

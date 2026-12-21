@@ -44,12 +44,13 @@ import {
   WINGMAN_INTERVAL,
 } from './constants';
 import { createRng } from './rng';
-import { freshRun, inventoryCap, offerOpen, startEndlessRun, tickEndless } from './endless';
+import { isDateKey } from './daily';
+import { freshRun, inventoryCap, isBossWave, offerOpen, prepareEndless, spawnEndlessBoss, startEndlessRun, syncWorld, tickEndless } from './endless';
 import { ammoBoxScale, themedDrop } from './runRules';
 import { dropRateBonus, extraMissiles, fireRateBonus, magnetReach, pierceCount, powerDurationBonus, widePairs } from './runUpgrades';
 import { perkFireBonus, perkShipId, perkTractorReach } from './perks';
 import { nextBossScore } from './sectors';
-import { CAMPAIGN_SECTORS, campaignField, clearCampaignRun, resumeCampaign, tickCampaign } from './campaign';
+import { CAMPAIGN_SECTORS, campaignField, clearCampaignRun, resumeCampaign, resumeCheckpoint, tickCampaign } from './campaign';
 import { noteAmmoDouble, scaledFireWait, scaledHp, scaledSpeed } from './threat';
 import { clamp, easeOut, halfScreenRadius, hits, lerp, pointSegmentDistance } from './fieldMath';
 import { beamNose } from './beam';
@@ -63,7 +64,7 @@ import { burst, explode, pushParticle } from './particles';
 import { driftStars, seedStars } from './stars';
 import { DEFAULT_SHIP } from './ships';
 import { whirlpoolPull } from './bossAttacks';
-import { freshCues, isPowerKind, type Blast, type Bomb, type Boss, type Enemy, type EnemyBullet, type GameState, type Intent, type Missile, type Pickup, type PickupKind, type PowerKind, type Rng } from './types';
+import { freshCues, isPowerKind, type Blast, type Bomb, type Boss, type CampaignCheckpoint, type Enemy, type EnemyBullet, type GameState, type Intent, type Missile, type Pickup, type PickupKind, type PowerKind, type Rng } from './types';
 
 export interface Difficulty {
   spawnInterval: number;
@@ -371,8 +372,12 @@ export function step(state: GameState, intent: Intent, dt: number): void {
     decayJuice(state, frame);
     moveParticles(state, frame);
     state.overTimer += frame;
-    if (!intent.restart || state.overTimer < 0.45) return;
-    restart(state);
+    if (!intent.restart || (!intent.restartButton && state.overTimer < 0.45)) return;
+    // Only a successful retry can change a Daily's date. An ignored tap must
+    // leave the post-game recap on the day that earned the result.
+    if (state.run.daily && isDateKey(intent.restartDateKey)) state.run.dateKey = intent.restartDateKey;
+    if (state.run.practice) startBossPractice(state, state.wave);
+    else restart(state);
   }
 
   if (state.mode === 'ready') {
@@ -443,7 +448,15 @@ export function step(state: GameState, intent: Intent, dt: number): void {
   driftStars(state, frame);
 }
 
-function restart(state: GameState): void {
+/** The Retry button and Continue must rebuild the same encounter, with no shots,
+ * bombs, active pickups or tripwires left from the previous attempt. */
+export function restartFromCheckpoint(state: GameState, saved: CampaignCheckpoint): void {
+  state.runKind = 'campaign';
+  state.run = freshRun();
+  restart(state, saved);
+}
+
+function restart(state: GameState, saved?: CampaignCheckpoint): void {
   const campaign = state.runKind === 'campaign';
   const sector = state.campaignSector;
   state.mode = 'playing';
@@ -497,6 +510,8 @@ function restart(state: GameState): void {
   state.dryClock = 0;
   state.waveClearCued = false;
   state.overTimer = 0;
+  state.hitStop = 0;
+  state.bossFx = null;
   state.spark = 0;
   state.hold = false;
   state.bullets = [];
@@ -509,7 +524,10 @@ function restart(state: GameState): void {
   state.bomb = null;
   state.blast = null;
   state.particles = [];
-  if (campaign) resumeCampaign(state);
+  if (saved) {
+    clearCampaignRun(state);
+    resumeCheckpoint(state, saved);
+  } else if (campaign) resumeCampaign(state);
   else {
     clearCampaignRun(state);
     state.checkpoint = null;
@@ -809,8 +827,21 @@ function applyDevStartScore(state: GameState): void {
   if (state.runKind === 'endless' && state.devStartScore > 0) state.score = state.devStartScore;
 }
 
+/** Rematch with a fresh loadout, the pilot’s current ship and the actual wave’s boss. */
+export function startBossPractice(state: GameState, wave: number): boolean {
+  if (!isBossWave(wave)) return false;
+  prepareEndless(state, { daily: false });
+  restart(state);
+  state.run.practice = true;
+  state.score = 0;
+  state.wave = wave;
+  syncWorld(state);
+  spawnEndlessBoss(state);
+  return true;
+}
+
 export function quitToMenu(state: GameState): void {
-  state.runKind = 'endless';
+  prepareEndless(state, { daily: false });
   restart(state);
   state.mode = 'ready';
   state.sectorBanner = 0;
@@ -933,7 +964,8 @@ function moveEnemies(state: GameState, dt: number): void {
         enemy.vx = -Math.abs(enemy.vx);
       }
     } else {
-      const sway = Math.sin(state.time * enemy.wobbleFreq + enemy.phase) * enemy.wobbleAmp;
+      const weave = enemy.aimUntil == null ? 1 : clamp((state.time - enemy.aimUntil) / 0.8, 0, 1);
+      const sway = Math.sin(state.time * enemy.wobbleFreq + enemy.phase) * enemy.wobbleAmp * weave;
       enemy.x = clamp(enemy.baseX + sway, enemy.r, Math.max(enemy.r, state.width - enemy.r));
     }
   }

@@ -66,12 +66,22 @@ export function paintGame(painter: Painter, state: GameState): void {
     painter.fillCircle(particle.x, particle.y, particle.r, rgba(particle.color, alpha));
   }
 
-  for (const pickup of state.pickups) drawPickup(painter, pickup, state.time);
+  const refill = nearestRefill(state);
+  for (const pickup of state.pickups) drawPickup(painter, pickup, state.time, pickup === refill);
 
   const ordered = state.enemies.slice().sort((a, b) => b.r - a.r);
   const look = sectorLook(state);
   const artSector = enemyArtSector(state);
   for (const enemy of ordered) {
+    if (enemy.aimUntil != null && enemy.aimUntil > state.time && enemy.y > 0) {
+      const alpha = Math.min(1, (enemy.aimUntil - state.time) / 0.55);
+      const aligned = Math.abs(enemy.x - state.shipX) <= enemy.r;
+      const color = rgba(aligned ? '#9CFFDC' : '#7EF0FF', 0.7 * alpha);
+      painter.strokeCircle(enemy.x, enemy.y, enemy.r + 10, color, 2);
+      for (let y = enemy.y + enemy.r + 20; y < state.shipY - 48; y += 24) {
+        painter.fillRect(enemy.x - 1, y, 2, 6, color);
+      }
+    }
     drawEnemy(painter, enemy, state.runKind === 'campaign' && state.campaignStage === 'shatter', look, artSector);
     drawHealth(painter, enemy);
   }
@@ -712,13 +722,33 @@ export function worldShake(state: { time: number; shake: number }): { x: number;
   };
 }
 
-function drawPickup(painter: Painter, pickup: Pickup, time: number): void {
+// One visible supply box gets a halo before the first empty magazine. No extra drops.
+export function nearestRefill(state: GameState): Pickup | null {
+  if (state.mode !== 'playing' || state.runKind !== 'endless' || state.run.daily || state.ammo > 30) return null;
+  let nearest: Pickup | null = null;
+  let distance = Infinity;
+  for (const pickup of state.pickups) {
+    if (pickup.kind !== 'ammo' || pickup.y < 12 || pickup.y > state.height - 12 || pickup.x < 0 || pickup.x > state.width) continue;
+    const d = (pickup.x - state.shipX) ** 2 + (pickup.y - state.shipY) ** 2;
+    if (d < distance) {
+      nearest = pickup;
+      distance = d;
+    }
+  }
+  return nearest;
+}
+
+function drawPickup(painter: Painter, pickup: Pickup, time: number, highlight: boolean): void {
   // Ability pickups are the same AbilityGlyph as the HUD slots, placed by ArenaPickups.
   if (pickup.kind !== 'ammo') return;
   painter.save();
   painter.translate(pickup.x, pickup.y);
   const bob = pickupBob(time, pickup.spin);
   painter.translate(0, bob);
+  if (highlight) {
+    const pulse = prefersReducedMotion() ? 0.5 : (Math.sin(time * 5) + 1) / 2;
+    painter.strokeCircle(0, 0, 28 + pulse * 6, rgba('#FFD36A', 0.95 - pulse * 0.45), 2.5);
+  }
   drawAmmoIcon(painter, pickup.amount);
   painter.restore();
 }

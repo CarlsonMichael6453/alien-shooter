@@ -31,6 +31,7 @@ async function main() {
     args: ['--use-gl=angle', '--ignore-gpu-blocklist'],
   });
   const page = await browser.newPage({ ...devices['iPhone 13'] });
+  await require('./local-qa.cjs')(page);
   const client = await page.context().newCDPSession(page);
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));

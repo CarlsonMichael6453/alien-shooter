@@ -1,8 +1,6 @@
 # Store prep
 
-This game has no ads. Do not add an ad SDK, an ad placeholder, or a product that removes ads. Monetization is optional premium ships only: SuperPink, Festive, and MegaDark at $1.99 each, or all three for $3.99. Purchases are built on RevenueCat (`docs/PURCHASES.md`) and stay off until the API keys exist. The step-by-step launch list is `docs/LAUNCH_CHECKLIST.md`.
-
-
+Ship the free build with no ads, prices, checkout or purchase promotions. Keep the current public path and application identifiers. See the [launch checklist](docs/LAUNCH_CHECKLIST.md) for free release checks and the separate [cosmetic upgrade plan](docs/PURCHASES.md).
 
 The native listing is not final. `eas.json` is a profile skeleton until `eas init` runs. The public site is published from `main`.
 
@@ -20,10 +18,4 @@ The native listing is not final. `eas.json` is a profile skeleton until `eas ini
 
 ## Screenshots
 
-`npm run store:shots` serves the web export and writes phone captures to `store-shots/`. Store listings usually want:
-
-- iPhone 6.7 inch: 1290×2796
-- iPhone 6.5 inch: 1284×2778
-- Android phone: 1080×1920
-
-Run the script with `STORE_WIDTH` and `STORE_HEIGHT` to match a listing. The script opens the menu, pause, tutorial, high scores, and ship select through the `?debug=1` hook.
+Run `npm run export:web` and `npm run preview:web`. In a second terminal set `CHROME_PATH` to the Chrome executable and run `npm run store:shots`. This captures the free web build using ordinary controls, starting with a fresh browser profile. `STORE_WIDTH` and `STORE_HEIGHT` set the desired output dimensions in pixels, e.g. 1290 × 2796 or 1080 × 1920. Review the images in `store-shots/`. Confirm required device sizes in each store and use the matching signed build for final native listing screenshots.

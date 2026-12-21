@@ -38,6 +38,8 @@ export interface Enemy {
   rot: number;
   rotSpeed: number;
   phase: number;
+  /** First tutorial target only. Its normal weave fades in after the aiming lesson. */
+  aimUntil?: number;
   wobbleAmp: number;
   wobbleFreq: number;
   tint: number;
@@ -285,6 +287,8 @@ export interface CampaignCheckpoint {
 
 /** Endless and daily-challenge run state. Reset with every endless run. */
 export interface EndlessRun {
+  /** One unranked rematch. No scores, unlocks, tutorial, streaks or review prompts. */
+  practice: boolean;
   /** The daily challenge: seeded from the local calendar date, the same run for everyone on that date. */
   daily: boolean;
   /** Local day of the daily run, "2026-12-05". Empty for regular endless. */
@@ -521,6 +525,9 @@ export interface Intent {
   keyY: number;
   start: boolean;
   restart: boolean;
+  /** A deliberate press on Restart, distinct from a tap on the playfield. */
+  restartButton?: boolean;
+  restartDateKey?: string;
   activateSlot: number | null;
   fireDragX: number;
   fireDragY: number;

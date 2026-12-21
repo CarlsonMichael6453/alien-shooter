@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { practiceBossName } from '../game/endless';
 import { ShipIcon } from './ShipIcon';
 import { CAMPAIGN_UNLOCK_SCORE, campaignCountLabel, campaignProgress, menuBestLabel } from '../game/campaign';
-import { BUNDLE_NAME, BUNDLE_PRICE_LABEL, PREMIUM_PRODUCTS, bundleShown, hasEntitlement, type Entitlements } from '../game/premium';
+import { BUNDLE_NAME, PREMIUM_PRODUCTS, bundleShown, hasEntitlement, type Entitlements } from '../game/premium';
 import { purchases } from '../purchases';
 import type { PurchasesService } from '../purchases/types';
 import { usePurchasesState } from '../purchases/usePurchases';
@@ -16,13 +18,6 @@ import type { Profile } from './profile';
 import type { InputFamily } from '../input/padMap';
 import { menuBody } from '../input/hints';
 import { FEEDBACK_EMAIL, PRIVACY_URL, PUBLISHER } from '../config';
-
-/** Restore purchases is a store-app control. It also shows in the web debug build so pad tests can reach it. */
-function restorePurchasesVisible(): boolean {
-  if (Platform.OS !== 'web') return true;
-  if (typeof document === 'undefined') return false;
-  return document.documentElement.getAttribute('data-alien-show-restore') === '1';
-}
 
 function markShip(node: unknown, selected: boolean): void {
   const element = node as { setAttribute?: (name: string, value: string) => void; removeAttribute?: (name: string) => void } | null;
@@ -39,6 +34,8 @@ function markUi(node: unknown): void {
 export function MainMenu({
   input,
   onPlay,
+  onPractice,
+  practiceWave,
   onCampaign,
   campaignUnlocked,
   bestScore,
@@ -60,6 +57,8 @@ export function MainMenu({
   /** Keyboard or controller family when one is the active input; null for touch and mouse. */
   input?: InputFamily | null;
   onPlay: () => void;
+  onPractice: () => void;
+  practiceWave: number | null;
   onCampaign: () => void;
   campaignUnlocked: boolean;
   bestScore: number;
@@ -69,12 +68,24 @@ export function MainMenu({
   onPrivacy: () => void;
 }) {
   const progress = campaignProgress(bestScore);
+  const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   // The title stays on one line: on a narrow card (a phone held sideways in the browser) it shrinks to fit.
   const [cardWidth, setCardWidth] = useState(0);
   const titleSize = cardWidth > 0 ? Math.min(40, Math.floor((cardWidth - 36) / 4.8)) : 40;
   return (
-    <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, styles.menuWrap]}>
-      <CardScroll style={styles.card} onLayout={(event) => setCardWidth(event.nativeEvent.layout.width)}>
+    <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, { paddingTop: Math.max(18, insets.top), paddingBottom: Math.max(height < 720 ? 18 : 84, insets.bottom) }]}>
+      <CardScroll style={styles.card} onLayout={(event) => setCardWidth(event.nativeEvent.layout.width)} footer={
+        <View style={styles.footer}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={onSettings} style={styles.footerHit}>
+            <Text style={styles.footerLink}>Settings</Text>
+          </Pressable>
+          <Text style={styles.footerDot}>·</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Privacy" onPress={onPrivacy} style={styles.footerHit}>
+            <Text style={styles.footerLink}>Privacy</Text>
+          </Pressable>
+        </View>
+      }>
         <Text numberOfLines={1} style={[styles.title, titleSize < 40 ? { fontSize: titleSize, lineHeight: titleSize + 2 } : null]}>AZHUREL</Text>
         <Text style={styles.best}>{menuBestLabel(bestScore)}</Text>
         <Text style={styles.body}>{menuBody(input ?? null)}</Text>
@@ -122,21 +133,18 @@ export function MainMenu({
             </View>
           )}
         </Pressable>
+        {practiceWave ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Boss practice" onPress={onPractice} style={styles.button}>
+            <Text style={styles.buttonText}>Boss practice</Text>
+            <Text style={styles.dailySub}>{practiceBossName(practiceWave)} · Unranked</Text>
+          </Pressable>
+        ) : null}
         <Pressable accessibilityRole="button" onPress={onShips} style={styles.button}>
           <Text style={styles.buttonText}>Ships</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={onScores} style={styles.button}>
           <Text style={styles.buttonText}>High scores</Text>
         </Pressable>
-        <View style={styles.footer}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={onSettings} style={styles.footerHit}>
-            <Text style={styles.footerLink}>Settings</Text>
-          </Pressable>
-          <Text style={styles.footerDot}>·</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Privacy" onPress={onPrivacy} style={styles.footerHit}>
-            <Text style={styles.footerLink}>Privacy</Text>
-          </Pressable>
-        </View>
       </CardScroll>
     </View>
   );
@@ -176,21 +184,26 @@ function ScoreRows({ rows, empty, sector }: { rows: Profile['scores']; empty: st
   );
 }
 
+function CloseMenu({ onClose }: { onClose: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onClose} style={[styles.primary, { marginTop: 8 }]}>
+      <Text style={styles.primaryText}>CLOSE</Text>
+    </Pressable>
+  );
+}
+
 export function ScoreBoard({ profile, onClose }: { profile: Profile; onClose: () => void }) {
   return (
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, styles.scrim]}>
-      <CardScroll style={styles.card}>
+      <CardScroll style={styles.card} footer={<CloseMenu onClose={onClose} />}>
         <Text style={styles.kicker}>THIS DEVICE</Text>
         <FitTitle style={styles.menuTitle}>HIGH SCORES</FitTitle>
-        <ScrollView style={styles.scores}>
+        <View>
           <Text style={styles.section}>Endless</Text>
           <ScoreRows rows={profile.scores} empty="No endless runs yet." />
           <Text style={styles.section}>Campaign</Text>
           <ScoreRows rows={profile.campaignScores} empty="No campaign runs yet." sector />
-        </ScrollView>
-        <Pressable accessibilityRole="button" onPress={onClose} style={styles.primary}>
-          <Text style={styles.primaryText}>CLOSE</Text>
-        </Pressable>
+        </View>
       </CardScroll>
     </View>
   );
@@ -213,14 +226,18 @@ export function ShipSelect({
   /** The purchases service. Tests and screenshots can pass a stand-in. */
   store?: PurchasesService;
 }) {
-  const [offer, setOffer] = useState<ShipStyle | 'bundle' | null>(null);
+  const [pendingOffer, setOffer] = useState<ShipStyle | 'bundle' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  usePurchasesState(store);
-  // The bundle only makes sense while there is still a paid ship to get. A test build (or any unlock) that already opens all three hides it.
-  const showBundle = bundleShown(entitlements, SHIPS, (productId) => hasEntitlement(entitlements, productId));
-  const bundlePrice = store.priceLabel(PREMIUM_PRODUCTS.bundle, BUNDLE_PRICE_LABEL);
-  const shipPrice = (ship: ShipStyle) => store.priceLabel(ship.productId ?? '', ship.priceLabel ?? '');
+  const { status, prices } = usePurchasesState(store);
+  const salePrice = (id: string | undefined) => status === 'ready' && id ? prices[id] ?? '' : '';
+  const bundlePrice = salePrice(PREMIUM_PRODUCTS.bundle);
+  const shipPrice = (ship: ShipStyle) => salePrice(ship.productId);
+  const owned = (id: string) => hasEntitlement(entitlements, id);
+  const showBundle = !!bundlePrice && bundleShown(entitlements, SHIPS, owned);
+  const ships = SHIPS.filter((ship) => !ship.premium || (ship.productId && (owned(ship.productId) || shipPrice(ship))));
+  const offer = pendingOffer === 'bundle' ? (showBundle ? 'bundle' : null)
+    : pendingOffer?.productId && !owned(pendingOffer.productId) && shipPrice(pendingOffer) ? pendingOffer : null;
 
   async function buy(productId: string, shipId: string | null) {
     if (busy) return;
@@ -252,7 +269,7 @@ export function ShipSelect({
   const offerShip = offer && offer !== 'bundle' ? offer : SHIPS.find((ship) => ship.id === 'superpink')!;
   return (
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, styles.scrim]}>
-      <CardScroll style={styles.card}>
+      <CardScroll style={styles.card} footer={<CloseMenu onClose={onClose} />}>
         <Text style={styles.kicker}>HANGAR</Text>
         <FitTitle style={styles.menuTitle}>SHIPS</FitTitle>
         <View style={styles.tierRow}>
@@ -261,15 +278,15 @@ export function ShipSelect({
           ))}
           <Text style={styles.tierLabel}>{streakUnlocked > 0 ? `${TIERS[streakUnlocked - 1].name} trail, on every ship` : 'Daily streak trails'}</Text>
         </View>
-        <Text style={styles.body}>Ember, Violet and Gold carry a small perk in Endless. SuperPink, Festive and MegaDark are optional and change looks only. This game has no ads.</Text>
+        <Text style={styles.body}>Earn ships by score or wave. Perks apply only in Endless.</Text>
         {showBundle ? (
           <Pressable accessibilityRole="button" accessibilityLabel={`All three ${bundlePrice}`} onPress={() => { setNotice(null); setOffer('bundle'); }} style={styles.bundle}>
             <Text style={styles.bundleName}>{BUNDLE_NAME}</Text>
             <Text style={styles.bundlePrice}>{bundlePrice}</Text>
           </Pressable>
         ) : null}
-        <ScrollView style={styles.list}>
-          {SHIPS.map((ship) => {
+        <View>
+          {ships.map((ship) => {
             const open = shipUnlocked(ship, profile.bestScore, profile.bestWave, entitlements);
             const selected = profile.shipId === ship.id;
             const need = ship.premium ? 'Premium' : ship.score === 0 ? 'Ready' : `Score ${ship.score.toLocaleString('en-US')} or wave ${ship.wave}`;
@@ -309,16 +326,13 @@ export function ShipSelect({
               </Pressable>
             );
           })}
-        </ScrollView>
-        {restorePurchasesVisible() ? (
+        </View>
+        {status !== 'off' ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Restore purchases" disabled={busy} onPress={() => void restore()} style={[styles.button, busy ? styles.disabled : null]}>
             <Text style={styles.buttonText}>Restore purchases</Text>
           </Pressable>
         ) : null}
         {notice && !offer ? <Text style={styles.notice}>{notice}</Text> : null}
-        <Pressable accessibilityRole="button" onPress={onClose} style={styles.primary}>
-          <Text style={styles.primaryText}>CLOSE</Text>
-        </Pressable>
       </CardScroll>
       {offer ? (
         <View style={styles.sheetScrim}>
@@ -372,26 +386,25 @@ function LockMark() {
 export function PrivacyPage({ onClose }: { onClose: () => void }) {
   return (
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, styles.scrim]}>
-      <CardScroll style={styles.card}>
+      <CardScroll style={styles.card} footer={<CloseMenu onClose={onClose} />}>
         <Text style={styles.kicker}>{PUBLISHER.toUpperCase()}</Text>
         <FitTitle style={styles.menuTitle}>PRIVACY</FitTitle>
-        <ScrollView style={styles.list}>
+        <View>
           <Text style={styles.body}>
-            This game stores scores, the selected ship, controls, tutorial progress, and sound settings on this device only. It does not create an account, sell data, show ads, or send analytics. Monetization is optional premium ships only. There is no product that removes ads.
+            Scores, progress, ship choices, controls and sound settings stay on this device. There are no ads, player accounts or gameplay analytics.
           </Text>
           <Text style={styles.body}>
             Feedback opens your mail app. That message leaves the device only if you send it. Vibration, if you leave it on, stays on the phone.
           </Text>
-          <Text style={styles.body}>
-            Premium ships are bought through Apple or Google. RevenueCat records each purchase against an anonymous ID so Restore purchases works. It is not tied to your name, and nothing else is sent.
-          </Text>
+          {purchases.getState().status !== 'off' ? (
+            <Text style={styles.body}>
+              The store uses RevenueCat to check and restore optional ship themes. RevenueCat processes an app user ID, purchase records and device information. Apple or Google handles payment.
+            </Text>
+          ) : null}
           <Text style={styles.body}>
             Azhurel is published by {PUBLISHER}. The full policy is at {PRIVACY_URL}. Questions: {FEEDBACK_EMAIL}.
           </Text>
-        </ScrollView>
-        <Pressable accessibilityRole="button" onPress={onClose} style={styles.primary}>
-          <Text style={styles.primaryText}>CLOSE</Text>
-        </Pressable>
+        </View>
       </CardScroll>
     </View>
   );
@@ -427,11 +440,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 22,
-  },
-  menuWrap: {
-    justifyContent: 'center',
-    paddingTop: 28,
-    paddingBottom: 108,
   },
   best: {
     color: '#7EF0FF',
@@ -482,8 +490,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   footerHit: {
-    paddingVertical: 4,
-    paddingHorizontal: 6,
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: 8,
   },
   footerLink: {
     color: '#9BB0C9',
@@ -558,12 +567,6 @@ const styles = StyleSheet.create({
     color: '#F4FBFF',
     fontWeight: '700',
   },
-  list: {
-    maxHeight: 280,
-  },
-  scores: {
-    maxHeight: 420,
-  },
   section: {
     color: '#7EF0FF',
     fontSize: 12,
@@ -592,7 +595,7 @@ const styles = StyleSheet.create({
     borderColor: '#7EF0FF',
   },
   shipLocked: {
-    opacity: 0.45,
+    opacity: 0.85,
   },
   swatch: {
     width: 28,

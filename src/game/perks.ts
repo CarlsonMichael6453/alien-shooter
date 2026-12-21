@@ -1,7 +1,7 @@
 import { shipStyle } from './ships';
 
 /**
- * Small perks for the free score ships, in Endless and the daily challenge.
+ * Small perks for the earned ships in regular Endless only.
  * Classic is the plain baseline. The paid ships (SuperPink, Festive, MegaDark)
  * are looks only and never get one, so buying a ship is never pay-to-win.
  */

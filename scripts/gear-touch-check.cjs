@@ -82,8 +82,9 @@ async function tap(client, x, y) {
 
 async function main() {
   const server = await startServer();
-  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }), headless: true });
   const page = await browser.newPage({ ...devices['iPhone 13'] });
+  await require('./local-qa.cjs')(page);
   const client = await page.context().newCDPSession(page);
   const snap = () => page.evaluate(() => window.__ALIEN__.snapshot());
   try {
@@ -104,13 +105,15 @@ async function main() {
     assert(ready.shotsFired === 0, 'title gear fired');
     await page.screenshot({ path: '/tmp/gear-touch-settings.png' });
 
-    const close = await page.getByRole('button', { name: 'Close' }).boundingBox();
+    const exit = page.getByRole('button', { name: 'Close', exact: true });
+    await exit.scrollIntoViewIfNeeded();
+    const close = await exit.boundingBox();
     assert(close, 'close button missing');
     await tap(client, close.x + close.width / 2, close.y + close.height / 2);
     await page.waitForTimeout(300);
     assert((await snap()).ui === 'none', 'touch on Close left settings open');
 
-    await tap(client, 180, 420);
+    await page.getByRole('button', { name: 'Endless', exact: true }).tap();
     await page.waitForFunction(() => window.__ALIEN__.snapshot().mode === 'playing');
     await page.waitForTimeout(200);
     const playing = await snap();

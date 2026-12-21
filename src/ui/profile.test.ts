@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { shipUnlocked, SHIPS } from '../game/ships';
+import { PREMIUM_PRODUCTS } from '../game/premium';
 import { memoryStore } from './kv';
-import { FRESH_PROFILE, loadProfile, parseProfile, recordCampaign, recordRun, saveProfile, selectShip } from './profile';
+import { FRESH_PROFILE, loadProfile, parseProfile, playableShipId, recordCampaign, recordRun, saveProfile, selectShip } from './profile';
 
 describe('local high scores and ships', () => {
   it('keeps the top 10 and unlocks a ship from either score or wave', () => {
@@ -19,12 +20,20 @@ describe('local high scores and ships', () => {
     assert.equal(shipUnlocked(SHIPS[1], 2500, 1, locked, false), true);
     const picked = selectShip(profile, 'ember');
     assert.equal(picked.shipId, 'ember');
-    assert.equal(selectShip(FRESH_PROFILE, 'gold').shipId, 'gold');
+    assert.equal(selectShip(FRESH_PROFILE, 'gold').shipId, 'classic');
     const pink = SHIPS.find((ship) => ship.id === 'superpink')!;
     assert.equal(pink.premium, true);
     assert.equal(shipUnlocked(pink, 999999, 99, locked, false), false);
-    assert.equal(selectShip(FRESH_PROFILE, 'megadark').shipId, 'megadark');
+    assert.equal(selectShip(FRESH_PROFILE, 'megadark').shipId, 'classic');
     assert.equal(selectShip(FRESH_PROFILE, 'megadark', { owned: [], unlockAll: true }).shipId, 'megadark');
+  });
+
+  it('rechecks test-build selections on update and preserves earned and owned ships', () => {
+    const saved = { ...FRESH_PROFILE, shipId: 'megadark' };
+    assert.equal(playableShipId(saved), 'classic');
+    assert.equal(playableShipId(saved, { owned: [PREMIUM_PRODUCTS.megadark], unlockAll: false }), 'megadark');
+    assert.equal(playableShipId({ ...saved, shipId: 'gold' }), 'classic');
+    assert.equal(playableShipId({ ...saved, shipId: 'gold', bestWave: 10 }), 'gold');
   });
 
   it('round-trips a saved profile and drops a bad ship id', async () => {

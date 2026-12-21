@@ -70,6 +70,7 @@ async function open(browser, query) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true });
   await context.addInitScript(MOCK);
   const page = await context.newPage();
+  await require('./local-qa.cjs')(page);
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));
   await page.clock.install();

@@ -103,6 +103,7 @@ async function webkitFireTap() {
     isMobile: true,
   });
   const page = await context.newPage();
+  await require('./local-qa.cjs')(page);
   try {
     await page.goto(`http://127.0.0.1:${port}${prefix}/?debug=1`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__ALIEN__ && window.__ALIEN__.snapshot().width > 0);
@@ -134,9 +135,10 @@ async function webkitFireTap() {
 
 async function main() {
   const server = await startServer();
-  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }), headless: true });
   const context = await browser.newContext({ ...devices['iPhone 13'] });
   const page = await context.newPage();
+  await require('./local-qa.cjs')(page);
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));
   page.on('console', (msg) => {

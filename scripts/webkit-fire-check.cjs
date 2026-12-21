@@ -8,6 +8,7 @@
  */
 const { webkit, devices } = require('playwright-core');
 
+const output = process.env.ARTIFACTS_DIR || require('node:os').tmpdir();
 const port = Number(process.env.PORT || 4173);
 const prefix = '/alien-shooter';
 
@@ -42,6 +43,7 @@ async function main() {
     }
   });
   const page = await context.newPage();
+  await require('./local-qa.cjs')(page);
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error).slice(0, 200)));
   const snap = () => page.evaluate(() => window.__ALIEN__.snapshot());
@@ -65,7 +67,9 @@ async function main() {
     await page.getByRole('button', { name: 'Endless' }).tap();
     await page.waitForFunction(() => window.__ALIEN__.snapshot().mode === 'playing');
 
-    // First frame of play, tutorial still up. A real WebKit tap at the button.
+    // The simulation enters play just before React mounts its touch target.
+    // Tap as soon as the control exists, without a fixed post-launch delay.
+    await page.locator('[data-alien-fire]').waitFor({ state: 'visible' });
     const button = await firePoint();
     const hit = await page.evaluate(() => {
       const node = document.querySelector('[data-alien-fire]');
@@ -101,7 +105,7 @@ async function main() {
     const debugText = await page.locator('#alien-touch-debug').innerText();
     assert(debugText.includes('touch-hit-2'), `debug readout missing build: ${debugText}`);
     assert(/touchstart|pointerdown/.test(debugText), `debug readout had no touch: ${debugText}`);
-    await page.screenshot({ path: '/opt/cursor/artifacts/webkit-tap-fires.png' });
+    await page.screenshot({ path: require('node:path').join(output, 'webkit-tap-fires.png') });
     const missedPointer = await page.evaluate(async () => {
       const fire = document.querySelector('[data-alien-fire]');
       const rect = fire.getBoundingClientRect();
@@ -124,7 +128,7 @@ async function main() {
     });
     assert(missedPointer.shots > missedPointer.before, `touch inside the button was ignored (${missedPointer.before} -> ${missedPointer.shots})`);
     assert(missedPointer.pressed === '1', `button did not show a press (${missedPointer.pressed})`);
-    await page.screenshot({ path: '/opt/cursor/artifacts/webkit-fire-pressed.png' });
+    await page.screenshot({ path: require('node:path').join(output, 'webkit-fire-pressed.png') });
 
     // Sustained touch at the same coordinates. Bullets should keep coming about every 0.08s.
     const heldFrom = (await snap()).shotsFired;
@@ -150,7 +154,7 @@ async function main() {
     const gained = held.shotsFired - heldFrom;
     assert(held.firing === true, 'held touch was not still firing');
     assert(gained >= 4 && gained <= 8, `held shots in 420ms: ${gained} (expected about one every 0.08s)`);
-    await page.screenshot({ path: '/opt/cursor/artifacts/webkit-hold-fires.png' });
+    await page.screenshot({ path: require('node:path').join(output, 'webkit-hold-fires.png') });
     await page.evaluate(({ x, y }) => {
       window.__holdTarget.dispatchEvent(
         new PointerEvent('pointerup', {
@@ -181,7 +185,7 @@ async function main() {
     await page.waitForTimeout(200);
     const tutorialAfter = await snap();
     assert(tutorialAfter.shotsFired > tutorialBefore, 'tutorial tap did not fire');
-    await page.screenshot({ path: '/opt/cursor/artifacts/webkit-tutorial-fires.png' });
+    await page.screenshot({ path: require('node:path').join(output, 'webkit-tutorial-fires.png') });
 
     // Laser stick visible. The button must still accept the touch. Bullets wait until the beam ends.
     await page.evaluate(() => {
@@ -205,7 +209,7 @@ async function main() {
     const laserSnap = await snap();
     assert(laserSnap.laserTimer > 0, 'laser was not active');
     assert(laserSnap.shotsFired === duringLaser, 'laser changed the bullet count');
-    await page.screenshot({ path: '/opt/cursor/artifacts/webkit-laser-button.png' });
+    await page.screenshot({ path: require('node:path').join(output, 'webkit-laser-button.png') });
     await page.evaluate(() => {
       window.__ALIEN__.apply((state) => {
         state.laserTimer = 0;
@@ -245,7 +249,22 @@ async function main() {
     assert(both.firing === true && both.fireId != null, `drag+fire firing=${both.firing} fireId=${both.fireId}`);
     assert(both.moveId != null, 'drag finger was not steering');
     assert(both.shotsFired > dragFrom, 'no bullets while dragging and firing');
-    await page.screenshot({ path: '/opt/cursor/artifacts/webkit-drag-and-fire.png' });
+    await page.screenshot({ path: require('node:path').join(output, 'webkit-drag-and-fire.png') });
+
+    // Lift BOTH simulated fingers. Otherwise the held trigger can fire between
+    // resetting the cooldown and the next tap, and consume that tap's shot.
+    await page.evaluate(({ x, y }) => {
+      for (const [id, cx, cy] of [[7, x, y], [8, 40, 400]]) {
+        const node = document.elementFromPoint(cx, cy) || document.body;
+        node.dispatchEvent(new PointerEvent('pointerup', {
+          bubbles: true, cancelable: true, pointerId: id, pointerType: 'touch',
+          clientX: cx, clientY: cy, button: 0, buttons: 0, isPrimary: id === 7,
+        }));
+      }
+    }, drag);
+    const dragReleased = await snap();
+    assert(!dragReleased.firing && dragReleased.fireId == null && dragReleased.moveId == null,
+      'drag + fire did not release both fingers');
 
     // Real iOS identifiers are large negative numbers, and a tap is
     // pointerdown, touchstart, touchend, pointerup before the next paint.
@@ -258,7 +277,6 @@ async function main() {
         state.lives = 3;
         state.invuln = 2;
         state.fireCooldown = 0;
-        state.firing = false;
       });
     });
     const negativeBefore = (await snap()).shotsFired;
@@ -315,7 +333,7 @@ async function main() {
     const negativeGained = heldNegative.shotsFired - holdFrom;
     assert(heldNegative.firing === true, 'negative id hold was not still firing');
     assert(negativeGained >= 4 && negativeGained <= 8, `negative id hold shots in 420ms: ${negativeGained}`);
-    await page.screenshot({ path: '/opt/cursor/artifacts/webkit-negative-id-hold.png' });
+    await page.screenshot({ path: require('node:path').join(output, 'webkit-negative-id-hold.png') });
     await page.evaluate(({ x, y, id }) => {
       const fire = document.querySelector('[data-alien-fire]');
       const event = new Event('touchend', { bubbles: true, cancelable: true });
