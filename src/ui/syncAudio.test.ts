@@ -14,7 +14,7 @@ const target = audio as unknown as Record<string, unknown>;
 
 beforeEach(() => {
   calls = [];
-  for (const name of ['shoot', 'effect', 'explosion', 'pickup', 'power', 'bossIntro', 'bossAttack', 'bossDown', 'bossWin', 'tickMusic', 'syncLaser']) {
+  for (const name of ['shoot', 'effect', 'explosion', 'pickup', 'power', 'bossIntro', 'bossAttack', 'bossDown', 'bossWin', 'tickMusic', 'pauseMusic', 'syncLaser']) {
     saved.set(name, target[name]);
     target[name] = (...args: unknown[]) => {
       calls.push([name, ...args]);
@@ -40,6 +40,21 @@ function playing() {
 const named = (name: string) => calls.filter((c) => c[0] === name || (c[0] === 'effect' && c[1] === name));
 
 describe('syncAudio', () => {
+  it('pauses during a frozen run or game over without silencing the independent credits player', () => {
+    const state = playing();
+    const prev = freshAudioPrev();
+    syncAudio(state, prev, true);
+    assert.equal(named('pauseMusic').length, 1);
+    assert.equal(named('tickMusic').length, 0);
+    syncAudio(state, prev, false);
+    assert.equal(named('tickMusic').length, 1);
+    state.mode = 'over';
+    syncAudio(state, prev, false);
+    assert.equal(named('pauseMusic').length, 2);
+    syncAudio(state, prev, true, true);
+    assert.equal(named('pauseMusic').length, 2);
+  });
+
   it('plays a pickup only when one is caught, not when it drifts off the bottom', () => {
     const state = playing();
     const prev = freshAudioPrev();

@@ -1,8 +1,10 @@
 /**
- * Original music and sound effects, synthesized in the browser with WebAudio.
- * There are no sampled recordings and no third-party audio files.
+ * WebAudio effect voices, master bus and fallback synth. engine.web.ts installs
+ * streamed recordings for game playback without changing the offline synth render.
  */
 import type { MusicPlace } from './audioApi';
+import type { StreamedScore } from './streamedScore';
+import { recordingFor } from './soundtrack';
 import { drumKit, playDrum } from './drums';
 import { EFFECT_GAP, type EffectName, type EffectOptions } from './effects';
 import { TITLE_SCORE } from './scores';
@@ -115,6 +117,7 @@ export function ceilingCurve(samples = 4097): Float32Array<ArrayBuffer> {
 }
 
 class ArcadeAudio {
+  recordings: StreamedScore | null = null;
   settings: AudioSettings = { ...DEFAULT_AUDIO };
   private ctx: AudioContext | null = null;
   private musicGain: GainNode | null = null;
@@ -144,6 +147,8 @@ class ArcadeAudio {
     window.addEventListener('pointerup', unlock, { capture: true });
     window.addEventListener('click', unlock, { capture: true });
     window.addEventListener('keydown', unlock);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.pauseMusic(); });
+    window.addEventListener('pagehide', () => this.pauseMusic());
   }
 
   unlock(): void {
@@ -151,8 +156,9 @@ class ArcadeAudio {
       const ctx = this.ensure();
       if (!ctx) return;
       // iOS Safari also reports 'interrupted' after a call or a trip to the home screen.
-      if ((ctx.state as string) !== 'running') void ctx.resume();
+      if ((ctx.state as string) !== 'running') void ctx.resume().catch(() => {});
       this.unlocked = true;
+      if (this.musicGain) this.recordings?.unlock(ctx, this.musicGain);
     } catch {
       // iOS only allows AudioContext from a gesture, and may still throw. Ignore it.
     }
@@ -216,6 +222,8 @@ class ArcadeAudio {
   }
 
   private pushGains(): void {
+    this.recordings?.volume(this.settings.music);
+    if (!this.settings.musicOn || this.settings.music === 0) this.pauseMusic();
     const music = this.settings.musicOn ? this.settings.music * 0.18 : 0;
     const sfx = this.settings.sfxOn ? this.settings.sfx * 0.35 : 0;
     const now = this.ctx?.currentTime ?? 0;
@@ -516,8 +524,13 @@ class ArcadeAudio {
     this.tone(780, 0.12, 'square', 0.25, 1);
   }
 
-  /** Story screens and the menu stay quiet. The next run starts its theme at the first beat. */
+  pauseMusic(): void {
+    this.recordings?.pause();
+  }
+
+  /** Story screens stay quiet. The next run starts its theme at the first beat. */
   rest(): void {
+    this.recordings?.rest();
     this.ship = '';
     this.world = '';
     this.step = 0;
@@ -589,6 +602,8 @@ class ArcadeAudio {
   /** Worlds play their song (boss fights their boss music), the menus the title theme, the end the credits. */
   tickMusic(shipId: string, boss: boolean, world: MusicPlace = null): void {
     try {
+      if (!this.settings.musicOn || this.settings.music === 0) return;
+      if (this.recordings?.tick(recordingFor(boss, world))) return;
       if (world === CREDITS_ID) this.tickCreditsMusic();
       else if (world === TITLE_ID) this.tickSong(TITLE_ID, TITLE_SCORE, false);
       else {

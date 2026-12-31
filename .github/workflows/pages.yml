@@ -54,6 +54,13 @@ jobs:
           node scripts/credits-perf.cjs
           node scripts/credits-check.cjs
 
+      - name: Soundtrack playback checks
+        if: github.event_name == 'pull_request'
+        run: |
+          export SOUNDTRACK_URL=http://127.0.0.1:4176/alien-shooter/
+          export CHROME_PATH=$(command -v google-chrome || echo /opt/google/chrome/chrome)
+          npm run test:soundtrack
+
       # Reads the words on every screen of the built game: text shown as typed ("GAME\nOVER") fails here.
       - name: Screen text check
         if: github.event_name == 'pull_request'

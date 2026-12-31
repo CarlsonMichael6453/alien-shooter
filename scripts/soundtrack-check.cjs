@@ -1,0 +1,113 @@
+'use strict';
+// Run on an actual web export served at SOUNDTRACK_URL (the local preview is
+// supported too). This exercises real AAC decode and WebAudio, not just mocks.
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright-core');
+const base = process.env.SOUNDTRACK_URL || 'http://127.0.0.1:4176/alien-shooter/';
+const targets = ['neon-breach','alien-forge','neon-bloom','abyssal-current','asteroid-drift','search-and-seize','frozen-velocity','sector-breach','final-confrontation','quiet-horizons'];
+const sectors = ['breakout','1','2','3','asteroids','4','5','6','finale','credits'];
+
+async function main() {
+  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true});
+  const ctx=await browser.newContext({viewport:{width:390,height:766},hasTouch:true});
+  const page=await ctx.newPage(), errors=[];
+  page.setDefaultTimeout(15000);
+  page.on('pageerror',e=>errors.push(e.message));
+  await require('./local-qa.cjs')(page);
+  await page.addInitScript(()=>{
+    window.testMedia=[];
+    const A=window.Audio;
+    window.Audio=class extends A{constructor(...args){super(...args);window.testMedia.push(this)}};
+    const source=AudioContext.prototype.createMediaElementSource;
+    const wave=AudioContext.prototype.createWaveShaper;
+    let streamMeter,masterMeter;
+    function tap(node){
+      const meter=node.context.createAnalyser();meter.fftSize=1024;node.connect(meter);
+      const data=new Float32Array(meter.fftSize);
+      return ()=>{meter.getFloatTimeDomainData(data);let p=0;for(const s of data)p=Math.max(p,Math.abs(s));return p};
+    }
+    AudioContext.prototype.createMediaElementSource=function(media){
+      const node=source.call(this,media);streamMeter=tap(node);return node;
+    };
+    AudioContext.prototype.createWaveShaper=function(){
+      const node=wave.call(this);if(!masterMeter)masterMeter=tap(node);return node;
+    };
+    window.streamPeak=()=>streamMeter?.()??0;
+    window.masterPeak=()=>masterMeter?.()??0;
+  });
+  const button=n=>page.getByRole('button',{name:n,exact:true});
+  const check=async slug=>{
+    await page.waitForFunction(n=>window.testMedia.some(m=>decodeURIComponent(m.currentSrc).replaceAll('_','-').includes(n) && !m.paused && m.currentTime>.09 && window.streamPeak()>1e-5),slug);
+    const data=await page.evaluate(()=>window.testMedia.map(m=>({src:m.currentSrc,loop:m.loop,time:m.currentTime,duration:m.duration,paused:m.paused,signal:window.streamPeak()})));
+    assert.equal(data.length,1);assert.equal(data[0].loop,slug!=='quiet-horizons');
+    assert.ok(Number.isFinite(data[0].duration));
+    console.log('PASS actual playback',slug,data[0].duration.toFixed(2));
+  };
+  try{
+    await page.goto(base+'?debug=1');
+    await button('Endless').waitFor();
+    await page.keyboard.press('Shift');
+    await check('cosmic-frontier');
+    await button('Settings').tap();
+    await button('Mute Music').click();
+    await button('Unmute Music').waitFor();
+    await page.waitForFunction(()=>window.testMedia[0].paused);
+    assert.ok(await button('Mute SFX').isVisible(),'muting music must not mute effects');
+    await button('Unmute Music').click();
+    await button('Mute Music').waitFor();
+    await check('cosmic-frontier');
+    await button('Mute SFX').click();
+    await button('Unmute SFX').waitFor();
+    await check('cosmic-frontier');
+    await button('Unmute SFX').click();
+    await button('Mute SFX').waitFor();
+    await page.keyboard.press('Escape');
+    await button('Endless').tap();
+    await check('alien-forge');
+    await page.evaluate(()=>{const media=window.testMedia[0];media.currentTime=media.duration-.25});
+    await page.waitForFunction(()=>{const m=window.testMedia[0];return !m.paused&&m.currentTime>.02&&m.currentTime<2&&window.streamPeak()>1e-5});
+    console.log('PASS actual wrap into loop head');
+    await button('Pause').tap();
+    await page.waitForFunction(()=>window.testMedia[0].paused);
+    const pausedTime=await page.evaluate(()=>window.testMedia[0].currentTime);
+    await page.waitForTimeout(200);
+    assert.ok(Math.abs(await page.evaluate(()=>window.testMedia[0].currentTime)-pausedTime)<.03);
+    await button('Resume').tap();await check('alien-forge');
+    assert.ok(await page.evaluate(t=>window.testMedia[0].currentTime>=t-.03,pausedTime));
+    console.log('PASS pause and resume retain position');
+    // Synthetic visibility event isolates the audio policy from browser tab throttling.
+    await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'))});
+    await page.waitForFunction(()=>window.testMedia[0].paused);
+    await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))});
+    await button('Resume').waitFor();
+    assert.ok(await page.evaluate(()=>window.testMedia[0].paused));
+    await button('Resume').tap();
+    await check('alien-forge');
+    console.log('PASS visibility pause/resume policy');
+    await page.keyboard.down('Space');
+    await page.keyboard.down('ArrowRight');
+    const peak=await page.evaluate(async()=>{
+      let p=0;for(let i=0;i<50;i++){p=Math.max(p,window.masterPeak());await new Promise(r=>setTimeout(r,16))}return p;
+    });
+    await page.keyboard.up('ArrowRight');await page.keyboard.up('Space');
+    assert.ok(peak>.001 && peak<.95, 'audible master output stays below clipping: '+peak);
+    console.log('PASS music + keyboard firing output peak',peak.toFixed(4));
+    // Verify all campaign cue placements using a fresh local game context and
+    // the existing loopback-only game QA route. No actual saves are loaded.
+    for(const [i,id] of sectors.entries()){
+      await page.goto(base+'?debug=1&unlockCampaign=1&sector='+id);
+      await page.getByRole('button',{name:/campaign/i}).first().waitFor();
+      await page.keyboard.press('Shift');
+      await page.getByRole('button',{name:/campaign/i}).first().tap();
+      await check(targets[i]);
+    }
+    await page.goto(base+'?debug=1');
+    await button('Endless').tap();
+    await check('alien-forge');
+    await page.evaluate(()=>window.__ALIEN__.apply(s=>{s.wave=3;s.waveBreak=s.waveSpawned=0;s.score=425;s.enemies=[];}));
+    await check('abyssal-core');
+    assert.deepEqual(errors,[]);
+    console.log('All 12 real AAC cues passed with no browser errors.');
+  }finally{await browser.close()}
+}
+main().catch(e=>{console.error(e);process.exitCode=1});

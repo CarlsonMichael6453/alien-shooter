@@ -20,6 +20,7 @@ const types = {
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.map': 'application/json',
+  '.m4a': 'audio/mp4',
 };
 
 const server = http.createServer((req, res) => {
@@ -49,10 +50,29 @@ const server = http.createServer((req, res) => {
       res.end('Not found');
       return;
     }
-    res.writeHead(200, {
+    const headers = {
       'Content-Type': types[path.extname(file)] || 'application/octet-stream',
       'Cache-Control': 'no-store',
-    });
+    };
+    // A streamed soundtrack can seek/loop without re-downloading a whole file.
+    if (path.extname(file) === '.m4a') {
+      headers['Accept-Ranges'] = 'bytes';
+      const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+      let start = 0, end = data.length-1;
+      if (range) {
+        if (range[1]) { start=Number(range[1]); if(range[2]) end=Math.min(end,Number(range[2])); }
+        else if(range[2]) start=Math.max(0,data.length-Number(range[2]));
+        if (start>end || !Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {
+          res.writeHead(416, {'Content-Range': 'bytes */'+data.length});return res.end();
+        }
+        headers['Content-Range'] = 'bytes '+start+'-'+end+'/'+data.length;
+        headers['Content-Length'] = end-start+1;
+        res.writeHead(206, headers);return req.method==='HEAD'?res.end():res.end(data.subarray(start,end+1));
+      }
+      headers['Content-Length'] = data.length;
+    }
+    res.writeHead(200, headers);
+    if(req.method==='HEAD')return res.end();
     res.end(data);
   });
 });

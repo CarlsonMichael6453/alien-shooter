@@ -109,6 +109,7 @@ export function syncAudio(state: GameState, prev: AudioPrev, paused: boolean, qu
     if (state.missileLeft > 0 && prev.missileLeft === 0) audio.power('missiles', state.shipId);
   }
   remember(state, prev);
-  if (state.mode === 'playing') audio.tickMusic(state.shipId, state.boss != null, musicWorld(state));
+  if (state.mode === 'over' || (state.mode === 'playing' && paused)) audio.pauseMusic();
+  else if (state.mode === 'playing') audio.tickMusic(state.shipId, state.boss != null, musicWorld(state));
   else if (state.mode === 'ready') audio.tickMusic(state.shipId, false, TITLE_ID);
 }

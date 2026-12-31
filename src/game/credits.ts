@@ -1,7 +1,8 @@
 /**
  * Every word of the end credits lives here, except the campaign's closing lines,
  * which come from ENDING_LINES in story.ts so they can be edited in one place.
- * The timing below is for the music: it is a 20-bar piece of about 74 seconds.
+ * The roll keeps its original pacing. Quiet Horizons can finish while the logo
+ * and Main Menu button remain on screen.
  */
 
 import { ENDING_LINES } from './story';

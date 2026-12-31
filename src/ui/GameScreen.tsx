@@ -676,7 +676,7 @@ export function GameScreen() {
             commsClock.current = { text: state.commsText, age: 0 };
           }
         }
-        // Every platform: web synthesizes, iOS and Android play the rendered files (engine.native.ts).
+        // Music routing is shared across the web and native players.
         try {
           syncAudio(state, audioPrev.current, frozen, storyQuiet);
         } catch {
