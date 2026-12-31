@@ -1,7 +1,6 @@
 /**
- * The game's sound engine. Web (and anything without a platform file) uses the WebAudio
- * synth in arcade.ts. iOS and Android resolve engine.native.ts, which plays the same
- * sounds rendered to files, because React Native has no WebAudio.
+ * Platform-neutral fallback for tests and tools. Metro selects engine.web.ts for the
+ * streamed soundtrack or engine.native.ts for bundled recordings and rendered SFX.
  */
 import { audio as arcade, loadAudio, saveAudio } from './arcade';
 import type { GameAudio } from './audioApi';

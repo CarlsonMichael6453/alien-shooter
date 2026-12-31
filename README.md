@@ -2,6 +2,31 @@
 
 A portrait arcade shooter with a story campaign, six looping worlds in Endless and a new seeded challenge each local day. The free build has no ads, checkout, player account or gameplay analytics. [Play the published web version](https://carlsonmichael6453.github.io/alien-shooter/). Changes on branches reach the site only after a merge and Pages deployment.
 
+## Original soundtrack
+
+This build adds 12 tracks to the game. The existing music slider controls them independently of sound effects. On the web, tap or press a key to enable sound.
+
+| Scene | Track |
+| --- | --- |
+| Title and hangar | Cosmic Frontier |
+| Breakout | Neon Breach |
+| Cinder Reach | Alien Forge |
+| Rosefall | Neon Bloom |
+| Tidehollow | Abyssal Current |
+| The Shatter Belt | Asteroid Drift |
+| Hollow Drift | Search and Seize |
+| Rime Expanse | Frozen Velocity |
+| Umbral Deep | Sector Breach |
+| Regular bosses and mini-bosses | Abyssal Core |
+| All seven stages of the Azhurel fight | Final Confrontation |
+| Closing credits | Quiet Horizons |
+
+The six sector tracks also follow their worlds in Endless and Daily. The final fight uses one continuous recording through its phase changes. Quiet Horizons plays once and may finish after the Main Menu button appears.
+
+The 12 supplied original Flow Music WAVs were converted to stereo AAC at 48 kHz and 192 kbps, matched to about −16 LUFS. Eleven looping cues skip low-level intros/outros and use a short circular overlap; most of each original recording remains intact. The credits track retains its ending. The web player fades between cue changes, keeping the finale continuous across phases. See docs/soundtrack-manifest.json for source/asset hashes, edit points and decode measurements. The game reads them from `assets/soundtrack`. The offline synth renderer still owns `assets/audio` and the generated effects manifest. Regenerating those files leaves the new tracks intact.
+
+The source WAVs are not checked in. The original generated recordings (and provider generation/license records) remain with the owner. To reproducibly re-edit the files, compile scripts/encode-soundtrack-windows.cpp with MSVC C++17 and the Windows SDK Media Foundation libraries (mfplat, mfreadwrite, mfuuid, ole32); run scripts/prepare-soundtrack.cjs with the WAV master directory, a separate scratch directory, and the encoder executable. The manifest records the exact edit and output bytes. The actual browser checks run on an Expo web export with npm run test:soundtrack and Chrome (CHROME_PATH), in addition to unit tests. Physical phone playback and a by-ear musical review remain separate checks.
+
 ## Play
 
 - Drag to move. Hold the fire button to shoot and lift to stop. A second finger can hold fire while you steer. Use Settings to swap sides, use a joystick, edit the HUD or move the buttons. Press Pause to take a break. On a computer use WASD or arrow keys, Space to fire, and 1–3 for power-ups. Menus also support keyboard and controller navigation.

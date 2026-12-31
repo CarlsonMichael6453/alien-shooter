@@ -7,7 +7,7 @@ import type { WorldId } from './worldThemes';
 /** What music plays: a campaign or Endless world, the credits roll, or the title theme on the menus. */
 export type MusicPlace = WorldId | typeof CREDITS_ID | typeof TITLE_ID | null;
 
-/** What the game calls on its sound engine. Web synthesizes; iOS and Android play rendered files. */
+/** Both sound engines play the same recordings alongside platform-specific effects. */
 export interface GameAudio {
   settings: AudioSettings;
   installUnlock(): void;
@@ -22,6 +22,7 @@ export interface GameAudio {
   /** A power-up collected. Ammo boxes have their own effect. */
   pickup(): void;
   rest(): void;
+  pauseMusic(): void;
   syncLaser(beamOn: boolean, paused: boolean): void;
   power(kind: string, shipId?: string): void;
   bossIntro(): void;

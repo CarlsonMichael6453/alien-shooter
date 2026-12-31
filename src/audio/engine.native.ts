@@ -1,7 +1,6 @@
 /**
  * iOS and Android sound. React Native has no WebAudio, so the synth in arcade.ts cannot run
- * here. Instead this plays the same sounds, rendered offline from arcade.ts into
- * assets/audio (scripts/render-native-audio.cjs), through expo-audio, with the same API.
+ * here. Play the imported score and the offline-rendered effects through expo-audio.
  */
 import { AppState } from 'react-native';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
@@ -9,11 +8,12 @@ import { AUDIO_KEY, DEFAULT_AUDIO, LASER_CHARGE, laserIntent, parseAudioSettings
 import type { GameAudio, MusicPlace } from './audioApi';
 import { bossBlastFile, EFFECT_GAP, EFFECT_TAKES, effectFile, type EffectName, type EffectOptions } from './effects';
 import { FILE_GAIN, NATIVE_SOUNDS } from './nativeAssets';
+import { RECORDINGS } from './soundtrackAssets';
+import { recordingFor, RECORDING_LEVEL, type Cue } from './soundtrack';
 import {
   fadeAt,
   minGap,
   musicIdle,
-  musicTrack,
   musicVolume,
   powerSound,
   sfxVolume,
@@ -25,6 +25,7 @@ import {
 } from './nativeMixer';
 
 type SoundName = keyof typeof NATIVE_SOUNDS;
+type LoopName = Cue | 'laser-loop';
 const MUSIC_FADE = 0.25;
 const now = () => Date.now() / 1000;
 
@@ -67,16 +68,21 @@ class Loop {
   readonly player: AudioPlayer;
   private fade: ReturnType<typeof setInterval> | null = null;
   private level = 0;
+  private startGeneration = 0;
 
-  constructor(readonly name: SoundName) {
-    this.player = createAudioPlayer(NATIVE_SOUNDS[name].asset, { updateInterval: 1000 });
-    this.player.loop = true;
+  constructor(readonly name: LoopName) {
+    const asset = name === 'laser-loop' ? NATIVE_SOUNDS[name].asset : RECORDINGS[name];
+    this.player = createAudioPlayer(asset, { updateInterval: 1000 });
+    this.player.loop = name !== 'credits';
     this.player.volume = 0;
   }
 
   start(fromTop: boolean): void {
-    if (fromTop) void this.player.seekTo(0);
-    this.player.play();
+    const generation = ++this.startGeneration;
+    if (!fromTop) { this.player.play(); return; }
+    void this.player.seekTo(0).catch(() => {}).then(() => {
+      if (generation === this.startGeneration) safe(() => this.player.play());
+    });
   }
 
   fadeTo(target: number, seconds: number, then?: () => void): void {
@@ -102,6 +108,7 @@ class Loop {
   }
 
   stop(seconds = 0.08): void {
+    this.startGeneration++;
     this.fadeTo(0, seconds, () => safe(() => this.player.pause()));
   }
 }
@@ -109,9 +116,9 @@ class Loop {
 class NativeAudio implements GameAudio {
   settings: AudioSettings = { ...DEFAULT_AUDIO };
   private voices = new Map<SoundName, Voices>();
-  private loops = new Map<SoundName, Loop>();
+  private loops = new Map<LoopName, Loop>();
   private music: Loop | null = null;
-  private musicName: SoundName | null = null;
+  private musicName: Cue | null = null;
   private musicPlaying = false;
   private lastTick = 0;
   private lastPew = -1;
@@ -149,10 +156,10 @@ class NativeAudio implements GameAudio {
   applySettings(next: AudioSettings): void {
     this.settings = parseAudioSettings(JSON.stringify(next));
     this.start();
-    if (this.music && this.musicPlaying) this.music.fadeTo(musicVolume(this.settings, FILE_GAIN.music), 0.05);
+    if (this.music && this.musicPlaying) this.music.fadeTo(musicVolume(this.settings, 1) * RECORDING_LEVEL, 0.05);
     const hum = this.loops.get('laser-loop');
     if (hum && this.laser.phase === 'play') hum.fadeTo(sfxVolume(this.settings, FILE_GAIN.sfx), 0.05);
-    if (!this.settings.musicOn) this.pauseMusic();
+    if (!this.settings.musicOn || !this.settings.music) this.pauseMusic();
     if (!this.settings.sfxOn) this.endLaser(false);
   }
 
@@ -165,7 +172,7 @@ class NativeAudio implements GameAudio {
     return set;
   }
 
-  private loopOf(name: SoundName): Loop {
+  private loopOf(name: LoopName): Loop {
     let loop = this.loops.get(name);
     if (!loop) {
       loop = new Loop(name);
@@ -259,12 +266,15 @@ class NativeAudio implements GameAudio {
   tickMusic(_shipId: string, boss: boolean, world: MusicPlace = null): void {
     safe(() => {
       this.lastTick = now();
-      if (!this.settings.musicOn) return;
-      const name = musicTrack(boss, world) as SoundName;
-      if (!(name in NATIVE_SOUNDS)) return;
-      const volume = musicVolume(this.settings, FILE_GAIN.music);
+      if (!this.settings.musicOn || !this.settings.music || AppState.currentState !== 'active') return;
+      const name = recordingFor(boss, world);
+      const volume = musicVolume(this.settings, 1) * RECORDING_LEVEL;
       if (name !== this.musicName) {
         const old = this.music;
+        // If several cue changes happen in quick succession, stop older fades.
+        for (const loop of this.loops.values()) {
+          if (loop !== old && loop.name !== name && loop.name !== 'laser-loop') loop.stop(0);
+        }
         if (old && old.name !== name) old.stop(MUSIC_FADE);
         this.start();
         const next = this.loopOf(name);
@@ -284,7 +294,7 @@ class NativeAudio implements GameAudio {
     });
   }
 
-  private pauseMusic(): void {
+  pauseMusic(): void {
     if (!this.music || !this.musicPlaying) return;
     this.musicPlaying = false;
     safe(() => this.music?.stop(0.08));
@@ -337,7 +347,9 @@ class NativeAudio implements GameAudio {
   }
 
   private silenceAll(): void {
-    this.pauseMusic();
+    this.musicPlaying = false;
+    // App backgrounding can suspend JS timers; do not rely on fade timers to silence audio.
+    for (const loop of this.loops.values()) safe(() => loop.stop(0));
     this.endLaser(false);
     for (const set of this.voices.values()) set.stopAll();
   }

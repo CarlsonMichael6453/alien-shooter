@@ -1,7 +1,6 @@
 /**
- * World music: which composed song (scores.ts) plays where, and what starts on each
- * eighth note of it. Campaign and Endless both play the world the run is in; boss
- * fights play that world's boss music. Nothing here is a recording.
+ * Shared campaign and Endless world identifiers. soundtrack.ts selects recordings.
+ * The step helpers below drive the original synth when recordings are unavailable.
  */
 import { WORLD_SCORES } from './scores';
 import { songOf, type Song, type SongStep } from './songs';
