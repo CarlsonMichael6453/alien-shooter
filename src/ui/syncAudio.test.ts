@@ -97,7 +97,21 @@ describe('syncAudio', () => {
     assert.equal(calls.find((c) => c[0] === 'tickMusic')?.[3], 'cinder');
     calls = [];
     syncAudio(state, prev, false, true);
-    assert.equal(calls.find((c) => c[0] === 'tickMusic'), undefined, 'story screens stay quiet');
+    assert.equal(calls.find((c) => c[0] === 'tickMusic'), undefined, 'credits player owns its own tick');
+  });
+
+  it('routes a continuous prologue without sim cues and pauses when the app leaves', () => {
+    const state = playing(), prev = freshAudioPrev();
+    for (let i = 0; i < 3; i++) {
+      state.shotsFired += 1;
+      syncAudio(state, prev, false, true, true);
+    }
+    assert.deepEqual(named('tickMusic').map(c => c[3]), ['prologue', 'prologue', 'prologue']);
+    assert.equal(named('shoot').length, 0);
+    syncAudio(state, prev, true, true, true);
+    assert.equal(named('pauseMusic').length, 1);
+    syncAudio(state, prev, false, true, false);
+    assert.equal(named('tickMusic').length, 3, 'credits remains independent');
   });
 
   it('keeps boss cue through the defeat presentation and changes only after the banner', () => {

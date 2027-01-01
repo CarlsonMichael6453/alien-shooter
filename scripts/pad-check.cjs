@@ -211,7 +211,7 @@ async function main() {
     ok('can reach Campaign', await goTo('Campaign'));
     await tap('south');
     await page.waitForTimeout(400);
-    ok('first visit opens the story', (await focused()) === 'Skip intro', String(await focused()));
+    ok('first visit opens the story', ['Reveal full text','Continue to transmission'].includes(await focused()), String(await focused()));
     await tap('east');
     await page.waitForTimeout(250);
     ok('B leaves the intro', await page.getByRole('button', { name: 'Endless' }).isVisible());

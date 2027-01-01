@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { recordingFor, type Cue } from './soundtrack';
+import { cueLevel, recordingFor, type Cue } from './soundtrack';
 import { musicWorld } from './worldThemes';
 import { StreamedScore, TRANSITION_OUT_MS } from './streamedScore';
 
@@ -11,6 +11,7 @@ const tracks: Record<Cue, string> = {
   title: 'cosmic-frontier', breakout: 'neon-breach', cinder: 'alien-forge', rose: 'neon-bloom',
   tide: 'abyssal-current', shatter: 'asteroid-drift', drift: 'search-and-seize', rime: 'frozen-velocity',
   umbra: 'sector-breach', boss: 'abyssal-core', finale: 'final-confrontation', credits: 'quiet-horizons',
+  prologue: 'mysterious-transmission', bossAlternate: 'nebula-overlord',
 };
 
 test('each scene has its intended AAC file and no diary or duplicate music is bundled', () => {
@@ -32,9 +33,9 @@ test('audio assets match the recorded edit and decode measurements', () => {
       editedSeconds: number, loop: boolean, start: number, end: number, overlap: number,
       seamDelta: number|null, aacSha256: string, aacBytes: number, decoded: string }[];
   };
-  assert.equal(manifest.tracks.length, 12);
-  assert.equal(new Set(manifest.tracks.map(t => t.title)).size, 12);
-  assert.equal(manifest.tracks.filter(t => t.loop).length, 11);
+  assert.equal(manifest.tracks.length, 14);
+  assert.equal(new Set(manifest.tracks.map(t => t.title)).size, 14);
+  assert.equal(manifest.tracks.filter(t => t.loop).length, 13);
   for (const t of manifest.tracks) {
     const filename = t.title.toLowerCase().replaceAll(' ', '-')+'.m4a';
     const data = readFileSync(join(__dirname, '../../assets/soundtrack', filename));
@@ -64,13 +65,15 @@ test('the asteroid transit, the miners and changing boss phases stay distinct', 
     for (const [campaignSector, cue] of ['cinder','rose','tide','drift','rime','umbra'].entries()) {
       const world = musicWorld({ ...state, campaignSector });
       assert.equal(recordingFor(false, world), cue);
-      assert.equal(recordingFor(true, world), 'boss');
+      assert.equal(recordingFor(true, world), campaignSector % 2 === 1 ? 'bossAlternate' : 'boss');
     }
     assert.equal(recordingFor(false, musicWorld({ ...state, campaignStage: 'shatter' })), 'shatter');
     assert.equal(recordingFor(false, musicWorld({ ...state, campaignStage: 'breakout' })), 'breakout');
     assert.equal(recordingFor(true, musicWorld({ ...state, breakoutBoss: true })), 'boss');
   }
-  for (const boss of [true,false]) for (const cue of ['title','finale','credits'] as const)
+  assert.equal(cueLevel('prologue'), 0.55);
+  assert.equal(cueLevel('bossAlternate'), 1);
+  for (const boss of [true,false]) for (const cue of ['title','finale','credits','prologue'] as const)
     assert.equal(recordingFor(boss, cue), cue);
 });
 

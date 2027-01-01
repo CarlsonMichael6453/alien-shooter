@@ -74,7 +74,7 @@ export function IntroScreen({ onDone, onSkip, speed, reduced }: {
         <Text style={styles.signalKicker}>AZHUREL · FLIGHT ARCHIVE</Text>
         <View style={styles.storyRule} />
         <TypedBlock text={INTRO_TEXT} count={line.count} textStyle={styles.introLine} />
-        <Pressable accessibilityRole="button" accessibilityLabel="Skip intro" accessibilityHint={line.done ? 'Continue to transmission' : 'Reveal the full text'} onPress={skip} style={styles.primaryAction}>
+        <Pressable accessibilityRole="button" accessibilityLabel={line.done ? 'Continue to transmission' : 'Reveal full text'} accessibilityHint={line.done ? 'Continue to transmission' : 'Reveal the full text'} onPress={skip} style={styles.primaryAction}>
           <Text style={styles.primaryCopy}>{line.done ? 'Continue to transmission' : 'Reveal full text'}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Skip opening story" onPress={onSkip} style={styles.secondaryAction}>
@@ -145,7 +145,7 @@ export function PrologueScreen({ onDone, speed, reduced }: { onDone: () => void;
         )}
         <Text style={[styles.name, beat.name === 'Vera' ? styles.veraLine : null, beat.name === 'Narration' ? styles.narration : null]}>{beat.name}</Text>
         {typing ? <TypedBlock text={beat.text} count={line.count} textStyle={bodyStyle} /> : <Text style={bodyStyle}>{beat.text}</Text>}
-        <Pressable accessibilityRole="button" accessibilityLabel="Continue" accessibilityHint={line.done ? 'Continue the story' : 'Reveal the full message'} onPress={skip} style={styles.primaryAction}>
+        <Pressable accessibilityRole="button" accessibilityLabel={!line.done ? 'Reveal full message' : index < PROLOGUE_LINES.length - 1 ? 'Continue' : 'To the ship'} accessibilityHint={line.done ? 'Continue the story' : 'Reveal the full message'} onPress={skip} style={styles.primaryAction}>
           <Text style={styles.primaryCopy}>{!line.done ? 'Reveal full message' : index < PROLOGUE_LINES.length - 1 ? 'Continue' : 'To the ship'}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Skip opening story" onPress={onDone} style={styles.secondaryAction}>

@@ -71,10 +71,14 @@ function remember(state: GameState, prev: AudioPrev): void {
  * what happened (GameState.cues); one sound plays per count that went up, so a ship that
  * drifts off the bottom is silent and only a caught pickup plays the pickup sound.
  */
-export function syncAudio(state: GameState, prev: AudioPrev, paused: boolean, quiet = false): void {
+export function syncAudio(state: GameState, prev: AudioPrev, paused: boolean, quiet = false, openingStory = false): void {
   if (quiet) {
     audio.syncLaser(false, true);
     remember(state, prev);
+    if (openingStory) {
+      if (paused) audio.pauseMusic();
+      else audio.tickMusic(state.shipId, false, 'prologue');
+    }
     return;
   }
   const beam = state.mode === 'playing' && state.laserTimer > 0;

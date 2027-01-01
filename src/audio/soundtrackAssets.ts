@@ -12,6 +12,8 @@ export const RECORDINGS: Readonly<Record<Cue, number>> = {
   drift: require('../../assets/soundtrack/search-and-seize.m4a'),
   rime: require('../../assets/soundtrack/frozen-velocity.m4a'),
   umbra: require('../../assets/soundtrack/sector-breach.m4a'),
+  prologue: require('../../assets/soundtrack/mysterious-transmission.m4a'),
+  bossAlternate: require('../../assets/soundtrack/nebula-overlord.m4a'),
   boss: require('../../assets/soundtrack/abyssal-core.m4a'),
   finale: require('../../assets/soundtrack/final-confrontation.m4a'),
   credits: require('../../assets/soundtrack/quiet-horizons.m4a'),

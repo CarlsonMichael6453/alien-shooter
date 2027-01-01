@@ -705,7 +705,7 @@ export function GameScreen() {
         }
         // Music routing is shared across the web and native players.
         try {
-          syncAudio(state, audioPrev.current, frozen, storyQuiet);
+          syncAudio(state, audioPrev.current, frozen, storyQuiet, storyQuiet && campaignScreenRef.current !== 'credits');
         } catch {
           // A sound failure must not stop the frame, or the fire button dies with it.
         }
@@ -824,13 +824,7 @@ export function GameScreen() {
   const inventoryCount = Math.max(3, stateRef.current?.inventory.length ?? 0);
   const storyQuiet = campaignScreen === 'intro' || campaignScreen === 'transmission' || campaignScreen === 'prologue' || campaignScreen === 'credits';
   storyQuietRef.current = storyQuiet;
-  const openingStory = storyQuiet && campaignScreen !== 'credits';
   const reducedEffects = messageUi.reducedEffects || systemReduceEffects;
-  useEffect(() => {
-    // Story remains frozen. Rest once on entry, not on every page; a future supplied
-    // prologue recording can be routed here independently of the game's simulation.
-    if (openingStory) audio.rest();
-  }, [openingStory]);
   const launchBreakout = () => {
     controlsRef.current.clearTransient();
     triggerPulseRef.current = false;

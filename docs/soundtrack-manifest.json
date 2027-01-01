@@ -1,5 +1,5 @@
 {
-  "source": "User-provided original Flow Music WAV files for Azhurel, 2026-12-31. Original WAV masters and generation/license records are retained separately; only edited game-ready recordings are bundled.",
+  "source": "User-provided original Flow Music WAV files for Azhurel, 2026-12-31. Original WAV masters and generation/license records are retained separately; only edited game-ready recordings are bundled. Two additional original Flow Music WAVs were supplied in Azhurel-2D-For-Kiko.zip; the verified unchanged masters are retained separately.",
   "method": "Trim game loops to active lead/tail; circular 216 ms smooth overlap, retains generated musical variety; natural credits; per-track gain around -16 LUFS, AAC 48 kHz stereo nominal 192 kb/s; verify decode and sample correlation.",
   "tracks": [
     {
@@ -217,6 +217,44 @@
       "aacSha256": "439669e76a4b2813918c45e8e5e07bda4c97f594125f4d362b5d9ca333c9dbf5",
       "aacBytes": 5116518,
       "decoded": "source 211.4987s -14.38LUFS -0.45peak -16.70rms gain=-1.62dB  corr=0.9998 lag=0 decoded 211.4987s -16.01LUFS -1.99peak -18.33rms"
+    },
+    {
+      "title": "Mysterious Transmission",
+      "scene": "prologue",
+      "source": "Mysterious Transmission.wav",
+      "sourceSha256": "ed8402b8feac1900fc684f7c116d5b5ad8acdac318e4163ccfcd0ea74237914c",
+      "originalSeconds": 60.12,
+      "loop": true,
+      "editedSeconds": 58.204,
+      "start": 0.0,
+      "end": 58.42,
+      "overlap": 0.216,
+      "seamDelta": 0.00262451171875,
+      "seamTailDb": -15.560478496238659,
+      "seamHeadDb": -16.247520573043175,
+      "aacSha256": "fcf52417a8eada437ce3c62035452a6e7972eaf71cc66b8b9921761095ff383d",
+      "aacBytes": 1415251,
+      "decoded": "source 58.2040s -14.25LUFS -0.41peak gain=-1.750dB  corr=0.9999 lag=0 decoded 58.2187s -16.01LUFS -2.06peak",
+      "encoder": "FFmpeg AAC (new cues)"
+    },
+    {
+      "title": "Nebula Overlord",
+      "scene": "boss alternate (Rosefall, Hollow Drift, Umbral Deep)",
+      "source": "Nebula Overlord.wav",
+      "sourceSha256": "22df4e29fb02592f1e2ffc313f0b123ded4ffa9975c81444ddc273b3db48e5ec",
+      "originalSeconds": 89.58933333333333,
+      "loop": true,
+      "editedSeconds": 85.264,
+      "start": 0.52,
+      "end": 86.0,
+      "overlap": 0.216,
+      "seamDelta": 0.089080810546875,
+      "seamTailDb": -16.819897025081087,
+      "seamHeadDb": -13.443422355319237,
+      "aacSha256": "63e6aa14e8742ce997d55bc8594223e5706dfa8f85023f97606fab46a276eec7",
+      "aacBytes": 2115315,
+      "decoded": "source 85.2640s -14.38LUFS -0.41peak gain=-1.620dB  corr=0.9990 lag=0 decoded 85.2693s -16.06LUFS -2.12peak",
+      "encoder": "FFmpeg AAC (new cues)"
     }
   ]
 }

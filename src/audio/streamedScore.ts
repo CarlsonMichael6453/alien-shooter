@@ -1,4 +1,4 @@
-import { RECORDING_LEVEL, type Cue } from './soundtrack';
+import { cueLevel, RECORDING_LEVEL, type Cue } from './soundtrack';
 
 // A single media element streams long recordings without allocating full-length PCM buffers.
 // Short gain ramps prevent hard edges on event-driven cue changes and preserve pause position.
@@ -113,7 +113,7 @@ export class StreamedScore {
       this.wanted = cue;
       if (this.transition && cue === this.loaded) {
         this.cancelTransition();
-        this.ramp(1, TRANSITION_IN_MS);
+        this.ramp(cueLevel(cue), TRANSITION_IN_MS);
       } else if (!this.transition && this.loaded !== cue && this.playing && this.media && !this.media.paused) {
         this.ramp(0, TRANSITION_OUT_MS);
         this.transition = setTimeout(() => {
@@ -163,7 +163,7 @@ export class StreamedScore {
       };
       this.playing = true;
       void media.play().then(() => {
-        if (id === this.attempt && this.playing && !this.transition) this.ramp(1, TRANSITION_IN_MS);
+        if (id === this.attempt && this.playing && !this.transition) this.ramp(cueLevel(cue), TRANSITION_IN_MS);
       }, failed).catch(failed);
     } catch {
       failed();

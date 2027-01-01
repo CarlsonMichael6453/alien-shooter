@@ -26,7 +26,7 @@ const shot = async (page, name) => { if(out) await page.screenshot({path:path.jo
   await page.getByText('Continue to transmission',{exact:true}).waitFor();
   const ready=await snap();assert.equal(ready.mode,'ready');assert.equal(ready.shotsFired,0);
   await shot(page,'candidate-intro-instant');
-  await btn('Skip intro').tap();
+  await btn('Continue to transmission').tap();
   await btn('Continue').waitFor();
   await shot(page,'candidate-prologue');
   await btn('Skip opening story').tap();
