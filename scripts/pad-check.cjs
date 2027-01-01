@@ -527,7 +527,7 @@ async function main() {
     ok('campaign map lists New Campaign first', (await focused()) === 'New Campaign', String(await focused()));
     await tap('south');
     await page.waitForTimeout(500);
-    ok('New Campaign opens the intro', /skip intro/i.test(await page.evaluate(() => Array.from(document.querySelectorAll('[aria-label]')).map((n) => n.getAttribute('aria-label')).join('|'))));
+    ok('New Campaign opens the intro', await page.getByRole('button', { name: /^(Reveal full text|Continue to transmission)$/ }).isVisible());
     let started = false;
     for (let i = 0; i < 60 && !started; i += 1) {
       await tap('south', 60);
