@@ -9,7 +9,7 @@ import { StreamedScore, TRANSITION_OUT_MS } from './streamedScore';
 
 const tracks: Record<Cue, string> = {
   title: 'cosmic-frontier', breakout: 'neon-breach', cinder: 'alien-forge', rose: 'neon-bloom',
-  tide: 'abyssal-current', shatter: 'asteroid-drift', drift: 'search-and-seize', rime: 'frozen-velocity',
+  tide: 'abyssal-current', shatter: 'asteroid-drift', drift: 'hollow-drift', rime: 'frozen-velocity',
   umbra: 'sector-breach', boss: 'abyssal-core', finale: 'final-confrontation', credits: 'quiet-horizons',
   prologue: 'mysterious-transmission', bossAlternate: 'nebula-overlord',
 };
@@ -17,7 +17,13 @@ const tracks: Record<Cue, string> = {
 test('each scene has its intended AAC file and no diary or duplicate music is bundled', () => {
   const root = join(__dirname, '../../assets/soundtrack');
   const code = readFileSync(join(__dirname, 'soundtrackAssets.ts'), 'utf8');
-  assert.deepEqual(readdirSync(root).filter(f => f.endsWith('.m4a')).sort(), Object.values(tracks).map(n => n+'.m4a').sort());
+  const archived = 'search-and-seize.m4a';
+  assert.deepEqual(readdirSync(root).filter(f => f.endsWith('.m4a')).sort(), [...Object.values(tracks).map(n => n+'.m4a'), archived].sort());
+  assert.ok(!code.includes(archived), 'the archived cue is deliberately not imported into the active bundle');
+  const manifest = JSON.parse(readFileSync(join(__dirname, '../../docs/soundtrack-manifest.json'), 'utf8'));
+  assert.equal(manifest.retiredTracks.length, 1);
+  assert.equal(manifest.retiredTracks[0].title, 'Search and Seize');
+  assert.equal(createHash('sha256').update(readFileSync(join(root, archived))).digest('hex'), manifest.retiredTracks[0].aacSha256);
   for (const [cue, name] of Object.entries(tracks)) {
     assert.ok(code.includes(cue + ": require('../../assets/soundtrack/" + name + ".m4a')"), cue);
     const data = readFileSync(join(root, name+'.m4a'));

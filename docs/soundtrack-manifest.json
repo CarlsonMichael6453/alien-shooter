@@ -1,5 +1,5 @@
 {
-  "source": "User-provided original Flow Music WAV files for Azhurel, 2026-12-31. Original WAV masters and generation/license records are retained separately; only edited game-ready recordings are bundled. Two additional original Flow Music WAVs were supplied in Azhurel-2D-For-Kiko.zip; the verified unchanged masters are retained separately.",
+  "source": "User-provided original Flow Music WAV files for Azhurel, 2026-12-31. Original WAV masters and generation/license records are retained separately; only edited game-ready recordings are bundled. Two additional original Flow Music WAVs were supplied in Azhurel-2D-For-Kiko.zip; the verified unchanged masters are retained separately. Hollow Drift.wav was subsequently supplied by the owner via Astra and replaces Search and Seize in this review only.",
   "method": "Trim game loops to active lead/tail; circular 216 ms smooth overlap, retains generated musical variety; natural credits; per-track gain around -16 LUFS, AAC 48 kHz stereo nominal 192 kb/s; verify decode and sample correlation.",
   "tracks": [
     {
@@ -111,22 +111,23 @@
       "decoded": "source 224.0640s -14.36LUFS -0.45peak -15.73rms gain=-1.64dB  corr=0.9990 lag=0 decoded 224.0640s -16.04LUFS -0.95peak -17.39rms"
     },
     {
-      "title": "Search and Seize",
+      "title": "Hollow Drift",
       "scene": "drift",
-      "source": "Search and Seize.wav",
-      "sourceSha256": "de0c16b1c6f4e807dd4b8dea5cca56110f46bc9857c42eb50694929fd1759e3d",
-      "originalSeconds": 214.176,
+      "source": "Hollow Drift.wav",
+      "sourceSha256": "9f639c5600040b39ba743c4b87dda5cbb148c3bd023a1164af0b9e75f3643e4b",
+      "originalSeconds": 208.46933333333334,
       "loop": true,
-      "editedSeconds": 210.984,
-      "start": 0,
-      "end": 211.2,
+      "editedSeconds": 203.384,
+      "start": 0.0,
+      "end": 203.6,
       "overlap": 0.216,
-      "seamDelta": 0.0211181640625,
-      "seamTailDb": -17.069143422932505,
-      "seamHeadDb": -22.344503392258247,
-      "aacSha256": "fe8185e5c5641b1361e94bab23ae31231834841b4336aed57029f9db8342e70a",
-      "aacBytes": 5104313,
-      "decoded": "source 210.9840s -13.90LUFS -0.00peak -16.23rms gain=-2.10dB  corr=0.9991 lag=0 decoded 210.9867s -16.04LUFS -1.38peak -18.35rms"
+      "seamDelta": 0.00146484375,
+      "seamTailDb": -25.99780609819273,
+      "seamHeadDb": -28.90332622315578,
+      "aacSha256": "23cc12e61cea9a42aa1645ec7243ec11f3e1ffc175b0d10c0474e750758e5f6d",
+      "aacBytes": 5200429,
+      "decoded": "source 203.3840s -14.00LUFS 0.06peak gain=-2.000dB  corr=0.9992 lag=0 decoded 203.3920s -16.04LUFS -1.81peak",
+      "encoder": "FFmpeg AAC (replacement cue)"
     },
     {
       "title": "Frozen Velocity",
@@ -255,6 +256,27 @@
       "aacBytes": 2115315,
       "decoded": "source 85.2640s -14.38LUFS -0.41peak gain=-1.620dB  corr=0.9990 lag=0 decoded 85.2693s -16.06LUFS -2.12peak",
       "encoder": "FFmpeg AAC (new cues)"
+    }
+  ],
+  "retiredTracks": [
+    {
+      "title": "Search and Seize",
+      "scene": "drift",
+      "source": "Search and Seize.wav",
+      "sourceSha256": "de0c16b1c6f4e807dd4b8dea5cca56110f46bc9857c42eb50694929fd1759e3d",
+      "originalSeconds": 214.176,
+      "loop": true,
+      "editedSeconds": 210.984,
+      "start": 0,
+      "end": 211.2,
+      "overlap": 0.216,
+      "seamDelta": 0.0211181640625,
+      "seamTailDb": -17.069143422932505,
+      "seamHeadDb": -22.344503392258247,
+      "aacSha256": "fe8185e5c5641b1361e94bab23ae31231834841b4336aed57029f9db8342e70a",
+      "aacBytes": 5104313,
+      "decoded": "source 210.9840s -13.90LUFS -0.00peak -16.23rms gain=-2.10dB  corr=0.9991 lag=0 decoded 210.9867s -16.04LUFS -1.38peak -18.35rms",
+      "status": "Replaced by user-supplied Hollow Drift on the independent polish branch; original AAC retained in source assets and Git history, but deliberately not imported in the active game bundle. Original master held by owner."
     }
   ]
 }

@@ -16,7 +16,7 @@ const titles = {
   'Neon Bloom': ['neon-bloom', 'rose'],
   'Abyssal Current': ['abyssal-current', 'tide'],
   'Asteroid Drift': ['asteroid-drift', 'shatter'],
-  'Search and Seize': ['search-and-seize', 'drift'],
+  'Hollow Drift': ['hollow-drift', 'drift'],
   'Frozen Velocity': ['frozen-velocity', 'rime'],
   'Sector Breach': ['sector-breach', 'umbra'],
   'Abyssal Core': ['abyssal-core', 'boss'],

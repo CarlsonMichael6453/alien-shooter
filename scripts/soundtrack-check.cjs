@@ -4,7 +4,7 @@
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
 const base = process.env.SOUNDTRACK_URL || 'http://127.0.0.1:4176/alien-shooter/';
-const targets = ['neon-breach','alien-forge','neon-bloom','abyssal-current','asteroid-drift','search-and-seize','frozen-velocity','sector-breach','final-confrontation','quiet-horizons'];
+const targets = ['neon-breach','alien-forge','neon-bloom','abyssal-current','asteroid-drift','hollow-drift','frozen-velocity','sector-breach','final-confrontation','quiet-horizons'];
 const sectors = ['breakout','1','2','3','asteroids','4','5','6','finale','credits'];
 
 async function main() {
@@ -132,6 +132,12 @@ async function main() {
       await page.keyboard.press('Shift');
       await page.getByRole('button',{name:/campaign/i}).first().tap();
       await check(targets[i]);
+      if(targets[i]==='hollow-drift'){
+        await page.evaluate(()=>{const m=window.testMedia[0];m.currentTime=m.duration-.25});
+        await page.waitForFunction(()=>{const m=window.testMedia[0];return !m.paused&&m.currentTime>.02&&m.currentTime<2&&window.streamPeak()>1e-5});
+        assert.equal(await page.evaluate(()=>window.testMedia.some(m=>m.currentSrc.includes('search-and-seize'))),false);
+        console.log('PASS Hollow Drift replacement loops with real audio output');
+      }
     }
     await page.goto(base+'?debug=1');
     await button('Endless').tap();

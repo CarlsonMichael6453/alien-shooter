@@ -9,7 +9,7 @@ export const RECORDINGS: Readonly<Record<Cue, number>> = {
   rose: require('../../assets/soundtrack/neon-bloom.m4a'),
   tide: require('../../assets/soundtrack/abyssal-current.m4a'),
   shatter: require('../../assets/soundtrack/asteroid-drift.m4a'),
-  drift: require('../../assets/soundtrack/search-and-seize.m4a'),
+  drift: require('../../assets/soundtrack/hollow-drift.m4a'),
   rime: require('../../assets/soundtrack/frozen-velocity.m4a'),
   umbra: require('../../assets/soundtrack/sector-breach.m4a'),
   prologue: require('../../assets/soundtrack/mysterious-transmission.m4a'),
