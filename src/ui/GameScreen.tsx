@@ -219,6 +219,8 @@ export function GameScreen() {
   const [ratingOffer, setRatingOffer] = useState(false);
   const feedbackBackRef = useRef<UiMode>('settings');
   const offerRatingRef = useRef(() => {});
+  const [menuSoundPrompt, setMenuSoundPrompt] = useState(false);
+  const menuSoundPromptRef = useRef(false);
   const [audioUi, setAudioUi] = useState<AudioSettings>({ music: 0.7, sfx: 0.85, musicOn: true, sfxOn: true, vibrate: true });
   const audioRef = useRef(audioUi);
   audioRef.current = audioUi;
@@ -718,7 +720,14 @@ export function GameScreen() {
         }
         // Music routing is shared across the web and native players.
         try {
-          syncAudio(state, audioPrev.current, frozen, storyQuiet, storyQuiet && campaignScreenRef.current !== 'credits');
+          // Read saved audio preferences before any cue can start on an early gesture.
+          if (loadedRef.current) syncAudio(state, audioPrev.current, frozen, storyQuiet, storyQuiet && campaignScreenRef.current !== 'credits');
+          const soundPrompt = Platform.OS === 'web' && loadedRef.current && state.mode === 'ready' &&
+            uiRef.current === 'none' && campaignScreenRef.current === null && !pausedRef.current && audio.musicNeedsGesture();
+          if (soundPrompt !== menuSoundPromptRef.current) {
+            menuSoundPromptRef.current = soundPrompt;
+            setMenuSoundPrompt(soundPrompt);
+          }
         } catch {
           // A sound failure must not stop the frame, or the fire button dies with it.
         }
@@ -904,6 +913,13 @@ export function GameScreen() {
             onLater={() => answerRating('later')}
             onNever={() => answerRating('never')}
             audio={audioUi}
+            menuSoundPrompt={menuSoundPrompt}
+            onEnableMenuSound={() => {
+              // This is a sound-only user action, not a menu selection or game start.
+              if (Platform.OS !== 'web' || stateRef.current?.mode !== 'ready' || uiRef.current !== 'none') return;
+              audio.tickMusic(stateRef.current.shipId, false, 'title');
+              audio.unlock();
+            }}
             onAudio={(patch) => {
               const next = { ...audioUi, ...patch };
               setAudioUi(next);

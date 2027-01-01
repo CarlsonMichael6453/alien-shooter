@@ -163,6 +163,8 @@ interface Props {
   onPatch: (id: HudElementId, patch: Partial<Pick<HudElement, 'scale' | 'opacity' | 'visible'>>) => void;
   onResetLayout: () => void;
   audio: AudioSettings;
+  menuSoundPrompt: boolean;
+  onEnableMenuSound: () => void;
   onAudio: (patch: Partial<AudioSettings>) => void;
   messages: MessageSettings;
   onMessages: (patch: Partial<MessageSettings>) => void;
@@ -255,6 +257,8 @@ export function Overlay({
   onPatch,
   onResetLayout,
   audio,
+  menuSoundPrompt,
+  onEnableMenuSound,
   onAudio,
   messages,
   onMessages,
@@ -392,6 +396,8 @@ export function Overlay({
       ) : null}
       {model.mode === 'ready' && ui === 'none' ? (
         <MainMenu
+          soundPrompt={menuSoundPrompt}
+          onEnableSound={onEnableMenuSound}
           onPlay={onPlay}
           onPractice={onPractice}
           practiceWave={profile.lastBossWave}

@@ -8,7 +8,7 @@ const targets = ['neon-breach','alien-forge','neon-bloom','abyssal-current','ast
 const sectors = ['breakout','1','2','3','asteroids','4','5','6','finale','credits'];
 
 async function main() {
-  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true});
+  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true,args:['--autoplay-policy=user-gesture-required']});
   const ctx=await browser.newContext({viewport:{width:390,height:766},hasTouch:true});
   const page=await ctx.newPage(), errors=[];
   page.setDefaultTimeout(15000);
@@ -16,8 +16,16 @@ async function main() {
   await require('./local-qa.cjs')(page);
   await page.addInitScript(()=>{
     window.testMedia=[];
+    window.playGestures=[];
+    let lastGesture='';
+    for(const type of ['pointerdown','pointerup','touchstart','touchend','click','keydown']){
+      window.addEventListener(type,e=>{if(e.isTrusted)lastGesture=e.type},{capture:true});
+    }
     const A=window.Audio;
-    window.Audio=class extends A{constructor(...args){super(...args);window.testMedia.push(this)}};
+    window.Audio=class extends A{
+      constructor(...args){super(...args);window.testMedia.push(this)}
+      play(){window.playGestures.push(lastGesture);return super.play()}
+    };
     const source=AudioContext.prototype.createMediaElementSource;
     const wave=AudioContext.prototype.createWaveShaper;
     let streamMeter,masterMeter;
@@ -46,13 +54,31 @@ async function main() {
   try{
     await page.goto(base+'?debug=1');
     await button('Endless').waitFor();
-    await page.keyboard.press('Shift');
+    await button('Tap to enable sound').waitFor();
+    assert.equal(await page.evaluate(()=>window.testMedia.length),0,'no audible autoplay before a browser gesture');
+    await page.getByText('AZHUREL',{exact:true}).tap();
     await check('cosmic-frontier');
+    await button('Tap to enable sound').waitFor({state:'hidden'});
+    assert.equal((await page.evaluate(()=>window.__ALIEN__.snapshot())).mode,'ready');
+    assert.equal((await page.evaluate(()=>window.__ALIEN__.snapshot())).ui,'none');
+    assert.equal(await page.evaluate(()=>window.__ALIEN__.snapshot().shotsFired),0);
+    assert.ok(['pointerup','touchend','click'].includes(await page.evaluate(()=>window.playGestures[0])),'first touch attempt occurs on lift, never down');
+    const startTime=await page.evaluate(()=>window.testMedia[0].currentTime);
+    await page.getByText('AZHUREL',{exact:true}).tap();
+    assert.ok(await page.evaluate(t=>window.testMedia.length===1 && window.testMedia[0].currentTime>=t,startTime));
+    console.log('PASS first title tap starts menu music; second tap does not restart or navigate');
     await button('Settings').tap();
     await button('Mute Music').click();
     await button('Unmute Music').waitFor();
     await page.waitForFunction(()=>window.testMedia[0].paused);
     assert.ok(await button('Mute SFX').isVisible(),'muting music must not mute effects');
+    await page.reload({waitUntil:'networkidle'});
+    await button('Endless').waitFor();
+    assert.equal(await button('Tap to enable sound').count(),0,'saved mute suppresses the prompt');
+    await page.getByText('AZHUREL',{exact:true}).tap();
+    await page.waitForTimeout(250);
+    assert.ok(await page.evaluate(()=>window.testMedia.every(m=>m.paused)),'a title tap must respect saved mute');
+    await button('Settings').tap();
     await button('Unmute Music').click();
     await button('Mute Music').waitFor();
     await check('cosmic-frontier');
@@ -156,8 +182,19 @@ async function main() {
     await page.waitForFunction(()=>window.testMedia[0].paused);
     await button('Resume').tap();
     await check('nebula-overlord');
+    // Fresh title with sound-on: keyboard capture must work even when game navigation
+    // would otherwise consume Tab; the explicit sound action is also independently usable.
+    await page.goto(base+'?debug=1');
+    await button('Tap to enable sound').waitFor();
+    await page.keyboard.press('Tab');
+    await check('cosmic-frontier');
+    assert.equal(await page.evaluate(()=>window.__ALIEN__.snapshot().mode),'ready');
+    await page.goto(base+'?debug=1');
+    await button('Tap to enable sound').tap();
+    await check('cosmic-frontier');
+    assert.equal(await page.evaluate(()=>window.__ALIEN__.snapshot().ui),'none');
     assert.deepEqual(errors,[]);
-    console.log('All 14 real AAC cues passed with no browser errors.');
+    console.log('All 14 real AAC cues, first-title tap, persisted mute, keyboard and sound action passed with no browser errors.');
   }finally{await browser.close()}
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

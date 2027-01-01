@@ -176,6 +176,11 @@ async function main() {
       }
       return (await focused()) === label;
     };
+    if(await page.getByRole('button',{name:'Tap to enable sound',exact:true}).isVisible()){
+      ok('sound-only action is reachable by controller', await goTo('Tap to enable sound'));
+      await tap('south');
+      ok('sound action never starts or navigates the game', (await snap()).mode==='ready' && (await snap()).ui==='none');
+    }
     ok('can reach Ships', await goTo('Ships'));
     await tap('south');
     await page.waitForTimeout(300);

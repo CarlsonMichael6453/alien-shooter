@@ -4,7 +4,7 @@ A portrait arcade shooter with a story campaign, six looping worlds in Endless a
 
 ## Original soundtrack
 
-This build contains 14 user-provided original tracks, including the quiet opening transmission and an alternate regular boss theme. The existing music slider controls them independently of sound effects. On the web, tap or press a key to enable sound.
+This build contains 14 user-provided original tracks, including the quiet opening transmission and an alternate regular boss theme. The existing music slider controls them independently of sound effects. On the web, browser autoplay policy may require a tap or keypress. Tap anywhere on the title, or use the temporary Tap to enable sound action; no menu selection is needed. Saved mute and volume settings are respected.
 
 | Scene | Track |
 | --- | --- |
