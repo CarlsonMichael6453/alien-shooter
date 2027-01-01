@@ -7,7 +7,7 @@ import type { Kv } from './kv';
  * throws answers "nothing saved", and a write that throws is dropped. The game then plays with its
  * defaults instead of showing a blank page.
  */
-export function createAppStore(): Kv {
+export function createAppStore(onWriteFailure: () => void = () => {}): Kv {
   if (Platform.OS === 'web') {
     return {
       async getItem(key) {
@@ -21,7 +21,8 @@ export function createAppStore(): Kv {
         try {
           window.localStorage.setItem(key, value);
         } catch {
-          // Not saved. The run carries on.
+          // Not saved. The run carries on, but tells the pilot.
+          onWriteFailure();
         }
       },
     };
@@ -40,7 +41,8 @@ export function createAppStore(): Kv {
         const store = (await import('@react-native-async-storage/async-storage')).default;
         await store.setItem(key, value);
       } catch {
-        // Not saved. The run carries on.
+        // Not saved. The run carries on, but tells the pilot.
+        onWriteFailure();
       }
     },
   };

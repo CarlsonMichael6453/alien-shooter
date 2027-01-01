@@ -3,10 +3,12 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   AppState,
   BackHandler,
   Platform,
   StyleSheet,
+  Text,
   View,
   useWindowDimensions,
   type GestureResponderEvent,
@@ -162,7 +164,26 @@ export function GameScreen() {
   const triggerPulseRef = useRef(false);
   const hudRef = useRef(INITIAL_HUD);
   const [hud, setHud] = useState<HudModel>(INITIAL_HUD);
-  const storeRef = useRef(createAppStore());
+  const [saveWarning, setSaveWarning] = useState(false);
+  const [store] = useState(() => createAppStore(() => setSaveWarning(true)));
+  const storeRef = useRef(store);
+  const [systemReduceEffects, setSystemReduceEffects] = useState(false);
+  const systemReducedRef = useRef(false);
+  systemReducedRef.current = systemReduceEffects;
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      if (typeof matchMedia !== 'function') return;
+      const media = matchMedia('(prefers-reduced-motion: reduce)');
+      const sync = () => setSystemReduceEffects(media.matches);
+      sync();
+      media.addEventListener?.('change', sync);
+      return () => media.removeEventListener?.('change', sync);
+    }
+    let active = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((value) => { if (active) setSystemReduceEffects(value); }).catch(() => {});
+    const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', setSystemReduceEffects);
+    return () => { active = false; listener.remove(); };
+  }, []);
   const hudLayoutRef = useRef<HudLayout | null>(null);
   const savedLayoutRef = useRef<HudElement[] | null>(null);
   const loadedRef = useRef(false);
@@ -460,6 +481,7 @@ export function GameScreen() {
         setLayout(next);
       }
       if (state && width > 0 && height > 0) {
+        state.reducedEffects = systemReducedRef.current || messageRef.current.reducedEffects;
         if (state.width !== width || state.height !== height) {
           resizeGame(state, width, height);
           controlsRef.current.reanchor(state.shipX, state.shipY);
@@ -634,6 +656,9 @@ export function GameScreen() {
           void saveRatingMemory(storeRef.current, next);
         }
         const training = regularEndless(state);
+        // Campaign uses guidance from real activity and drops, never alters its authored enemies or supplies.
+        const campaignTraining = state.runKind === 'campaign' && state.campaignStage === 'breakout'
+          && !state.breakoutBoss && !state.breakoutCleared && !(state.commsText && state.commsHold) && !state.levelNext;
         if (training && !frozen) alignOpeningTarget(state, tutorialRef.current);
         const tutorial = advanceTutorial(tutorialRef.current, sessionRef.current, {
           mode: state.mode,
@@ -647,8 +672,8 @@ export function GameScreen() {
           ammoBefore,
           inventory: state.inventory.length,
           inventoryBefore,
-          frozen,
-          skip: !training,
+          frozen: frozen || storyQuiet,
+          skip: !training && !campaignTraining,
         });
         let session = tutorial.session;
         if (training && !frozen && state.mode === 'playing' && tutorial.cue === 'ammo') {
@@ -662,9 +687,11 @@ export function GameScreen() {
           tutorialRef.current = tutorial.progress;
           void saveTutorial(storeRef.current, tutorial.progress);
         }
-        if (cueRef.current !== tutorial.cue) {
-          cueRef.current = tutorial.cue;
-          setCue(tutorial.cue);
+        const visibleCue = campaignTraining && (tutorial.cue === 'ammo' || tutorial.cue === 'pickup') &&
+          !tutorialGuide(state, tutorial.cue) ? null : tutorial.cue;
+        if (cueRef.current !== visibleCue) {
+          cueRef.current = visibleCue;
+          setCue(visibleCue);
         }
         if (state.commsText !== commsClock.current.text) {
           commsClock.current = { text: state.commsText, age: 0 };
@@ -684,7 +711,7 @@ export function GameScreen() {
         }
         canvasRef.current?.draw(state);
         pickupsRef.current?.sync(state);
-        const guide = tutorialGuide(state, tutorial.cue);
+        const guide = tutorialGuide(state, visibleCue);
         publishHud(
           state,
           hudRef,
@@ -756,6 +783,8 @@ export function GameScreen() {
     });
     if (action.kind === 'exit') return false;
     if (action.kind === 'closeStory') {
+      controlsRef.current.clearTransient();
+      triggerPulseRef.current = false;
       setCampaignScreen(null);
     } else if (action.kind === 'endCredits' || action.kind === 'menu') {
       const current = stateRef.current;
@@ -795,10 +824,22 @@ export function GameScreen() {
   const inventoryCount = Math.max(3, stateRef.current?.inventory.length ?? 0);
   const storyQuiet = campaignScreen === 'intro' || campaignScreen === 'transmission' || campaignScreen === 'prologue' || campaignScreen === 'credits';
   storyQuietRef.current = storyQuiet;
+  const openingStory = storyQuiet && campaignScreen !== 'credits';
+  const reducedEffects = messageUi.reducedEffects || systemReduceEffects;
   useEffect(() => {
-    // Credits plays its own theme; do not cut it when the roll opens.
-    if (storyQuiet && campaignScreen !== 'credits') audio.rest();
-  }, [storyQuiet, campaignScreen]);
+    // Story remains frozen. Rest once on entry, not on every page; a future supplied
+    // prologue recording can be routed here independently of the game's simulation.
+    if (openingStory) audio.rest();
+  }, [openingStory]);
+  const launchBreakout = () => {
+    controlsRef.current.clearTransient();
+    triggerPulseRef.current = false;
+    startRef.current = false;
+    restartRef.current = null;
+    const current = stateRef.current;
+    if (current) beginBreakout(current);
+    setCampaignScreen(null);
+  };
 
   return (
     <View
@@ -869,6 +910,7 @@ export function GameScreen() {
               void saveAudio(storeRef.current, next);
             }}
             messages={messageUi}
+            systemReduceEffects={systemReduceEffects}
             onMessages={(patch) => {
               const next = { ...messageUi, ...patch };
               setMessageUi(next);
@@ -1037,17 +1079,9 @@ export function GameScreen() {
             }}
           />
         ) : null}
-        {campaignScreen === 'intro' ? <IntroScreen onDone={() => setCampaignScreen('transmission')} /> : null}
-        {campaignScreen === 'transmission' ? <TransmissionScreen onDone={() => setCampaignScreen('prologue')} /> : null}
-        {campaignScreen === 'prologue' ? (
-          <PrologueScreen
-            onDone={() => {
-              const current = stateRef.current;
-              if (current) beginBreakout(current);
-              setCampaignScreen(null);
-            }}
-          />
-        ) : null}
+        {campaignScreen === 'intro' ? <IntroScreen onDone={() => setCampaignScreen('transmission')} onSkip={launchBreakout} speed={messageUi.speed} reduced={reducedEffects} /> : null}
+        {campaignScreen === 'transmission' ? <TransmissionScreen onDone={() => setCampaignScreen('prologue')} reduced={reducedEffects} /> : null}
+        {campaignScreen === 'prologue' ? <PrologueScreen onDone={launchBreakout} speed={messageUi.speed} reduced={reducedEffects} /> : null}
         {campaignScreen === 'select' ? (
           <SectorSelect
             unlockedThrough={TEST_BUILD_UNLOCK_CAMPAIGN ? CAMPAIGN_SECTORS.length - 1 : campaignRef.current.sector}
@@ -1097,6 +1131,9 @@ export function GameScreen() {
             onClose={() => setCampaignScreen(null)}
           />
         ) : null}
+        {saveWarning && (hud.mode !== 'playing' || ui !== 'none') && !storyQuiet ? <View pointerEvents="none" style={styles.saveWarning}>
+          <Text accessibilityRole="alert" style={{color: '#FFE8B3', fontSize: 12, textAlign: 'center'}}>Device storage unavailable. New progress or settings may not save.</Text>
+        </View> : null}
         {storyQuiet ? null : <ControlHints context={(gameInputContext(ui, campaignScreen, { mode: hud.mode, run: { offer: hud.run.offer } }) === 'play' ? 'play' : 'menu')} canBack={ui !== 'none' || campaignScreen === 'select'} field={field} />}
       </View>
     </View>
@@ -1135,5 +1172,9 @@ const styles = StyleSheet.create({
   },
   playfield: {
     ...StyleSheet.absoluteFill,
+  },
+  saveWarning: {
+    position: 'absolute', left: 10, right: 10, bottom: 8, zIndex: 45,
+    borderRadius: 8, backgroundColor: 'rgba(43,28,10,0.96)', padding: 8,
   },
 });

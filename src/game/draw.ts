@@ -48,7 +48,7 @@ export function paintGame(painter: Painter, state: GameState): void {
       star.x * w,
       star.y * h,
       star.size,
-      rgba(star.warm ? '#FFE0B8' : '#F4FBFF', star.alpha),
+      rgba(star.warm ? '#D1BBA8' : '#C9E4FF', star.alpha * 0.66),
     );
   }
   if (state.mode !== 'ready') {
@@ -58,7 +58,8 @@ export function paintGame(painter: Painter, state: GameState): void {
   }
 
   painter.save();
-  const shake = worldShake(state);
+  const reduced = state.reducedEffects || prefersReducedMotion();
+  const shake = worldShake(state, reduced);
   if (shake.x !== 0 || shake.y !== 0) painter.translate(shake.x, shake.y);
 
   for (const particle of state.particles) {
@@ -130,12 +131,15 @@ export function paintGame(painter: Painter, state: GameState): void {
       continue;
     }
     if (bullet.vy >= 400) {
-      painter.fillRect(bullet.x - 1.4, bullet.y - 22, 2.8, 36, 'rgba(255, 40, 40, 0.9)');
-      painter.fillCircle(bullet.x, bullet.y, 2.2, '#FFD0D0');
+      painter.fillRect(bullet.x - 3.2, bullet.y - 24, 6.4, 40, '#251023');
+      painter.fillRect(bullet.x - 1.8, bullet.y - 22, 3.6, 36, '#FF4C63');
+      painter.fillCircle(bullet.x, bullet.y, 2.2, '#FFF4D0');
       continue;
     }
-    painter.fillCircle(bullet.x, bullet.y, bullet.r + 2, 'rgba(255, 120, 60, 0.35)');
-    painter.fillCircle(bullet.x, bullet.y, bullet.r * 0.7, '#FFE0B0');
+    // A dark keyline, rose-red shell and ivory core read as dangerous even against a furnace sky.
+    painter.fillCircle(bullet.x, bullet.y, bullet.r + 2, '#221220');
+    painter.fillCircle(bullet.x, bullet.y, bullet.r + 0.4, '#FF5266');
+    painter.fillCircle(bullet.x, bullet.y, Math.max(1.5, bullet.r * 0.55), '#FFF4CC');
   }
   drawShots(painter, state, pack);
 
@@ -157,13 +161,15 @@ export function paintGame(painter: Painter, state: GameState): void {
     painter.fillRect(0, 0, w, h, `rgba(255, 176, 64, ${0.22 * Math.min(1, state.shatterWarn / 0.7)})`);
   }
   if (state.flash > 0) {
-    painter.fillRect(0, 0, w, h, rgba('#FFFFFF', Math.min(0.6, state.flash)));
+    if (!reduced) painter.fillRect(0, 0, w, h, rgba('#FFFFFF', Math.min(0.28, state.flash * 0.55)));
   }
   if (state.hitFlash > 0) {
-    painter.fillRect(0, 0, w, h, rgba('#FF3355', Math.min(0.38, state.hitFlash)));
+    const strength = Math.min(reduced ? 0.09 : 0.24, state.hitFlash * 0.75);
+    drawDamageEdge(painter, w, h, strength);
+    if (!reduced) painter.strokeCircle(state.shipX, state.shipY, 28 + (0.32 - Math.min(0.32, state.hitFlash)) * 24,
+      rgba('#FF6278', strength * 2), 2);
   } else if (state.mode === 'playing' && state.lives === 1) {
-    const pulse = 0.08 + Math.sin(state.time * 6) * 0.04;
-    painter.fillRect(0, 0, w, h, rgba('#FF3355', pulse));
+    drawDamageEdge(painter, w, h, reduced ? 0.055 : 0.075 + Math.sin(state.time * 3) * 0.025);
   }
 
   painter.fillVerticalGradient(0, 0, w, Math.min(140, h * 0.2), [
@@ -183,6 +189,21 @@ export function paintGame(painter: Painter, state: GameState): void {
     if (state.boss) painter.fillCircle(state.boss.x, state.boss.y, 22, 'rgba(180, 40, 255, 0.9)');
     drawGemTransfer(painter, state);
     painter.restore();
+  }
+}
+
+/** A soft perimeter warning leaves the central playfield and projectiles readable. */
+function drawDamageEdge(painter: Painter, w: number, h: number, strength: number): void {
+  const width = Math.min(19, w * 0.06);
+  const height = Math.min(20, h * 0.04);
+  for (let i = 0; i < 3; i++) {
+    const a = rgba('#FF3355', strength * (1 - i / 4));
+    const x = i * width / 3;
+    const y = i * height / 3;
+    painter.fillRect(x, y, width / 3, Math.max(0, h - y * 2), a);
+    painter.fillRect(w - x - width / 3, y, width / 3, Math.max(0, h - y * 2), a);
+    painter.fillRect(x, y, Math.max(0, w - 2 * x), height / 3, a);
+    painter.fillRect(x, h - y - height / 3, Math.max(0, w - 2 * x), height / 3, a);
   }
 }
 
@@ -246,6 +267,16 @@ function drawGemTransfer(painter: Painter, state: GameState): void {
 function drawShots(painter: Painter, state: GameState, pack: ShipTheme): void {
   for (const missile of state.missiles) drawMissile(painter, missile, pack);
   for (const bullet of state.bullets) {
+    if (bullet.veraAssist) {
+      painter.save();
+      painter.translate(bullet.x, bullet.y);
+      painter.rotate(Math.atan2(bullet.vy, bullet.vx) + Math.PI / 2);
+      painter.fillPolygon([[0, -8], [4, 1], [0, 6], [-4, 1]], '#123B43');
+      painter.fillPolygon([[0, -6], [2.7, 0], [0, 4.5], [-2.7, 0]], '#53E5CF');
+      painter.fillCircle(0, -1, 1.55, '#E7FFFA');
+      painter.restore();
+      continue;
+    }
     if (bullet.tint) {
       painter.fillCircle(bullet.x, bullet.y, bullet.r + 2.5, rgba(bullet.tint, 0.35));
       painter.fillCircle(bullet.x, bullet.y, bullet.r * 0.7, bullet.tint);
@@ -316,9 +347,13 @@ function drawTide(painter: Painter, state: GameState): void {
 }
 
 function drawVera(painter: Painter, state: GameState): void {
-  const flick = 0.7 + Math.sin(state.time * 34) * 0.3;
+  const flick = state.reducedEffects ? 1 : 0.7 + Math.sin(state.time * 34) * 0.3;
   painter.save();
   painter.translate(state.veraX, state.veraY);
+  if (!state.reducedEffects && state.bullets.some((shot) => shot.veraAssist && Math.hypot(shot.x - state.veraX, shot.y - state.veraY) < 34)) {
+    painter.fillCircle(-15, -14, 6, 'rgba(83,229,207,0.25)');
+    painter.fillCircle(15, -14, 6, 'rgba(83,229,207,0.25)');
+  }
   painter.rotate(Math.max(-0.35, Math.min(0.35, state.veraVx * 0.004)));
   painter.fillPolygon(
     [
@@ -539,9 +574,9 @@ export function paintShipSprite(painter: Painter, pose: ShipPose): void {
 }
 
 function drawShip(painter: Painter, state: GameState): void {
-  const blink = state.invuln > 0 && Math.sin(state.invuln * 28) < 0;
+  const calm = !!state.reducedEffects || prefersReducedMotion();
+  const blink = !calm && state.invuln > 0 && Math.sin(state.invuln * 28) < 0;
   const idle = state.mode === 'ready';
-  const calm = idle && prefersReducedMotion();
   const flick = calm ? 1 : 0.72 + Math.sin(state.time * (idle ? 18 : 42)) * 0.28;
   // Streak trail: looks only, painted under the hull, on every ship and in every mode.
   if (state.trailId && state.mode !== 'over') paintStateTrail(painter, state, calm);
@@ -714,8 +749,8 @@ export function pickupBob(time: number, spin: number): number {
   return Math.sin(time * 4 + spin) * 2;
 }
 
-export function worldShake(state: { time: number; shake: number }): { x: number; y: number } {
-  if (state.shake <= 0) return { x: 0, y: 0 };
+export function worldShake(state: { time: number; shake: number }, reduced = false): { x: number; y: number } {
+  if (reduced || state.shake <= 0) return { x: 0, y: 0 };
   return {
     x: Math.sin(state.time * 55) * state.shake * 7,
     y: Math.cos(state.time * 63) * state.shake * 5,
@@ -1055,17 +1090,23 @@ function drawRoseEnemy(painter: Painter, enemy: Enemy): void {
   painter.save();
   painter.translate(enemy.x, enemy.y);
   const r = enemy.r;
+  painter.rotate(Math.sin(enemy.phase + enemy.x * 0.01) * 0.10);
   if (enemy.shape === 'cruiser') {
     painter.fillPolygon([[0, r * 1.1], [r * 0.85, -r * 0.2], [r * 0.4, -r], [0, -r * 0.55], [-r * 0.4, -r], [-r * 0.85, -r * 0.2]], '#FF4FA3');
     painter.fillPolygon([[0, r * 0.55], [r * 0.28, -r * 0.15], [0, -r * 0.35], [-r * 0.28, -r * 0.15]], '#FFE4F4');
+    painter.fillPolygon([[0,r*1.1],[r*0.85,-r*0.2],[r*0.4,-r],[r*0.25,-r*0.1]], '#8C2F80');
+    painter.fillCircle(0,r*0.25,r*0.12,'#FFDFF7');
     drawBow(painter, -r * 0.7, r * 0.45, 1);
     drawBow(painter, r * 0.7, r * 0.45, -1);
   } else if (enemy.shape === 'dart') {
     painter.fillPolygon([[0, r * 1.4], [r * 0.7, -r * 0.8], [0, -r * 0.2], [-r * 0.7, -r * 0.8]], '#FF7AB8');
+    painter.fillPolygon([[0,r*1.4],[r*0.7,-r*0.8],[r*0.32,-r*0.15]], '#8C2F80');
     painter.fillCircle(0, r * 0.15, 3, '#C43BFF');
     drawBow(painter, r * 0.15, r * 0.7, -1);
   } else {
+    painter.fillEllipse(0, 4, r * 0.99, r * 0.61, '#351D43');
     painter.fillEllipse(0, 4, r * 0.95, r * 0.55, '#FF4FA3');
+    painter.fillEllipse(0,r*0.42,r*0.7,r*0.15,'#8C2F80');
     painter.fillEllipse(0, -2, r * 0.45, r * 0.32, '#FFE4F4');
     painter.fillCircle(0, -2, 3.2, '#C43BFF');
     drawBow(painter, r * 0.15, r * 0.35, -1);
@@ -1248,6 +1289,14 @@ function drawShield(painter: Painter, state: GameState, pack: ShipTheme): void {
 function drawTripwire(painter: Painter, state: GameState, wire: GameState['tripwires'][number]): void {
   const span = wireSpan(state.width, wire.side);
   painter.fillRect(span.x, wire.y - WIRE_THICKNESS / 2, span.w, WIRE_THICKNESS, WIRE_COLOR);
+  // Endpoint housings and chevrons follow the real hazard span, never imply an extra hit area.
+  for (const x of [span.x + 4, span.x + span.w - 4]) {
+    painter.fillRoundRect(x - 4, wire.y - 5, 8, 10, 2, '#252B3C');
+    painter.fillRect(x - 2, wire.y - 3, 4, 6, '#FFE8B9');
+  }
+  for (let x = span.x + 20; x < span.x + span.w - 12; x += 24) {
+    painter.fillPolygon([[x - 3, wire.y - 2], [x + 2, wire.y], [x - 3, wire.y + 2]], '#FFF4C7');
+  }
 }
 
 function drawHangarDoor(painter: Painter, state: GameState): void {
@@ -1437,6 +1486,8 @@ function drawCruiser(painter: Painter, enemy: Enemy): void {
   const { r } = enemy;
   painter.save();
   painter.translate(enemy.x, enemy.y);
+  painter.rotate(Math.sin(enemy.phase + enemy.x * 0.008) * 0.10);
+  painter.fillPolygon([[0,r*1.04],[r*0.78,r*0.15],[r*0.53,-r*0.59],[0,-r*0.31],[-r*0.53,-r*0.59],[-r*0.78,r*0.15]],'#242D3E');
   // Nose is +Y, toward the player at the bottom of the screen, like the dart and lance.
   painter.fillEllipse(0, r * 0.7, r * 0.7, r * 0.18, 'rgba(0,0,0,0.3)');
   painter.fillPolygon(
@@ -1461,6 +1512,8 @@ function drawCruiser(painter: Painter, enemy: Enemy): void {
   );
   painter.fillCircle(-r * 0.22, -r * 0.22, r * 0.12, '#FF6A22');
   painter.fillCircle(r * 0.22, -r * 0.22, r * 0.12, '#FF6A22');
+  painter.fillPolygon([[0,r*0.87],[r*0.69,r*0.15],[r*0.48,-r*0.55],[r*0.29,r*0.1]], '#A26B2B');
+  painter.fillPolygon([[-r*0.65,r*0.12],[-r*0.44,-r*0.49],[-r*0.29,-r*0.4],[-r*0.32,r*0.02]],'#FFF0B0');
   painter.fillCircle(0, r * 0.35, r * 0.1, '#FFF6D8');
   painter.restore();
 }
@@ -1496,11 +1549,16 @@ function drawSaucer(painter: Painter, enemy: Enemy): void {
   const rim = enemy.tint < 0.34 ? '#FFD0E6' : enemy.tint < 0.67 ? '#E4D4FF' : '#D8FFE8';
   painter.save();
   painter.translate(enemy.x, enemy.y);
+  painter.rotate(Math.sin(enemy.phase + enemy.x * 0.012) * 0.11);
   painter.fillEllipse(0, r * 0.42, r * 0.72, r * 0.16, 'rgba(0,0,0,0.28)');
+  painter.fillEllipse(0, r * 0.08, r * 1.02, r * 0.48, '#18243B');
   painter.fillEllipse(0, -r * 0.28, r * 0.4, r * 0.34, '#F7FBFF');
   painter.fillEllipse(0, -r * 0.36, r * 0.18, r * 0.12, 'rgba(255,255,255,0.8)');
   painter.fillEllipse(0, r * 0.02, r, r * 0.38, body);
   painter.fillEllipse(0, r * 0.12, r * 0.7, r * 0.14, rim);
+  painter.fillEllipse(0, r * 0.23, r * 0.72, r * 0.13, '#26364E');
+  painter.fillEllipse(-r * 0.36, -r * 0.04, r * 0.34, r * 0.07, 'rgba(255,255,255,0.5)');
+  painter.fillCircle(0, r * 0.31, Math.max(1.6, r * 0.12), rim);
   for (const side of [-0.46, 0, 0.46]) {
     painter.fillCircle(side * r, r * 0.06, Math.max(1.5, r * 0.075), '#FFF6C8');
   }
@@ -1513,6 +1571,9 @@ function drawDart(painter: Painter, enemy: Enemy): void {
   painter.save();
   painter.translate(enemy.x, enemy.y);
   painter.rotate(Math.sin(enemy.phase + enemy.y * 0.01) * 0.18);
+  painter.fillPolygon([[0, r * 1.05], [-r * 0.94, -r * 0.65], [0, -r * 0.17], [r * 0.94, -r * 0.65]], '#18243B');
+  painter.fillPolygon([[-r * 0.52, -r * 0.49], [-r * 0.36, -r * 0.89], [-r * 0.15, -r * 0.4]], '#48647C');
+  painter.fillPolygon([[r * 0.52, -r * 0.49], [r * 0.36, -r * 0.89], [r * 0.15, -r * 0.4]], '#48647C');
   painter.fillPolygon(
     [
       [0, r],
@@ -1531,7 +1592,10 @@ function drawDart(painter: Painter, enemy: Enemy): void {
     ],
     '#F4FBFF',
   );
+  painter.fillPolygon([[0, r * 0.98], [r * 0.9, -r * 0.62], [r * 0.31, -r * 0.08]], '#314060');
+  painter.fillPolygon([[0, r * 0.7], [-r * 0.28, -r * 0.2], [0, -r * 0.02], [r * 0.28, -r * 0.2]], '#B9CEDC');
   painter.fillCircle(0, r * 0.15, r * 0.14, '#1B2436');
+  painter.fillCircle(-r * 0.04, r * 0.1, r * 0.055, '#E7FFFA');
   painter.restore();
 }
 
@@ -1895,8 +1959,8 @@ function drawBossFx(painter: Painter, state: GameState): void {
   if (t < burnout) {
     const k = t / burnout;
     if (fx.key && painter.drawImage) {
-      const jx = Math.sin(t * 90) * 4 * (1 - k);
-      const jy = Math.cos(t * 70) * 3 * (1 - k);
+      const jx = state.reducedEffects ? 0 : Math.sin(t * 90) * 4 * (1 - k);
+      const jy = state.reducedEffects ? 0 : Math.cos(t * 70) * 3 * (1 - k);
       painter.drawImage(fx.key, fx.x - fx.w / 2 + jx, fx.y - fx.h / 2 + jy, fx.w, fx.h, 1 - k * 0.85);
     }
     if (fx.wide) {
@@ -1906,7 +1970,7 @@ function drawBossFx(painter: Painter, state: GameState): void {
       }
     } else {
       painter.fillCircle(fx.x, fx.y, Math.max(fx.w, fx.h) * (0.25 + 0.3 * k), rgba(fx.color, 0.28 * (1 - k)));
-      painter.fillCircle(fx.x, fx.y, Math.max(fx.w, fx.h) * (0.08 + 0.16 * k), rgba('#FFFFFF', 0.6 * (1 - k * 0.5)));
+      painter.fillCircle(fx.x, fx.y, Math.max(fx.w, fx.h) * (0.08 + 0.16 * k), rgba('#FFFFFF', (state.reducedEffects ? 0.15 : 0.6) * (1 - k * 0.5)));
     }
     return;
   }
@@ -1914,7 +1978,7 @@ function drawBossFx(painter: Painter, state: GameState): void {
   const reach = Math.max(state.width, state.height) * 0.8;
   painter.strokeCircle(fx.x, fx.y, 30 + u * reach, rgba('#FFF4E0', 0.85 * (1 - u)), 10 * (1 - u) + 1.5);
   painter.strokeCircle(fx.x, fx.y, 18 + u * reach * 0.6, rgba(fx.color, 0.6 * (1 - u)), 6 * (1 - u) + 1);
-  painter.fillCircle(fx.x, fx.y, 70 * (1 - u) + 8, rgba('#FFFFFF', 0.55 * (1 - u)));
+  painter.fillCircle(fx.x, fx.y, 70 * (1 - u) + 8, rgba('#FFFFFF', (state.reducedEffects ? 0.15 : 0.55) * (1 - u)));
 }
 
 

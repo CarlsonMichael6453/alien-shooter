@@ -100,6 +100,28 @@ describe('syncAudio', () => {
     assert.equal(calls.find((c) => c[0] === 'tickMusic'), undefined, 'story screens stay quiet');
   });
 
+  it('keeps boss cue through the defeat presentation and changes only after the banner', () => {
+    const state = playing();
+    const prev = freshAudioPrev();
+    state.boss = {} as NonNullable<typeof state.boss>;
+    syncAudio(state, prev, false);
+    assert.equal(named('tickMusic').at(-1)?.[2], true);
+    state.boss = null;
+    state.bossFx = { t: 0, booms: 1 } as NonNullable<typeof state.bossFx>;
+    syncAudio(state, prev, false);
+    assert.equal(named('tickMusic').at(-1)?.[2], true);
+    state.bossFx = null;
+    state.levelDone = 'Cinder Reach complete';
+    state.campaignSector = 1;
+    syncAudio(state, prev, false);
+    assert.equal(named('tickMusic').at(-1)?.[2], true);
+    assert.equal(named('tickMusic').at(-1)?.[3], 'cinder');
+    state.levelDone = '';
+    syncAudio(state, prev, false);
+    assert.equal(named('tickMusic').at(-1)?.[2], false);
+    assert.equal(named('tickMusic').at(-1)?.[3], 'rose');
+  });
+
   it('gives a ship hit its own sound and holds the game-over line until the crunch lands', () => {
     const state = playing();
     const prev = freshAudioPrev();

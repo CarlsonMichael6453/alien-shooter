@@ -1,11 +1,12 @@
-export type TextSpeed = 'slow' | 'medium' | 'fast';
+export type TextSpeed = 'slow' | 'medium' | 'fast' | 'instant';
 
 export interface MessageSettings {
   speed: TextSpeed;
   keep: boolean;
+  reducedEffects: boolean;
 }
 
-export const DEFAULT_MESSAGES: MessageSettings = { speed: 'medium', keep: false };
+export const DEFAULT_MESSAGES: MessageSettings = { speed: 'medium', keep: false, reducedEffects: false };
 const MESSAGE_KEY = 'alien-shooter:messages';
 
 export function parseMessageSettings(raw: string | null): MessageSettings {
@@ -13,11 +14,16 @@ export function parseMessageSettings(raw: string | null): MessageSettings {
   try {
     const value = JSON.parse(raw) as Partial<MessageSettings> | null;
     if (!value || typeof value !== 'object') return { ...DEFAULT_MESSAGES };
-    const speed: TextSpeed = value.speed === 'slow' || value.speed === 'fast' ? value.speed : 'medium';
-    return { speed, keep: value.keep === true };
+    const speed: TextSpeed = value.speed === 'slow' || value.speed === 'fast' || value.speed === 'instant' ? value.speed : 'medium';
+    return { speed, keep: value.keep === true, reducedEffects: value.reducedEffects === true };
   } catch {
     return { ...DEFAULT_MESSAGES };
   }
+}
+
+/** Delay in milliseconds for the story typewriter. Zero reveals all text. */
+export function typewriterMs(speed: TextSpeed): number {
+  return speed === 'instant' ? 0 : speed === 'slow' ? 35 : speed === 'fast' ? 9 : 18;
 }
 
 /** How long a line stays up. Longer lines and the slow step both wait longer. */

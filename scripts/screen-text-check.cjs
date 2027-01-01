@@ -163,7 +163,7 @@ async function main() {
 
   // Check the visible intro copy. The control’s accessibility label is checked separately.
   await fresh(page);
-  await screen(page, 'Campaign', () => page.getByRole('button', { name: /campaign/i }).first().tap(), 'Tap to skip');
+  await screen(page, 'Campaign', () => page.getByRole('button', { name: /campaign/i }).first().tap(), 'FLIGHT ARCHIVE');
   await page.getByRole('button', { name: 'Skip intro' }).waitFor({ state: 'visible' });
 
   await browser.close();

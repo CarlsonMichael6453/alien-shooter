@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { messageSeconds, parseMessageSettings } from './messageSettings';
+import { messageSeconds, parseMessageSettings, typewriterMs } from './messageSettings';
 
 describe('message timing', () => {
   it('starts on medium and does not hold lines', () => {
@@ -15,6 +15,14 @@ describe('message timing', () => {
     assert.equal(settings.speed, 'slow');
     assert.equal(settings.keep, true);
     assert.equal(parseMessageSettings('{"speed":"sideways"}').speed, 'medium');
+  });
+
+  it('honors instant reading and reduced effects without changing old settings', () => {
+    assert.equal(typewriterMs('instant'), 0);
+    assert.ok(typewriterMs('slow') > typewriterMs('medium'));
+    assert.ok(typewriterMs('fast') < typewriterMs('medium'));
+    assert.deepEqual(parseMessageSettings('{"speed":"instant","reducedEffects":true}'), {speed:'instant', keep:false, reducedEffects:true});
+    assert.equal(parseMessageSettings('{"speed":"slow"}').reducedEffects, false);
   });
 
   it('holds a longer line, and the slow step, for longer', () => {

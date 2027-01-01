@@ -1125,6 +1125,21 @@ function tickVera(state: GameState, dt: number): void {
   if (!found) return;
   const angle = Math.atan2(targetY - state.veraY, targetX - state.veraX);
   const ally = finaleAlly(state);
+  const cinderWing = veraFliesWith(state) && !state.levelNext && !state.veraLeaving && !(state.commsText && state.commsHold);
+  if (cinderWing) {
+    // Two bolts together, instead of one every 0.7 s. Same long-run shot budget,
+    // unchanged hit circles/damage, no interception or broad boss-wave clears.
+    if (state.bullets.length >= 70) return;
+    state.veraCooldown = 1.4;
+    for (const side of [-1, 1]) {
+      const sx = state.veraX + Math.cos(angle) * 18 - Math.sin(angle) * side * 7;
+      const sy = state.veraY + Math.sin(angle) * 18 + Math.cos(angle) * side * 7;
+      const aim = Math.atan2(targetY - sy, targetX - sx);
+      state.bullets.push({ id: state.nextId++, x: sx, y: sy, vx: Math.cos(aim) * 620,
+        vy: Math.sin(aim) * 620, r: 5, tint: '#53E5CF', veraAssist: true });
+    }
+    return;
+  }
   state.veraCooldown = ally >= 0 ? 0.95 : 0.7;
   state.bullets.push({
     ...(ally >= 0 ? { tint: ALLY_COLORS[ally] } : {}),

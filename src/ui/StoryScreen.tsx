@@ -4,8 +4,19 @@ import { SHATTER, STORY, STORY_SECTORS, INTRO_TEXT, PROLOGUE_LINES, TRANSMISSION
 import { TypedBlock, useTypedLine } from './typedLine';
 import { skipAction, useSkipKeys } from './skip';
 import { veraPortrait } from './veraPortrait';
+import type { TextSpeed } from './messageSettings';
+import { prefersReducedMotion } from '../game/motion';
 
-function Starfield() {
+function Starfield({ reduced = false }: { reduced?: boolean } = {}) {
+  const drift = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reduced || prefersReducedMotion()) return;
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(drift, { toValue: 1, duration: 4000, useNativeDriver: true }),
+      Animated.timing(drift, { toValue: 0, duration: 4000, useNativeDriver: true }),
+    ]));
+    loop.start(); return () => { loop.stop(); drift.setValue(0); };
+  }, [drift, reduced]);
   const stars = useMemo(
     () =>
       Array.from({ length: 56 }, (_, index) => ({
@@ -17,7 +28,10 @@ function Starfield() {
     [],
   );
   return (
-    <View pointerEvents="none" style={styles.stars}>
+    <Animated.View pointerEvents="none" style={[styles.stars, {
+      opacity: drift.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1] }),
+      transform: [{ translateY: drift.interpolate({ inputRange: [0, 1], outputRange: [0, 6] }) }],
+    }]}>
       {stars.map((star, index) => (
         <View
           key={index}
@@ -32,7 +46,7 @@ function Starfield() {
           }}
         />
       ))}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -41,8 +55,10 @@ function markUi(node: unknown): void {
   element?.setAttribute?.('data-alien-ui', '1');
 }
 
-export function IntroScreen({ onDone }: { onDone: () => void }) {
-  const line = useTypedLine(INTRO_TEXT);
+export function IntroScreen({ onDone, onSkip, speed, reduced }: {
+  onDone: () => void; onSkip: () => void; speed: TextSpeed; reduced: boolean;
+}) {
+  const line = useTypedLine(INTRO_TEXT, true, speed);
   const skip = () => {
     if (skipAction(true, line.done) === 'finish') {
       line.finish();
@@ -52,45 +68,54 @@ export function IntroScreen({ onDone }: { onDone: () => void }) {
   };
   useSkipKeys(skip);
   return (
-    <Pressable ref={markUi} accessibilityRole="button" accessibilityLabel="Skip intro" onPress={skip} style={styles.intro}>
-      <Starfield />
+    <View ref={markUi} collapsable={false} style={styles.intro}>
+      <Starfield reduced={reduced} />
       <ScrollView style={styles.menuScroller} contentContainerStyle={styles.introContent} showsVerticalScrollIndicator={false}>
+        <Text style={styles.signalKicker}>AZHUREL · FLIGHT ARCHIVE</Text>
+        <View style={styles.storyRule} />
         <TypedBlock text={INTRO_TEXT} count={line.count} textStyle={styles.introLine} />
-        <Text style={styles.hint}>Tap to skip</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Skip intro" accessibilityHint={line.done ? 'Continue to transmission' : 'Reveal the full text'} onPress={skip} style={styles.primaryAction}>
+          <Text style={styles.primaryCopy}>{line.done ? 'Continue to transmission' : 'Reveal full text'}</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Skip opening story" onPress={onSkip} style={styles.secondaryAction}>
+          <Text style={styles.secondaryCopy}>Skip story · Launch ship</Text>
+        </Pressable>
       </ScrollView>
-    </Pressable>
+    </View>
   );
 }
 
-export function TransmissionScreen({ onDone }: { onDone: () => void }) {
+export function TransmissionScreen({ onDone, reduced }: { onDone: () => void; reduced: boolean }) {
   const opacity = useRef(new Animated.Value(1)).current;
   const done = useRef(onDone);
   done.current = onDone;
   useEffect(() => {
     const fade = Animated.sequence([
-      Animated.delay(900),
-      Animated.timing(opacity, { toValue: 0, duration: 700, useNativeDriver: true }),
+      Animated.delay(reduced ? 1250 : 900),
+      Animated.timing(opacity, { toValue: reduced ? 1 : 0, duration: reduced ? 1 : 700, useNativeDriver: true }),
     ]);
     fade.start(({ finished }) => {
       if (finished) done.current();
     });
     return () => fade.stop();
-  }, [opacity]);
+  }, [opacity, reduced]);
   return (
     <View ref={markUi} pointerEvents="auto" style={styles.intro}>
-      <Starfield />
-      <Animated.View pointerEvents="none" style={{ opacity }}>
+      <Starfield reduced={reduced} />
+      <Animated.View pointerEvents="none" style={[styles.signalBox, { opacity }]}>
+        <View style={styles.signalSegments}>{Array.from({ length: 7 }, (_, i) => <View key={i} style={[styles.segment, {opacity: 0.35 + i * 0.09}]} />)}</View>
+        <Text style={styles.signalKicker}>INCOMING SIGNAL</Text>
         <Text style={styles.transmission}>{TRANSMISSION_LINE}</Text>
       </Animated.View>
     </View>
   );
 }
 
-export function PrologueScreen({ onDone }: { onDone: () => void }) {
+export function PrologueScreen({ onDone, speed, reduced }: { onDone: () => void; speed: TextSpeed; reduced: boolean }) {
   const [index, setIndex] = useState(0);
   const beat = PROLOGUE_LINES[index];
   const typing = beat.name === 'Vera';
-  const line = useTypedLine(beat.text, typing);
+  const line = useTypedLine(beat.text, typing, speed);
   const bodyStyle = [styles.body, beat.name === 'Vera' ? styles.veraLine : null, beat.name === 'Narration' ? styles.narration : null];
   const skip = () => {
     if (skipAction(typing, line.done) === 'finish') {
@@ -102,25 +127,33 @@ export function PrologueScreen({ onDone }: { onDone: () => void }) {
   };
   useSkipKeys(skip);
   return (
-    <Pressable
-      ref={markUi}
-      accessibilityRole="button"
-      accessibilityLabel="Continue"
-      onPress={skip}
-      style={styles.intro}
-    >
-      <Starfield />
+    <View ref={markUi} collapsable={false} style={styles.intro}>
+      <Starfield reduced={reduced} />
+      <ScrollView style={styles.menuScroller} contentContainerStyle={styles.introContent} showsVerticalScrollIndicator={false}>
       <View style={styles.panel}>
+        <View style={styles.signalHeader}>
+          <Text style={styles.signalKicker}>SECURE COMMS</Text>
+          <Text style={styles.signalIndex}>{String(index + 1).padStart(2, '0')} / {String(PROLOGUE_LINES.length).padStart(2, '0')}</Text>
+        </View>
         {beat.mood ? (
-          <Image source={veraPortrait(beat.mood)} style={styles.prologueVera} resizeMode="contain" accessibilityIgnoresInvertColors />
+          <View style={styles.holoPanel}>
+            <Image source={veraPortrait(beat.mood)} style={styles.prologueVera} resizeMode="contain" accessibilityIgnoresInvertColors />
+            <View pointerEvents="none" style={styles.holoScan}><View style={styles.holoLine} /><View style={styles.holoLine} /><View style={styles.holoLine} /></View>
+          </View>
         ) : (
           <View style={styles.portrait}><Text style={styles.portraitText}>{beat.name.slice(0, 1)}</Text></View>
         )}
         <Text style={[styles.name, beat.name === 'Vera' ? styles.veraLine : null, beat.name === 'Narration' ? styles.narration : null]}>{beat.name}</Text>
         {typing ? <TypedBlock text={beat.text} count={line.count} textStyle={bodyStyle} /> : <Text style={bodyStyle}>{beat.text}</Text>}
-        <Text style={styles.hint}>{index < PROLOGUE_LINES.length - 1 ? 'Tap to skip' : 'To the ship'}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Continue" accessibilityHint={line.done ? 'Continue the story' : 'Reveal the full message'} onPress={skip} style={styles.primaryAction}>
+          <Text style={styles.primaryCopy}>{!line.done ? 'Reveal full message' : index < PROLOGUE_LINES.length - 1 ? 'Continue' : 'To the ship'}</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Skip opening story" onPress={onDone} style={styles.secondaryAction}>
+          <Text style={styles.secondaryCopy}>Skip story · Launch ship</Text>
+        </Pressable>
       </View>
-    </Pressable>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -226,6 +259,20 @@ export function SectorSelect({
 }
 
 const styles = StyleSheet.create({
+  signalKicker: { color: '#8FE7EA', fontSize: 11, fontWeight: '800', letterSpacing: 2 },
+  signalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  signalIndex: { color: '#A4B8C8', fontSize: 11, fontFamily: 'monospace' },
+  storyRule: { height: 2, width: 58, backgroundColor: '#59D7D5', marginTop: 10, marginBottom: 18 },
+  signalBox: { borderWidth: 1, borderColor: '#31606E', borderRadius: 18, padding: 24, backgroundColor: 'rgba(10,29,44,0.92)', alignItems: 'center', gap: 14 },
+  signalSegments: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  segment: { width: 13, height: 3, borderRadius: 2, backgroundColor: '#6CE5DD' },
+  holoPanel: { backgroundColor: 'rgba(23,65,80,0.36)', borderRadius: 10, borderWidth: 1, borderColor: 'rgba(114,234,229,0.4)', overflow: 'hidden', alignItems: 'center', marginBottom: 8 },
+  holoScan: { ...StyleSheet.absoluteFill, justifyContent: 'space-evenly' },
+  holoLine: { height: 1, backgroundColor: 'rgba(153,250,255,0.12)' },
+  primaryAction: { minHeight: 44, marginTop: 16, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: '#8FE7EA', paddingHorizontal: 12 },
+  primaryCopy: { color: '#08212D', fontSize: 15, fontWeight: '800' },
+  secondaryAction: { minHeight: 44, justifyContent: 'center', alignItems: 'center' },
+  secondaryCopy: { color: '#9CBCC9', fontSize: 13 },
   stars: {
     ...StyleSheet.absoluteFill,
   },
@@ -271,6 +318,7 @@ const styles = StyleSheet.create({
     marginTop: 18,
   },
   panel: {
+    backgroundColor: 'rgba(8,20,34,0.90)',
     borderWidth: 1,
     borderColor: 'rgba(143, 231, 234, 0.4)',
     padding: 16,
@@ -286,9 +334,9 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   prologueVera: {
-    width: 200,
-    height: 280,
-    alignSelf: 'flex-start',
+    width: 180,
+    height: 200,
+    alignSelf: 'center',
     marginBottom: 4,
   },
   portraitText: {

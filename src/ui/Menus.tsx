@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { practiceBossName } from '../game/endless';
 import { ShipIcon } from './ShipIcon';
@@ -17,6 +17,7 @@ import { TIERS } from '../leaderboard/dailyStreak';
 import type { Profile } from './profile';
 import type { InputFamily } from '../input/padMap';
 import { menuBody } from '../input/hints';
+import { prefersReducedMotion } from '../game/motion';
 import { FEEDBACK_EMAIL, PRIVACY_URL, PUBLISHER } from '../config';
 
 function markShip(node: unknown, selected: boolean): void {
@@ -33,6 +34,7 @@ function markUi(node: unknown): void {
 
 export function MainMenu({
   input,
+  reduced = false,
   onPlay,
   onPractice,
   practiceWave,
@@ -57,6 +59,7 @@ export function MainMenu({
   /** Keyboard or controller family when one is the active input; null for touch and mouse. */
   input?: InputFamily | null;
   onPlay: () => void;
+  reduced?: boolean;
   onPractice: () => void;
   practiceWave: number | null;
   onCampaign: () => void;
@@ -72,6 +75,15 @@ export function MainMenu({
   const insets = useSafeAreaInsets();
   // The title stays on one line: on a narrow card (a phone held sideways in the browser) it shrinks to fit.
   const [cardWidth, setCardWidth] = useState(0);
+  const signal = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (prefersReducedMotion() || reduced) return;
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(signal, { toValue: 1, duration: 2400, useNativeDriver: true }),
+      Animated.timing(signal, { toValue: 0, duration: 2400, useNativeDriver: true }),
+    ]));
+    loop.start(); return () => { loop.stop(); signal.setValue(0); };
+  }, [signal, reduced]);
   const titleSize = cardWidth > 0 ? Math.min(40, Math.floor((cardWidth - 36) / 4.8)) : 40;
   return (
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, { paddingTop: Math.max(18, insets.top), paddingBottom: Math.max(height < 720 ? 18 : 84, insets.bottom) }]}>
@@ -86,7 +98,14 @@ export function MainMenu({
           </Pressable>
         </View>
       }>
-        <Text numberOfLines={1} style={[styles.title, titleSize < 40 ? { fontSize: titleSize, lineHeight: titleSize + 2 } : null]}>AZHUREL</Text>
+        <View style={styles.titlePanel}>
+          <Text style={styles.titleKicker}>KOIFLAME STUDIOS · STARFIGHTER</Text>
+          <Text numberOfLines={1} style={[styles.title, titleSize < 40 ? { fontSize: titleSize, lineHeight: titleSize + 2 } : null]}>AZHUREL</Text>
+          <View style={styles.titleRail}>
+            <Animated.View style={[styles.titleBeam, { opacity: signal.interpolate({ inputRange: [0, 1], outputRange: [0.52, 1] }) }]} />
+            <Text style={styles.titleSignal}>FLIGHT READY</Text>
+          </View>
+        </View>
         <Text style={styles.best}>{menuBestLabel(bestScore)}</Text>
         <Text style={styles.body}>{menuBody(input ?? null)}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Endless" onPress={onPlay} style={styles.primary}>
@@ -522,13 +541,22 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 2,
   },
+  titlePanel: { marginBottom: 8, paddingTop: 3 },
+  titleKicker: { color: '#8ED5DF', fontSize: 9, fontWeight: '800', letterSpacing: 1.45 },
+  titleRail: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 1 },
+  titleBeam: { height: 2, flex: 1, backgroundColor: '#7EF0FF' },
+  titleSignal: { color: '#A5CECF', fontSize: 9, fontWeight: '700', letterSpacing: 1 },
   title: {
     color: '#F4FBFF',
     fontSize: 40,
     lineHeight: 42,
-    fontWeight: '800',
-    marginTop: 6,
-    marginBottom: 8,
+    fontWeight: '900',
+    letterSpacing: 1.2,
+    textShadowColor: 'rgba(64,192,225,0.52)',
+    textShadowOffset: {width: 0, height: 0},
+    textShadowRadius: 12,
+    marginTop: 4,
+    marginBottom: 5,
   },
   menuTitle: {
     color: '#F4FBFF',

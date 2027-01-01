@@ -2,6 +2,7 @@ import { audio } from '../audio/engine';
 import { lowAmmoCrossed } from '../audio/effects';
 import { TITLE_ID } from '../audio/songs';
 import { musicWorld } from '../audio/worldThemes';
+import type { MusicPlace } from '../audio/audioApi';
 import { freshCues, type GameState, type SoundCues } from '../game/types';
 
 /** What syncAudio saw on the last frame. */
@@ -20,6 +21,8 @@ export interface AudioPrev {
   missileLeft: number;
   booms: number;
   cues: SoundCues;
+  musicBoss: boolean;
+  musicPlace: MusicPlace;
 }
 
 export function freshAudioPrev(): AudioPrev {
@@ -38,6 +41,8 @@ export function freshAudioPrev(): AudioPrev {
     missileLeft: 0,
     booms: 0,
     cues: freshCues(),
+    musicBoss: false,
+    musicPlace: TITLE_ID,
   };
 }
 
@@ -110,6 +115,16 @@ export function syncAudio(state: GameState, prev: AudioPrev, paused: boolean, qu
   }
   remember(state, prev);
   if (state.mode === 'over' || (state.mode === 'playing' && paused)) audio.pauseMusic();
-  else if (state.mode === 'playing') audio.tickMusic(state.shipId, state.boss != null, musicWorld(state));
-  else if (state.mode === 'ready') audio.tickMusic(state.shipId, false, TITLE_ID);
+  else if (state.mode === 'playing') {
+    const afterBoss = !state.boss && prev.musicBoss && (!!state.bossFx || !!state.levelDone || !!state.levelNext || state.veraLeaving || (!!state.commsText && state.commsHold));
+    if (!afterBoss) {
+      prev.musicBoss = state.boss != null;
+      prev.musicPlace = musicWorld(state);
+    }
+    audio.tickMusic(state.shipId, prev.musicBoss, prev.musicPlace);
+  } else if (state.mode === 'ready') {
+    prev.musicBoss = false;
+    prev.musicPlace = TITLE_ID;
+    audio.tickMusic(state.shipId, false, TITLE_ID);
+  }
 }

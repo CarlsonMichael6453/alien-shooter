@@ -24,7 +24,7 @@ import {
 } from './hudLayout';
 import type { TutorialCue } from './tutorial';
 import type { AudioSettings } from '../audio/arcade';
-import type { MessageSettings } from './messageSettings';
+import type { MessageSettings, TextSpeed } from './messageSettings';
 import type { ControlScheme } from './controlsMode';
 import { AbilityGlyph } from './AbilityGlyph';
 import { FeedbackForm, RatingPrompt } from './FeedbackForm';
@@ -165,6 +165,7 @@ interface Props {
   audio: AudioSettings;
   onAudio: (patch: Partial<AudioSettings>) => void;
   messages: MessageSettings;
+  systemReduceEffects: boolean;
   onMessages: (patch: Partial<MessageSettings>) => void;
   scheme: ControlScheme;
   onScheme: (scheme: ControlScheme) => void;
@@ -257,6 +258,7 @@ export function Overlay({
   audio,
   onAudio,
   messages,
+  systemReduceEffects,
   onMessages,
   scheme,
   onScheme,
@@ -394,6 +396,7 @@ export function Overlay({
       {model.mode === 'ready' && ui === 'none' ? (
         <MainMenu
           input={touchUi ? null : inputFamily(input)}
+          reduced={messages.reducedEffects || systemReduceEffects}
           onPlay={onPlay}
           onPractice={onPractice}
           practiceWave={profile.lastBossWave}
@@ -475,6 +478,7 @@ export function Overlay({
           text={model.commsText}
           portrait={!model.commsBark && (model.commsName === 'Vera' || !!model.commsPortrait)}
           boss={!!model.commsPortrait}
+          speed={messages.speed}
           onAdvance={onAdvanceComms}
         />
       ) : null}
@@ -487,12 +491,14 @@ function CommsLine({
   text,
   portrait,
   boss,
+  speed,
   onAdvance,
 }: {
   name: string;
   text: string;
   portrait: boolean;
   boss: boolean;
+  speed: TextSpeed;
   onAdvance: () => void;
 }) {
   const vera = name === 'Vera';
@@ -500,7 +506,7 @@ function CommsLine({
   const screen = useWindowDimensions();
   // On narrow phones the box sits under the portrait at full width, so long lines stay readable.
   const under = portrait && screen.width < 370 ? { left: 16, right: 16, top: Math.round(screen.height * 0.22 + 186), zIndex: 33 } : null;
-  const line = useTypedLine(text, typing);
+  const line = useTypedLine(text, typing, speed);
   const skip = () => {
     if (skipAction(typing, line.done) === 'finish') {
       line.finish();
@@ -540,7 +546,7 @@ function CommsLine({
     >
       <Text style={[styles.commsName, vera ? styles.commsVeraName : null, boss ? styles.commsBossName : null, name === 'Narration' ? styles.commsNarration : null]}>{name}</Text>
       {typing ? <TypedBlock text={text} count={line.count} textStyle={textStyle} /> : <Text style={textStyle}>{text}</Text>}
-      <Text style={styles.commsHint}>Tap to skip</Text>
+      <Text style={styles.commsHint}>{line.done ? 'Tap to continue' : 'Tap to reveal full text'}</Text>
     </Pressable>
   );
 }
@@ -734,7 +740,7 @@ function HudPiece({
           height,
           opacity: element.visible ? element.opacity : 0.45,
           borderColor: editing ? (selected ? '#7EF0FF' : 'rgba(126, 240, 255, 0.35)') : 'transparent',
-          backgroundColor: editing ? 'rgba(4, 8, 18, 0.28)' : 'transparent',
+          backgroundColor: editing ? 'rgba(4, 8, 18, 0.28)' : (element.id === 'score' || element.id === 'ammo' || element.id === 'sector' || element.id === 'lives') ? 'rgba(4, 12, 24, 0.44)' : 'transparent',
         },
       ]}
     >

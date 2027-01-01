@@ -101,7 +101,7 @@ export interface TutorialFrame {
   inventory: number;
   inventoryBefore: number;
   frozen: boolean;
-  /** Daily, campaign and practice runs never change progress or inject training pickups. */
+  /** Disable guidance during Daily, practice, and campaign encounters outside the first Breakout. */
   skip?: boolean;
 }
 
