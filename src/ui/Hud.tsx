@@ -165,7 +165,6 @@ interface Props {
   audio: AudioSettings;
   onAudio: (patch: Partial<AudioSettings>) => void;
   messages: MessageSettings;
-  systemReduceEffects: boolean;
   onMessages: (patch: Partial<MessageSettings>) => void;
   scheme: ControlScheme;
   onScheme: (scheme: ControlScheme) => void;
@@ -258,7 +257,6 @@ export function Overlay({
   audio,
   onAudio,
   messages,
-  systemReduceEffects,
   onMessages,
   scheme,
   onScheme,
@@ -340,8 +338,8 @@ export function Overlay({
           TEST MODE
         </Text>
       ) : null}
-      {playing && !editing ? <FireCatcher layout={layout} field={field} /> : null}
-      {playing && model.laserTimer > 0 && touchUi ? (
+      {playing && ui === 'none' && !editing ? <FireCatcher layout={layout} field={field} /> : null}
+      {playing && ui === 'none' && model.laserTimer > 0 && touchUi ? (
         <LaserAimStick field={field} layout={layout} aimX={model.laserAimX} aimY={model.laserAimY} hint={model.laserHint} armed />
       ) : null}
 
@@ -396,7 +394,6 @@ export function Overlay({
       {model.mode === 'ready' && ui === 'none' ? (
         <MainMenu
           input={touchUi ? null : inputFamily(input)}
-          reduced={messages.reducedEffects || systemReduceEffects}
           onPlay={onPlay}
           onPractice={onPractice}
           practiceWave={profile.lastBossWave}
@@ -470,8 +467,9 @@ export function Overlay({
           onDone={onDoneEditing}
         />
       ) : null}
-      <VeraCutout mood={model.commsMood || 'neutral'} form={model.veraForm} active={model.commsName === 'Vera' && !!model.commsMood && !!model.commsText && !model.commsBark} />
-      <BossCutout portrait={model.commsPortrait} active={!!model.commsPortrait && !!model.commsText && !model.commsBark} />
+      {/* Modal menus suppress both visuals and input without discarding the active narrative. */}
+      <VeraCutout suppressed={ui !== 'none' || !playing} mood={model.commsMood || 'neutral'} form={model.veraForm} active={model.commsName === 'Vera' && !!model.commsMood && !!model.commsText && !model.commsBark} />
+      <BossCutout suppressed={ui !== 'none' || !playing} portrait={model.commsPortrait} active={!!model.commsPortrait && !!model.commsText && !model.commsBark} />
       {model.commsText ? (
         <CommsLine
           name={model.commsName}
@@ -479,6 +477,7 @@ export function Overlay({
           portrait={!model.commsBark && (model.commsName === 'Vera' || !!model.commsPortrait)}
           boss={!!model.commsPortrait}
           speed={messages.speed}
+          suppressed={ui !== 'none' || !playing}
           onAdvance={onAdvanceComms}
         />
       ) : null}
@@ -492,6 +491,7 @@ function CommsLine({
   portrait,
   boss,
   speed,
+  suppressed,
   onAdvance,
 }: {
   name: string;
@@ -499,6 +499,7 @@ function CommsLine({
   portrait: boolean;
   boss: boolean;
   speed: TextSpeed;
+  suppressed: boolean;
   onAdvance: () => void;
 }) {
   const vera = name === 'Vera';
@@ -506,15 +507,16 @@ function CommsLine({
   const screen = useWindowDimensions();
   // On narrow phones the box sits under the portrait at full width, so long lines stay readable.
   const under = portrait && screen.width < 370 ? { left: 16, right: 16, top: Math.round(screen.height * 0.22 + 186), zIndex: 33 } : null;
-  const line = useTypedLine(text, typing, speed);
+  const line = useTypedLine(text, typing, speed, suppressed);
   const skip = () => {
+    if (suppressed) return;
     if (skipAction(typing, line.done) === 'finish') {
       line.finish();
       return;
     }
     onAdvance();
   };
-  useSkipKeys(skip);
+  useSkipKeys(skip, !suppressed);
   // On web the skip listens to pointerdown on the box itself. Pointer events arrive per finger, so a
   // skip tap works while other fingers steer and fire (a multi-touch tap never becomes a click).
   const skipRef = useRef(skip);
@@ -522,7 +524,7 @@ function CommsLine({
   const boxRef = useRef<unknown>(null);
   useEffect(() => {
     const element = boxRef.current as HTMLElement | null;
-    if (Platform.OS !== 'web' || !element?.addEventListener) return;
+    if (suppressed || Platform.OS !== 'web' || !element?.addEventListener) return;
     const onDown = (event: PointerEvent) => {
       if (event.button > 0) return;
       event.preventDefault();
@@ -530,7 +532,8 @@ function CommsLine({
     };
     element.addEventListener('pointerdown', onDown);
     return () => element.removeEventListener('pointerdown', onDown);
-  }, []);
+  }, [suppressed]);
+  if (suppressed) return null;
   const textStyle = [styles.commsText, vera ? styles.commsVeraText : null, boss ? styles.commsBossText : null, name === 'Narration' ? styles.commsNarration : null];
   return (
     // The whole box is the skip target. It is marked as UI, so the tap never steers or fires.
@@ -552,7 +555,7 @@ function CommsLine({
 }
 
 /** A boss or mini-boss pilot slides in on the left while they speak, like Vera. */
-function BossCutout({ portrait, active }: { portrait: string; active: boolean }) {
+function BossCutout({ portrait, active, suppressed }: { portrait: string; active: boolean; suppressed: boolean }) {
   const slide = useRef(new Animated.Value(-420)).current;
   const [shown, setShown] = useState(portrait);
   const [mounted, setMounted] = useState(active);
@@ -575,13 +578,13 @@ function BossCutout({ portrait, active }: { portrait: string; active: boolean })
   const source = bossPortrait(shown);
   if (!mounted || !source) return null;
   return (
-    <Animated.View pointerEvents="none" style={[styles.bossCutout, { transform: [{ translateX: slide }] }]}>
+    <Animated.View testID="boss-comms-portrait" pointerEvents="none" accessibilityElementsHidden={suppressed} importantForAccessibility={suppressed ? 'no-hide-descendants' : 'auto'} style={[styles.bossCutout, { display: suppressed ? 'none' : 'flex', transform: [{ translateX: slide }] }]}>
       <Image source={source} style={styles.bossCutoutImage} resizeMode="contain" accessibilityIgnoresInvertColors />
     </Animated.View>
   );
 }
 
-function VeraCutout({ mood, form, active }: { mood: VeraMood; form: number; active: boolean }) {
+function VeraCutout({ mood, form, active, suppressed }: { mood: VeraMood; form: number; active: boolean; suppressed: boolean }) {
   const slide = useRef(new Animated.Value(-420)).current;
   const [mounted, setMounted] = useState(active);
   const [face, setFace] = useState(mood);
@@ -617,7 +620,7 @@ function VeraCutout({ mood, form, active }: { mood: VeraMood; form: number; acti
   }, [active, slide]);
   if (!mounted) return null;
   return (
-    <Animated.View pointerEvents="none" style={[styles.veraCutout, { transform: [{ translateX: slide }] }]}>
+    <Animated.View testID="vera-comms-portrait" pointerEvents="none" accessibilityElementsHidden={suppressed} importantForAccessibility={suppressed ? 'no-hide-descendants' : 'auto'} style={[styles.veraCutout, { display: suppressed ? 'none' : 'flex', transform: [{ translateX: slide }] }]}>
       <Image source={veraPortrait(face, shape)} style={styles.veraCutoutImage} resizeMode="contain" accessibilityIgnoresInvertColors />
     </Animated.View>
   );

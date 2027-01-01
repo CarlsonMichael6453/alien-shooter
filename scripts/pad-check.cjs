@@ -554,6 +554,24 @@ async function main() {
     }
     await shot('16-campaign-play');
 
+    // A live Vera line cannot steal Start/pause or A/Resume. Use a deterministic held line
+    // in this isolated QA save so the actual controller event path is always exercised.
+    await page.evaluate(()=>window.__ALIEN__.apply(s=>{
+      s.commsText='Vera is waiting while you pause.';s.commsName='Vera';s.commsMood='neutral';
+      s.commsHold=true;s.hold=true;s.commsQueue=[];
+    }));
+    await page.getByRole('button',{name:'Skip message',exact:true}).waitFor();
+    const beforePause=await snap();
+    await tap('start');
+    await page.getByRole('button',{name:'Resume',exact:true}).waitFor();
+    ok('Vera cannot cover the pause controls', await page.getByRole('button',{name:'Skip message',exact:true}).count()===0 && !(await page.getByTestId('vera-comms-portrait').isVisible()));
+    ok('pause focus is on Resume over Vera', (await focused())==='Resume', String(await focused()));
+    await tap('south',60);
+    await page.getByRole('button',{name:'Skip message',exact:true}).waitFor();
+    const afterResume=await snap();
+    ok('A resumes over Vera without skipping or firing', afterResume.ui==='none' && afterResume.comms===beforePause.comms && afterResume.shotsFired===beforePause.shotsFired);
+
+
     // --- Phone: touch play is unchanged ----------------------------------------------------------------
     {
       const phone = await browser.newContext({ ...devices['iPhone 13'] });

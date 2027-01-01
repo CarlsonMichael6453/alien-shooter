@@ -15,6 +15,8 @@ const shot = async (page, name) => { if(out) await page.screenshot({path:path.jo
   const snap=()=>page.evaluate(()=>window.__ALIEN__.snapshot());
   await page.goto(root+'?debug=1',{waitUntil:'networkidle'});
   await btn('Endless').waitFor();
+  assert.match(await page.locator('body').innerText(),/KOIFLAME STUDIOS[\s\S]*AZHUREL/);
+  assert.doesNotMatch(await page.locator('body').innerText(),/STARFIGHTER|FLIGHT READY/i);
   await shot(page,'candidate-title');
   await btn('Settings').tap();
   await btn('Text speed instant').tap();
@@ -35,6 +37,51 @@ const shot = async (page, name) => { if(out) await page.screenshot({path:path.jo
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('alien-shooter:campaign-checkpoint')||'{}').kind==='breakout');
   await shot(page,'candidate-breakout');
   // Start a second, clean Cinder session through the supplied loopback QA route.
+  await page.goto(root+'?debug=1&sector=1',{waitUntil:'networkidle'});
+  await btn('Campaign').tap();
+  await page.waitForFunction(()=>window.__ALIEN__?.snapshot().mode==='playing');
+  // Actual Cinder opening has Vera's held dialogue on screen. Regression: pause menu owns input
+  // and visuals, even long enough that the line would otherwise automatically continue.
+  await btn('Skip message').waitFor();
+  await page.getByTestId('vera-comms-portrait').waitFor();
+  await shot(page,'candidate-vera-talking');
+  const active=await snap();assert.ok(active.comms);
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('alien-shooter:campaign-checkpoint')||'{}').kind==='sector');
+  const mark=await page.evaluate(()=>localStorage.getItem('alien-shooter:campaign-checkpoint'));
+  await btn('Pause').tap();
+  await btn('Resume').waitFor();
+  assert.equal(await btn('Skip message').count(),0);
+  assert.equal(await page.getByTestId('vera-comms-portrait').isVisible(),false);
+  await shot(page,'candidate-pause-over-vera');
+  await page.waitForTimeout(1000*(Math.min(14,Math.max(1.6,active.comms.length*.05))+.5));
+  const paused=await snap();assert.equal(paused.comms,active.comms);assert.equal(paused.shotsFired,active.shotsFired);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('alien-shooter:campaign-checkpoint')),mark);
+  await btn('Settings').tap();
+  await btn('Back').tap();
+  await btn('Resume').waitFor();
+  // Keyboard confirmation selects Resume, not the unavailable dialogue skip target.
+  await page.keyboard.press('Enter');
+  await btn('Skip message').waitFor();
+  await page.getByTestId('vera-comms-portrait').waitFor();
+  assert.equal((await snap()).comms,active.comms);
+  assert.equal((await snap()).shotsFired,active.shotsFired);
+  await btn('Pause').tap();
+  await btn('Quit to menu').tap();
+  await btn('Endless').waitFor();
+  assert.equal((await snap()).comms,'');
+  assert.equal((await snap()).shotsFired,0);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('alien-shooter:campaign-checkpoint')),mark);
+  // Existing New Campaign checkpoint confirmation after leaving must also be free of Vera.
+  await page.goto(root+'?debug=1',{waitUntil:'networkidle'});
+  await btn('Campaign').tap();
+  await btn('New Campaign').tap();
+  await btn('Start over').waitFor();
+  assert.equal(await page.getByTestId('vera-comms-portrait').isVisible(),false);
+  assert.equal(await btn('Skip message').count(),0);
+  await shot(page,'candidate-campaign-confirmation');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('alien-shooter:campaign-checkpoint')),mark);
+  // Start Cinder again for the existing assist-fire test.
   await page.goto(root+'?debug=1&sector=1',{waitUntil:'networkidle'});
   await btn('Campaign').tap();
   await page.waitForFunction(()=>window.__ALIEN__?.snapshot().mode==='playing');
@@ -65,6 +112,6 @@ const shot = async (page, name) => { if(out) await page.screenshot({path:path.jo
   await fail.getByRole('switch',{name:'Reduced effects'}).tap();
   await fail.getByText('Device storage unavailable. New progress or settings may not save.',{exact:true}).waitFor();
   await fail.close();
-  console.log('PASS 390x760 title and original-art prologue; instant speed; reduced effects; skip without firing; Cinder paired ally tracers; 320x568 injected save failure warning');
+  console.log('PASS 390x760 title and original-art prologue; instant speed; reduced effects; skip without firing; Cinder Vera pause/keyboard resume/quit/checkpoint confirmation; Cinder paired ally tracers; 320x568 injected save failure warning');
  } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

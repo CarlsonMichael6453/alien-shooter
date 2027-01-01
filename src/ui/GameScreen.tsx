@@ -695,7 +695,7 @@ export function GameScreen() {
         }
         if (state.commsText !== commsClock.current.text) {
           commsClock.current = { text: state.commsText, age: 0 };
-        } else if (state.commsText && (!messageRef.current.keep || !state.commsHold) && state.mode === 'playing') {
+        } else if (!frozen && !storyQuiet && state.commsText && (!messageRef.current.keep || !state.commsHold) && state.mode === 'playing') {
           // Barks play over live action, so they always time out, even with "keep messages" on.
           commsClock.current.age += Math.min(0.1, dt);
           if (commsClock.current.age >= messageSeconds(state.commsText, messageRef.current.speed)) {
@@ -764,7 +764,10 @@ export function GameScreen() {
   openUiRef.current = (next) => {
     uiRef.current = next;
     setUi(next);
-    if (next !== 'none') controlsRef.current.clearTransient();
+    if (next !== 'none') {
+      controlsRef.current.clearTransient();
+      triggerPulseRef.current = false;
+    }
   };
   const openUi = (next: UiMode, back?: UiMode) => {
     if (back !== undefined) returnRef.current = back;
@@ -904,7 +907,6 @@ export function GameScreen() {
               void saveAudio(storeRef.current, next);
             }}
             messages={messageUi}
-            systemReduceEffects={systemReduceEffects}
             onMessages={(patch) => {
               const next = { ...messageUi, ...patch };
               setMessageUi(next);
@@ -1015,7 +1017,7 @@ export function GameScreen() {
             }}
             onAdvanceComms={() => {
               const current = stateRef.current;
-              if (current) advanceComms(current);
+              if (current && uiRef.current === 'none' && !pausedRef.current) advanceComms(current);
             }}
             campaignUnlocked={TEST_BUILD_UNLOCK_CAMPAIGN || campaignIsOpen(profile.bestScore, campaignDev || entitlements.unlockAll)}
             testMode={testMode}
