@@ -9,6 +9,7 @@ This build contains 14 user-provided original tracks, including the quiet openin
 | Scene | Track |
 | --- | --- |
 | Title and hangar | Cosmic Frontier |
+| Opening archive, incoming transmission and Vera briefing | Mysterious Transmission (quiet mix) |
 | Breakout | Neon Breach |
 | Cinder Reach | Alien Forge |
 | Rosefall | Neon Bloom |
@@ -17,15 +18,16 @@ This build contains 14 user-provided original tracks, including the quiet openin
 | Hollow Drift | Search and Seize |
 | Rime Expanse | Frozen Velocity |
 | Umbral Deep | Sector Breach |
-| Regular bosses and mini-bosses | Abyssal Core |
+| Breakout, Cinder Reach, Tidehollow and Rime Expanse bosses and mini-bosses | Abyssal Core |
+| Rosefall, Hollow Drift and Umbral Deep bosses and mini-bosses | Nebula Overlord |
 | All seven stages of the Azhurel fight | Final Confrontation |
 | Closing credits | Quiet Horizons |
 
 The six sector tracks also follow their worlds in Endless and Daily. The final fight uses one continuous recording through its phase changes. Quiet Horizons plays once and may finish after the Main Menu button appears.
 
-The 12 supplied original Flow Music WAVs were converted to stereo AAC at 48 kHz and 192 kbps, matched to about −16 LUFS. Eleven looping cues skip low-level intros/outros and use a short circular overlap; most of each original recording remains intact. The credits track retains its ending. The web player fades between cue changes, keeping the finale continuous across phases. See docs/soundtrack-manifest.json for source/asset hashes, edit points and decode measurements. The game reads them from `assets/soundtrack`. The offline synth renderer still owns `assets/audio` and the generated effects manifest. Regenerating those files leaves the new tracks intact.
+The 14 supplied original Flow Music WAVs were converted to stereo AAC at 48 kHz and 192 kbps, matched to about −16 LUFS. Thirteen looping cues skip low-level intros/outros and use a short circular overlap; most of each original recording remains intact. The credits track retains its ending. The web player fades between cue changes, keeping the finale continuous across phases. See docs/soundtrack-manifest.json for source/asset hashes, edit points and decode measurements. The game reads them from `assets/soundtrack`. The offline synth renderer still owns `assets/audio` and the generated effects manifest. Regenerating those files leaves the new tracks intact.
 
-The source WAVs are not checked in. The original generated recordings (and provider generation/license records) remain with the owner. To reproducibly re-edit the files, compile scripts/encode-soundtrack-windows.cpp with MSVC C++17 and the Windows SDK Media Foundation libraries (mfplat, mfreadwrite, mfuuid, ole32); run scripts/prepare-soundtrack.cjs with the WAV master directory, a separate scratch directory, and the encoder executable. The manifest records the exact edit and output bytes. The actual browser checks run on an Expo web export with npm run test:soundtrack and Chrome (CHROME_PATH), in addition to unit tests. Physical phone playback and a by-ear musical review remain separate checks.
+The source WAVs are not checked in. The original generated recordings (and provider generation/license records) remain with the owner. To reproducibly re-edit the original 12 files, compile scripts/encode-soundtrack-windows.cpp with MSVC C++17 and the Windows SDK Media Foundation libraries (mfplat, mfreadwrite, mfuuid, ole32); run scripts/prepare-soundtrack.cjs with the WAV master directory, a separate scratch directory, and the encoder executable. The two added cues were edited with the same 216 ms circular overlap and encoded using FFmpeg AAC; their source hashes, edit points, decoded measurements and output hashes are recorded in the manifest. Preserve the two new manifest entries when using the original Windows preparation script. The manifest records the exact edit and output bytes. The actual browser checks run on an Expo web export with npm run test:soundtrack and Chrome (CHROME_PATH), in addition to unit tests. Physical phone playback and a by-ear musical review remain separate checks.
 
 ## Play
 

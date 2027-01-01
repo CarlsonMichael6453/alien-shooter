@@ -142,7 +142,7 @@ async function main() {
     await page.goto(base+'?debug=1');
     await button('Endless').tap();
     await check('alien-forge');
-    await page.evaluate(()=>window.__ALIEN__.apply(s=>{s.run.startWorld=1;s.wave=3;s.waveBreak=s.waveSpawned=0;s.score=425;s.enemies=[];}));
+    await page.evaluate(()=>window.__ALIEN__.apply(s=>{s.wave=8;s.waveBreak=.001;s.waveSpawned=0;s.score=425;s.enemies=[];}));
     await check('nebula-overlord');
     await page.evaluate(()=>{const m=window.testMedia[0];m.currentTime=m.duration-.25});
     await page.waitForFunction(()=>{const m=window.testMedia[0];return !m.paused&&m.currentTime>.02&&m.currentTime<2&&window.streamPeak()>1e-5});
