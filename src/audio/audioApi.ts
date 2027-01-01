@@ -12,6 +12,7 @@ export interface GameAudio {
   settings: AudioSettings;
   installUnlock(): void;
   unlock(): void;
+  musicNeedsGesture(): boolean;
   applySettings(next: AudioSettings): void;
   typeBlip(): void;
   shoot(shipId?: string): void;

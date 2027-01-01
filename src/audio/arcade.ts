@@ -4,7 +4,7 @@
  */
 import type { MusicPlace } from './audioApi';
 import type { StreamedScore } from './streamedScore';
-import { recordingFor } from './soundtrack';
+import { recordingFor, type Cue } from './soundtrack';
 import { drumKit, playDrum } from './drums';
 import { EFFECT_GAP, type EffectName, type EffectOptions } from './effects';
 import { TITLE_SCORE } from './scores';
@@ -128,6 +128,8 @@ class ArcadeAudio {
   private boss = false;
   private lastPew = -1;
   private unlocked = false;
+  private unlockInstalled = false;
+  private lastMusicCue: Cue | null = null;
   private laser: LaserBed | null = null;
   private thumpVoice: { master: GainNode; oscs: OscillatorNode[] } | null = null;
   /** One trim gain per shot sound, so every ship fires at the same loudness. */
@@ -135,36 +137,52 @@ class ArcadeAudio {
   private effectAt: Partial<Record<EffectName | 'bossBlast', number>> = {};
 
   installUnlock(): void {
-    if (typeof window === 'undefined') return;
-    const unlock = () => {
-      this.unlock();
+    if (typeof window === 'undefined' || this.unlockInstalled) return;
+    this.unlockInstalled = true;
+    const unlock = (event: Event) => {
+      if (event.isTrusted) this.unlock();
     };
-    window.addEventListener('pointerdown', unlock, { capture: true });
-    window.addEventListener('touchstart', unlock, { capture: true });
-    // Phones only let a page start sound when a finger lifts (touchend, pointerup, click),
-    // so listen for those too: a touch that only lands may not wake the audio.
+    // Mouse-down is a valid activation, but touch-down is not on iOS. Starting a
+    // pending play there can consume the lift's retry before the first rejection arrives.
+    window.addEventListener('pointerdown', event => {
+      if (event.pointerType === 'mouse') unlock(event);
+    }, { capture: true });
     window.addEventListener('touchend', unlock, { capture: true });
     window.addEventListener('pointerup', unlock, { capture: true });
     window.addEventListener('click', unlock, { capture: true });
-    window.addEventListener('keydown', unlock);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.pauseMusic(); });
+    // Capture before game navigation swallows Enter/Space; never consume the key.
+    window.addEventListener('keydown', unlock, { capture: true });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.pauseMusic();
+      else if (this.unlocked) this.unlock();
+    });
     window.addEventListener('pagehide', () => this.pauseMusic());
+  }
+
+  musicNeedsGesture(): boolean {
+    return this.settings.musicOn && this.settings.music > 0 &&
+      (!this.unlocked || this.ctx?.state !== 'running' || this.recordings?.needsGesture() === true);
   }
 
   unlock(): void {
     try {
+      if (typeof document !== 'undefined' && document.hidden) return;
       const ctx = this.ensure();
       if (!ctx) return;
       // iOS Safari also reports 'interrupted' after a call or a trip to the home screen.
       if ((ctx.state as string) !== 'running') void ctx.resume().catch(() => {});
       this.unlocked = true;
+      // Restore the exact requested cue inside this activation even after the score watchdog
+      // cleared its pending request or a muted menu was waiting to be enabled.
       if (this.musicGain) this.recordings?.unlock(ctx, this.musicGain);
+      if (this.lastMusicCue && this.settings.musicOn && this.settings.music > 0) this.recordings?.tick(this.lastMusicCue);
     } catch {
       // iOS only allows AudioContext from a gesture, and may still throw. Ignore it.
     }
   }
 
   applySettings(next: AudioSettings): void {
+    const wasEnabled = this.settings.musicOn && this.settings.music > 0;
     this.settings = {
       music: clamp01(next.music),
       sfx: clamp01(next.sfx),
@@ -173,6 +191,9 @@ class ArcadeAudio {
       vibrate: next.vibrate,
     };
     this.pushGains();
+    // The setting change is itself a valid gesture. Don't defer a muted-to-on
+    // stream start to the next animation frame, after iOS's activation expires.
+    if (!wasEnabled && this.settings.musicOn && this.settings.music > 0 && this.lastMusicCue) this.unlock();
   }
 
   private ensure(): AudioContext | null {
@@ -223,7 +244,7 @@ class ArcadeAudio {
 
   private pushGains(): void {
     this.recordings?.volume(this.settings.music);
-    if (!this.settings.musicOn || this.settings.music === 0) this.pauseMusic();
+    if (!this.settings.musicOn || this.settings.music === 0) this.recordings?.pause();
     const music = this.settings.musicOn ? this.settings.music * 0.18 : 0;
     const sfx = this.settings.sfxOn ? this.settings.sfx * 0.35 : 0;
     const now = this.ctx?.currentTime ?? 0;
@@ -525,11 +546,13 @@ class ArcadeAudio {
   }
 
   pauseMusic(): void {
+    this.lastMusicCue = null;
     this.recordings?.pause();
   }
 
   /** Story screens stay quiet. The next run starts its theme at the first beat. */
   rest(): void {
+    this.lastMusicCue = null;
     this.recordings?.rest();
     this.ship = '';
     this.world = '';
@@ -602,8 +625,10 @@ class ArcadeAudio {
   /** Worlds play their song (boss fights their boss music), the menus the title theme, the end the credits. */
   tickMusic(shipId: string, boss: boolean, world: MusicPlace = null): void {
     try {
+      if (typeof document !== 'undefined' && document.hidden) { this.pauseMusic(); return; }
+      this.lastMusicCue = recordingFor(boss, world);
       if (!this.settings.musicOn || this.settings.music === 0) return;
-      if (this.recordings?.tick(recordingFor(boss, world))) return;
+      if (this.recordings?.tick(this.lastMusicCue)) return;
       if (world === 'prologue') return; // no unrelated synth fallback during a quiet transmission
       if (world === CREDITS_ID) this.tickCreditsMusic();
       else if (world === TITLE_ID) this.tickSong(TITLE_ID, TITLE_SCORE, false);

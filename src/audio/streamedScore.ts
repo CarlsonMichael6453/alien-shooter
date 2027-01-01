@@ -24,6 +24,9 @@ export class StreamedScore {
 
   constructor(private readonly url: (cue: Cue) => string) {}
 
+  /** Only request a gesture when a stream awaits its first successful start or browser permission. */
+  needsGesture(): boolean { return !this.media || this.blocked; }
+
   /** Called inside the game's existing pointer, touch and keyboard gesture listeners. */
   unlock(ctx: AudioContext, bus: GainNode): void {
     if (typeof Audio === 'undefined') return;
@@ -61,6 +64,9 @@ export class StreamedScore {
       this.volume(this.level);
     }
     this.blocked = false;
+    // A rejected/pending play on touch-down must not swallow the subsequent valid lift.
+    // Retry only a paused element; never restart an already playing or loading stream.
+    if (this.playing && this.media.paused && !this.transition) this.playing = false;
     this.start();
   }
 

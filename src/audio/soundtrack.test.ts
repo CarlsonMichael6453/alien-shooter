@@ -110,13 +110,16 @@ test('one stream handles repeated ticks, pause, gesture retry, transitions and a
     Object.assign(globalThis, globals);
     const unlock = () => score.unlock({} as AudioContext, {} as GainNode);
     score.tick('title');
+    assert.equal(score.needsGesture(), true);
     unlock();
     await Promise.resolve();
+    assert.equal(score.needsGesture(), true);
     score.tick('title');
     assert.equal(plays, 1);
     unlock();
     for (let i=0;i<120;i++) score.tick('title');
     assert.equal(plays, 2);
+    assert.equal(score.needsGesture(), false);
     score.pause();
     assert.ok(media.paused);
     score.tick('title');
@@ -134,6 +137,46 @@ test('one stream handles repeated ticks, pause, gesture retry, transitions and a
     globals.document.hidden = true;
     score.tick('credits');
     assert.ok(media.paused);
+  } finally {
+    score.rest();
+    for (const key of Object.keys(globals)) {
+      if (before[key]) Object.defineProperty(globalThis, key, before[key]);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
+});
+
+
+test('a paused pending play cannot consume a later valid gesture or duplicate playback', async () => {
+  let plays = 0, rejectEarly!: (error: Error) => void;
+  const media = {
+    paused: true, volume: 1, loop: true, ended: false, src: '',
+    pause() { this.paused = true; },
+    play() {
+      ++plays;
+      if (plays === 1) return new Promise<void>((_, reject) => { rejectEarly = reject; });
+      this.paused = false;
+      return Promise.resolve();
+    },
+  };
+  const before = Object.getOwnPropertyDescriptors(globalThis);
+  const globals = { Audio: function() { return media; }, location: {protocol:'file:'}, document:{hidden:false} };
+  const score = new StreamedScore(cue => tracks[cue]);
+  try {
+    Object.assign(globalThis, globals);
+    const unlock = () => score.unlock({} as AudioContext, {} as GainNode);
+    score.tick('title');
+    unlock();
+    assert.equal(plays, 1);
+    // Browser still reports the media paused, so lift/click may grant the first valid play.
+    unlock();
+    assert.equal(plays, 2);
+    rejectEarly(Object.assign(new Error('old blocked attempt'), { name: 'NotAllowedError' }));
+    await Promise.resolve();
+    unlock();
+    score.tick('title');
+    assert.equal(plays, 2, 'later click/tick must not restart the same stream');
+    assert.equal(score.needsGesture(), false);
   } finally {
     score.rest();
     for (const key of Object.keys(globals)) {

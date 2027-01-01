@@ -153,6 +153,8 @@ class NativeAudio implements GameAudio {
     this.start();
   }
 
+  musicNeedsGesture(): boolean { return false; }
+
   applySettings(next: AudioSettings): void {
     this.settings = parseAudioSettings(JSON.stringify(next));
     this.start();

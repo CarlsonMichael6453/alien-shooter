@@ -31,6 +31,8 @@ function markUi(node: unknown): void {
 
 export function MainMenu({
   onPlay,
+  soundPrompt = false,
+  onEnableSound,
   onPractice,
   practiceWave,
   onCampaign,
@@ -52,6 +54,8 @@ export function MainMenu({
   /** Consecutive local days with a finished daily run; 0 hides the flame. */
   dailyStreak?: number;
   onPlay: () => void;
+  soundPrompt?: boolean;
+  onEnableSound?: () => void;
   onPractice: () => void;
   practiceWave: number | null;
   onCampaign: () => void;
@@ -71,14 +75,21 @@ export function MainMenu({
   return (
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.wrap, { paddingTop: Math.max(18, insets.top), paddingBottom: Math.max(height < 720 ? 18 : 84, insets.bottom) }]}>
       <CardScroll style={styles.card} onLayout={(event) => setCardWidth(event.nativeEvent.layout.width)} footer={
-        <View style={styles.footer}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={onSettings} style={styles.footerHit}>
-            <Text style={styles.footerLink}>Settings</Text>
-          </Pressable>
-          <Text style={styles.footerDot}>·</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Privacy" onPress={onPrivacy} style={styles.footerHit}>
-            <Text style={styles.footerLink}>Privacy</Text>
-          </Pressable>
+        <View>
+          <View style={styles.footer}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={onSettings} style={styles.footerHit}>
+              <Text style={styles.footerLink}>Settings</Text>
+            </Pressable>
+            <Text style={styles.footerDot}>·</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Privacy" onPress={onPrivacy} style={styles.footerHit}>
+              <Text style={styles.footerLink}>Privacy</Text>
+            </Pressable>
+          </View>
+          {soundPrompt ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Tap to enable sound" onPress={onEnableSound} style={styles.soundHit}>
+              <Text style={styles.soundPrompt}>Tap to enable sound</Text>
+            </Pressable>
+          ) : null}
         </View>
       }>
         <View style={styles.titlePanel}>
@@ -491,6 +502,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 8,
   },
+  soundHit: { minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: -5 },
+  soundPrompt: { color: '#8ED5DF', fontSize: 12, fontWeight: '600' },
   footerLink: {
     color: '#9BB0C9',
     fontSize: 13,
