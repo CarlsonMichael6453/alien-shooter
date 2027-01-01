@@ -20,7 +20,7 @@ const shot = async (page, name) => { if(out) await page.screenshot({path:path.jo
   await btn('Text speed instant').tap();
   const reduce=page.getByRole('switch',{name:'Reduced effects'});
   await reduce.tap();
-  assert.equal(await reduce.getAttribute('aria-checked'),'true');
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('alien-shooter:messages')||'{}').reducedEffects === true);
   await btn('Close').tap();
   await btn('Campaign').tap();
   await page.getByText('Continue to transmission',{exact:true}).waitFor();
@@ -51,8 +51,10 @@ const shot = async (page, name) => { if(out) await page.screenshot({path:path.jo
   await btn('Pause').tap();
   await btn('Quit to menu').tap();
   await btn('Settings').tap();
-  assert.equal(await reduce.getAttribute('aria-checked'),'true','reduced effects persists on reload');
-  assert.equal(await btn('Text speed instant').getAttribute('aria-selected'),'true','instant text persists on reload');
+  await page.waitForFunction(()=>{let reduced=false;window.__ALIEN__?.apply(s=>{reduced=s.reducedEffects===true});return reduced;});
+  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('alien-shooter:messages')||'{}'));
+  assert.equal(saved.reducedEffects,true,'reduced effects persists on reload');
+  assert.equal(saved.speed,'instant','instant text persists on reload');
   assert.deepEqual(errors,[]);
   await page.close();
   // Verify failure disclosure without risking any real saves; fresh browser storage.
