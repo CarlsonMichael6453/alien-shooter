@@ -89,6 +89,22 @@ jobs:
           fi
           PAD_URL='http://127.0.0.1:4176/alien-shooter/?debug=1' npm run test:pad
 
+      - name: Isolated polish review check
+        if: github.event_name == 'pull_request'
+        run: |
+          export CHROME_PATH=$(command -v google-chrome || echo /opt/google/chrome/chrome)
+          export POLISH_URL=http://127.0.0.1:4176/alien-shooter/
+          mkdir -p /tmp/azhurel-polish-captures
+          ARTIFACTS_DIR=/tmp/azhurel-polish-captures node scripts/polish-check.cjs
+
+      - name: Store polish captures
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: polish-review-captures
+          path: /tmp/azhurel-polish-captures
+          if-no-files-found: error
+
       - name: Upload web export
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4

@@ -15,8 +15,6 @@ import { FitTitle } from './FitTitle';
 import { Flame, TierBadge } from './StreakArt';
 import { TIERS } from '../leaderboard/dailyStreak';
 import type { Profile } from './profile';
-import type { InputFamily } from '../input/padMap';
-import { menuBody } from '../input/hints';
 import { FEEDBACK_EMAIL, PRIVACY_URL, PUBLISHER } from '../config';
 
 function markShip(node: unknown, selected: boolean): void {
@@ -32,7 +30,6 @@ function markUi(node: unknown): void {
 }
 
 export function MainMenu({
-  input,
   onPlay,
   onPractice,
   practiceWave,
@@ -54,8 +51,6 @@ export function MainMenu({
   dailyName?: string;
   /** Consecutive local days with a finished daily run; 0 hides the flame. */
   dailyStreak?: number;
-  /** Keyboard or controller family when one is the active input; null for touch and mouse. */
-  input?: InputFamily | null;
   onPlay: () => void;
   onPractice: () => void;
   practiceWave: number | null;
@@ -86,9 +81,11 @@ export function MainMenu({
           </Pressable>
         </View>
       }>
-        <Text numberOfLines={1} style={[styles.title, titleSize < 40 ? { fontSize: titleSize, lineHeight: titleSize + 2 } : null]}>AZHUREL</Text>
+        <View style={styles.titlePanel}>
+          <Text style={styles.titleKicker}>KOIFLAME STUDIOS</Text>
+          <Text numberOfLines={1} style={[styles.title, titleSize < 40 ? { fontSize: titleSize, lineHeight: titleSize + 2 } : null]}>AZHUREL</Text>
+        </View>
         <Text style={styles.best}>{menuBestLabel(bestScore)}</Text>
-        <Text style={styles.body}>{menuBody(input ?? null)}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Endless" onPress={onPlay} style={styles.primary}>
           <Text style={styles.primaryText}>ENDLESS</Text>
         </Pressable>
@@ -504,6 +501,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   scrim: {
+    // Modal menus must always sit above gameplay, HUD and communication portraits.
+    zIndex: 60,
     backgroundColor: 'rgba(4, 8, 16, 0.72)',
   },
   card: {
@@ -522,13 +521,19 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 2,
   },
+  titlePanel: { marginBottom: 8, paddingTop: 3 },
+  titleKicker: { color: '#8ED5DF', fontSize: 9, fontWeight: '800', letterSpacing: 1.45 },
   title: {
     color: '#F4FBFF',
     fontSize: 40,
     lineHeight: 42,
-    fontWeight: '800',
-    marginTop: 6,
-    marginBottom: 8,
+    fontWeight: '900',
+    letterSpacing: 1.2,
+    textShadowColor: 'rgba(64,192,225,0.52)',
+    textShadowOffset: {width: 0, height: 0},
+    textShadowRadius: 12,
+    marginTop: 4,
+    marginBottom: 5,
   },
   menuTitle: {
     color: '#F4FBFF',

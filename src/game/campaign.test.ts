@@ -594,7 +594,7 @@ describe('campaign mode', () => {
     beginFinale(state);
     assert.equal(state.campaignStage, 'finale');
     assert.match(state.commsText, /Prism Engine/);
-    assert.deepEqual(parseCampaign('{"sector":4,"cleared":true}'), { sector: 4, cleared: true, breakout: true, finale: true, belt: true });
+    assert.deepEqual(parseCampaign('{"sector":4,"cleared":true}'), { sector: 4, cleared: true, breakout: true, finale: true, veraRevealed: true, belt: true });
     assert.equal(parseCampaign('nope').sector, 0);
   });
 
@@ -696,6 +696,12 @@ describe('campaign mode', () => {
         state.enemies[0].y = 200;
         state.enemyBullets = [];
         tickCampaign(state, 0.05);
+        const emitted = state.bullets.slice(before);
+        if (emitted.length) {
+          assert.equal(emitted.length, 2);
+          assert.ok(emitted.every(shot => shot.veraAssist && shot.tint === '#53E5CF'));
+          assert.equal(state.veraCooldown, 1.4);
+        }
         shots += Math.max(0, state.bullets.length - before);
         state.bullets = [];
       }

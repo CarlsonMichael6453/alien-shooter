@@ -133,7 +133,7 @@ async function main() {
     ok('focus ring appears on the first menu button', (await focused()) === 'Endless', String(await focused()));
     ok('connect notice is shown', (await bodyText()).includes('Xbox controller connected'));
     ok('menu prompts show Xbox buttons', /Select/.test(await bodyText()) && /\bA\b/.test(await bodyText()));
-    ok('menu copy matches the controller', (await bodyText()).includes('Left stick to move. Hold RT to fire'));
+    ok('menu leaves gameplay control explanations to tutorial and Settings', !(await bodyText()).includes('Left stick to move. Hold RT to fire'));
     await shot('02-menu-pad');
 
     // --- Menu navigation ------------------------------------------------------------------------
@@ -211,7 +211,7 @@ async function main() {
     ok('can reach Campaign', await goTo('Campaign'));
     await tap('south');
     await page.waitForTimeout(400);
-    ok('first visit opens the story', (await focused()) === 'Skip intro', String(await focused()));
+    ok('first visit opens the story', ['Reveal full text','Continue to transmission'].includes(await focused()), String(await focused()));
     await tap('east');
     await page.waitForTimeout(250);
     ok('B leaves the intro', await page.getByRole('button', { name: 'Endless' }).isVisible());
@@ -527,7 +527,7 @@ async function main() {
     ok('campaign map lists New Campaign first', (await focused()) === 'New Campaign', String(await focused()));
     await tap('south');
     await page.waitForTimeout(500);
-    ok('New Campaign opens the intro', /skip intro/i.test(await page.evaluate(() => Array.from(document.querySelectorAll('[aria-label]')).map((n) => n.getAttribute('aria-label')).join('|'))));
+    ok('New Campaign opens the intro', await page.getByRole('button', { name: /^(Reveal full text|Continue to transmission)$/ }).isVisible());
     let started = false;
     for (let i = 0; i < 60 && !started; i += 1) {
       await tap('south', 60);
@@ -554,6 +554,24 @@ async function main() {
     }
     await shot('16-campaign-play');
 
+    // A live Vera line cannot steal Start/pause or A/Resume. Use a deterministic held line
+    // in this isolated QA save so the actual controller event path is always exercised.
+    await page.evaluate(()=>window.__ALIEN__.apply(s=>{
+      s.commsText='Vera is waiting while you pause.';s.commsName='Vera';s.commsMood='neutral';
+      s.commsHold=true;s.hold=true;s.commsQueue=[];
+    }));
+    await page.getByRole('button',{name:'Skip message',exact:true}).waitFor();
+    const beforePause=await snap();
+    await tap('start');
+    await page.getByRole('button',{name:'Resume',exact:true}).waitFor();
+    ok('Vera cannot cover the pause controls', await page.getByRole('button',{name:'Skip message',exact:true}).count()===0 && !(await page.getByTestId('vera-comms-portrait').isVisible()));
+    ok('pause focus is on Resume over Vera', (await focused())==='Resume', String(await focused()));
+    await tap('south',60);
+    await page.getByRole('button',{name:'Skip message',exact:true}).waitFor();
+    const afterResume=await snap();
+    ok('A resumes over Vera without skipping or firing', afterResume.ui==='none' && afterResume.comms===beforePause.comms && afterResume.shotsFired===beforePause.shotsFired);
+
+
     // --- Phone: touch play is unchanged ----------------------------------------------------------------
     {
       const phone = await browser.newContext({ ...devices['iPhone 13'] });
@@ -566,7 +584,7 @@ async function main() {
       await p.waitForFunction(() => window.__ALIEN__ && window.__ALIEN__.snapshot().width > 0);
       await p.waitForTimeout(300);
       const text = await p.evaluate(() => document.body.innerText);
-      ok('phone menu keeps the touch copy', text.includes('Drag to move. Hold the fire button. Pick up a power-up, then tap it.'));
+      ok('phone menu does not repeat the touch tutorial', !text.includes('Drag to move. Hold the fire button. Pick up a power-up, then tap it.'));
       ok('phone shows no button prompts', !/Select|D-pad|Enter/.test(text.replace(/Settings/g, '')));
       ok('phone has no focus ring', (await p.evaluate(() => document.querySelector('[data-pad-focus]'))) === null);
       await p.evaluate(() => window.__ALIEN__.apply((state) => { state.mode = 'playing'; state.time = 0; state.lives = 99; state.enemies = []; state.spawnCooldown = 9999; state.inventory = ['rapid', 'shield', 'warp']; }));
@@ -599,7 +617,7 @@ async function main() {
       await tap('south');
       await page.waitForTimeout(250);
       const text = await bodyText();
-      ok(`${label} pad shows its own prompts`, text.includes(expect) && text.toLowerCase().includes(label.toLowerCase()), text.slice(0, 80));
+      ok(`${label} pad shows its own connection notice and menu prompts`, /Select/.test(text) && text.toLowerCase().includes(label.toLowerCase()), text.slice(0, 100));
       if (label === 'PlayStation') await shot('14-menu-playstation');
       if (label === 'Switch') await shot('15-menu-switch');
     }

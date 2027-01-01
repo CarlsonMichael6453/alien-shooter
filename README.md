@@ -4,36 +4,38 @@ A portrait arcade shooter with a story campaign, six looping worlds in Endless a
 
 ## Original soundtrack
 
-This build adds 12 tracks to the game. The existing music slider controls them independently of sound effects. On the web, tap or press a key to enable sound.
+This build contains 14 user-provided original tracks, including the quiet opening transmission and an alternate regular boss theme. The existing music slider controls them independently of sound effects. On the web, tap or press a key to enable sound.
 
 | Scene | Track |
 | --- | --- |
 | Title and hangar | Cosmic Frontier |
+| Opening archive, incoming transmission and Vera briefing | Mysterious Transmission (quiet mix) |
 | Breakout | Neon Breach |
 | Cinder Reach | Alien Forge |
 | Rosefall | Neon Bloom |
 | Tidehollow | Abyssal Current |
 | The Shatter Belt | Asteroid Drift |
-| Hollow Drift | Search and Seize |
+| Hollow Drift | Hollow Drift |
 | Rime Expanse | Frozen Velocity |
 | Umbral Deep | Sector Breach |
-| Regular bosses and mini-bosses | Abyssal Core |
+| Breakout, Cinder Reach, Tidehollow and Rime Expanse bosses and mini-bosses | Abyssal Core |
+| Rosefall, Hollow Drift and Umbral Deep bosses and mini-bosses | Nebula Overlord |
 | All seven stages of the Azhurel fight | Final Confrontation |
 | Closing credits | Quiet Horizons |
 
 The six sector tracks also follow their worlds in Endless and Daily. The final fight uses one continuous recording through its phase changes. Quiet Horizons plays once and may finish after the Main Menu button appears.
 
-The 12 supplied original Flow Music WAVs were converted to stereo AAC at 48 kHz and 192 kbps, matched to about −16 LUFS. Eleven looping cues skip low-level intros/outros and use a short circular overlap; most of each original recording remains intact. The credits track retains its ending. The web player fades between cue changes, keeping the finale continuous across phases. See docs/soundtrack-manifest.json for source/asset hashes, edit points and decode measurements. The game reads them from `assets/soundtrack`. The offline synth renderer still owns `assets/audio` and the generated effects manifest. Regenerating those files leaves the new tracks intact.
+The 14 active, owner-supplied Flow Music WAVs were converted to stereo AAC at 48 kHz and 192 kbps, matched to about −16 LUFS. Thirteen looping cues skip low-level intros/outros and use a short circular overlap; most of each original recording remains intact. The credits track retains its ending. The web player fades between cue changes, keeping the finale continuous across phases. See docs/soundtrack-manifest.json for source/asset hashes, edit points and decode measurements. The game reads them from `assets/soundtrack`. The offline synth renderer still owns `assets/audio` and the generated effects manifest. Regenerating those files leaves the new tracks intact.
 
-The source WAVs are not checked in. The original generated recordings (and provider generation/license records) remain with the owner. To reproducibly re-edit the files, compile scripts/encode-soundtrack-windows.cpp with MSVC C++17 and the Windows SDK Media Foundation libraries (mfplat, mfreadwrite, mfuuid, ole32); run scripts/prepare-soundtrack.cjs with the WAV master directory, a separate scratch directory, and the encoder executable. The manifest records the exact edit and output bytes. The actual browser checks run on an Expo web export with npm run test:soundtrack and Chrome (CHROME_PATH), in addition to unit tests. Physical phone playback and a by-ear musical review remain separate checks.
+The source WAVs are not checked in. The original generated recordings (and provider generation/license records) remain with the owner. To reproducibly re-edit the 12 base scene recordings, compile scripts/encode-soundtrack-windows.cpp with MSVC C++17 and the Windows SDK Media Foundation libraries (mfplat, mfreadwrite, mfuuid, ole32); run scripts/prepare-soundtrack.cjs with the WAV master directory, a separate scratch directory, and the encoder executable. The two added cues and the replacement Hollow Drift recording were edited with the same 216 ms circular overlap and encoded using FFmpeg AAC; their source hashes, edit points, decoded measurements and output hashes are recorded in the manifest. Preserve the two added cue entries and the retired Search and Seize provenance when using the Windows preparation script. Search and Seize is no longer bundled in this review; its original recording remains unchanged in the repository assets and Git history, and the attribution is preserved in the manifest. The manifest records the exact edit and output bytes. The actual browser checks run on an Expo web export with npm run test:soundtrack and Chrome (CHROME_PATH), in addition to unit tests. Physical phone playback and a by-ear musical review remain separate checks.
 
 ## Play
 
 - Drag to move. Hold the fire button to shoot and lift to stop. A second finger can hold fire while you steer. Use Settings to swap sides, use a joystick, edit the HUD or move the buttons. Press Pause to take a break. On a computer use WASD or arrow keys, Space to fire, and 1–3 for power-ups. Menus also support keyboard and controller navigation.
 - Regular Endless starts with 200 rounds. Collect boxes worth 50, 100 or 200 rounds. Once doubled, those refills give 100, 200 or 400. At 30 rounds or fewer a halo marks the nearest visible refill in regular Endless and boss practice. Daily has its own rules.
-- Collect a power-up, then tap the stored icon when you need it. The first regular run walks through steering, lining up a shot, firing, refilling and using a power-up. Replay tutorial is in Settings.
+- Collect a power-up, then tap the stored icon when you need it. The first playable run in any mode walks through steering, lining up a shot, firing, refilling (when required) and using a power-up. It does not repeat on later runs; Settings offers controls and explicit Replay tutorial.
 - Each Endless world has a mini-boss on the third wave and a boss on the sixth. The next loop starts after wave 36. Boss practice becomes available when you encounter a boss in ordinary Endless. Practice starts with a fresh loadout, ends after the fight and saves no score, streak or unlock.
-- Daily gives every pilot the same seed, rule set, opening world, drop stream and upgrade choices for a given date. Ship perks and tutorial pickups are disabled. The attempt stays on the date it started. A retry after local midnight uses the new challenge.
+- Daily gives every pilot the same seed, rule set, opening world, drop stream and upgrade choices for a given date. Ship perks and injected tutorial pickups are disabled; first-run guidance observes normal activity. The attempt stays on the date it started. A retry after local midnight uses the new challenge.
 - Campaign opens with the story and Breakout on a fresh save. Continue resumes the last checkpoint. Each of six sectors saves at the start, after the mini-boss and before the boss. The asteroid belt and all seven finale stages have checkpoints too. A loss at a sector boss or finale stage eases that encounter. Starting over replaces the checkpoint and keeps unlocked destinations.
 
 | Ship | Earn with either mark | Endless perk |

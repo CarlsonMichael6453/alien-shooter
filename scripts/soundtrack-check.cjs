@@ -4,7 +4,7 @@
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
 const base = process.env.SOUNDTRACK_URL || 'http://127.0.0.1:4176/alien-shooter/';
-const targets = ['neon-breach','alien-forge','neon-bloom','abyssal-current','asteroid-drift','search-and-seize','frozen-velocity','sector-breach','final-confrontation','quiet-horizons'];
+const targets = ['neon-breach','alien-forge','neon-bloom','abyssal-current','asteroid-drift','hollow-drift','frozen-velocity','sector-breach','final-confrontation','quiet-horizons'];
 const sectors = ['breakout','1','2','3','asteroids','4','5','6','finale','credits'];
 
 async function main() {
@@ -62,6 +62,38 @@ async function main() {
     await button('Unmute SFX').click();
     await button('Mute SFX').waitFor();
     await page.keyboard.press('Escape');
+    // Open from the unchanged menu; keep the same player/playhead through every page.
+    await button('Campaign').tap();
+    await button('Reveal full text').waitFor();
+    await check('mysterious-transmission');
+    await button('Reveal full text').tap();
+    const storyStart=await page.evaluate(()=>window.testMedia[0].currentTime);
+    await button('Continue to transmission').tap();
+    await button('Reveal full message').waitFor();
+    await check('mysterious-transmission');
+    assert.ok(await page.evaluate(t=>window.testMedia[0].currentTime>=t,storyStart),'intro → signal → Vera retains the playhead');
+    assert.equal(await page.evaluate(()=>window.__ALIEN__.snapshot().shotsFired),0);
+    // Prologue wrap while reading; actual media signal survives wrapping.
+    await page.evaluate(()=>{const m=window.testMedia[0];m.currentTime=m.duration-.25});
+    await page.waitForFunction(()=>{const m=window.testMedia[0];return !m.paused&&m.currentTime>.02&&m.currentTime<2&&window.streamPeak()>1e-5});
+    await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'))});
+    await page.waitForFunction(()=>window.testMedia[0].paused);
+    await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))});
+    await check('mysterious-transmission');
+    for(let i=0;i<4;i++){
+      const reveal=button('Reveal full message');
+      if(await reveal.isVisible())await reveal.tap();
+      const next=button(i<3?'Continue':'To the ship');
+      await next.waitFor();
+      await check('mysterious-transmission');
+      await next.tap();
+    }
+    await check('neon-breach');
+    assert.equal(await page.evaluate(()=>window.__ALIEN__.snapshot().shotsFired),0,'story actions do not shoot into gameplay');
+    await button('Pause').tap();
+    await button('Quit to menu').tap();
+    await check('cosmic-frontier');
+    console.log('PASS opening continuity, loop, visibility pause/resume, reveal/continue/to-ship labels and no-shot launch');
     await button('Endless').tap();
     await check('alien-forge');
     await page.evaluate(()=>{const media=window.testMedia[0];media.currentTime=media.duration-.25});
@@ -100,14 +132,32 @@ async function main() {
       await page.keyboard.press('Shift');
       await page.getByRole('button',{name:/campaign/i}).first().tap();
       await check(targets[i]);
+      if(targets[i]==='hollow-drift'){
+        await page.evaluate(()=>{const m=window.testMedia[0];m.currentTime=m.duration-.25});
+        await page.waitForFunction(()=>{const m=window.testMedia[0];return !m.paused&&m.currentTime>.02&&m.currentTime<2&&window.streamPeak()>1e-5});
+        assert.equal(await page.evaluate(()=>window.testMedia.some(m=>m.currentSrc.includes('search-and-seize'))),false);
+        console.log('PASS Hollow Drift replacement loops with real audio output');
+      }
     }
     await page.goto(base+'?debug=1');
     await button('Endless').tap();
     await check('alien-forge');
     await page.evaluate(()=>window.__ALIEN__.apply(s=>{s.wave=3;s.waveBreak=s.waveSpawned=0;s.score=425;s.enemies=[];}));
     await check('abyssal-core');
+    // The same real boss-spawn entry point in another regular sector.
+    await page.goto(base+'?debug=1');
+    await button('Endless').tap();
+    await check('alien-forge');
+    await page.evaluate(()=>window.__ALIEN__.apply(s=>{s.wave=8;s.waveBreak=.001;s.waveSpawned=0;s.score=425;s.enemies=[];}));
+    await check('nebula-overlord');
+    await page.evaluate(()=>{const m=window.testMedia[0];m.currentTime=m.duration-.25});
+    await page.waitForFunction(()=>{const m=window.testMedia[0];return !m.paused&&m.currentTime>.02&&m.currentTime<2&&window.streamPeak()>1e-5});
+    await button('Pause').tap();
+    await page.waitForFunction(()=>window.testMedia[0].paused);
+    await button('Resume').tap();
+    await check('nebula-overlord');
     assert.deepEqual(errors,[]);
-    console.log('All 12 real AAC cues passed with no browser errors.');
+    console.log('All 14 real AAC cues passed with no browser errors.');
   }finally{await browser.close()}
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

@@ -43,7 +43,7 @@ export function tutorialLine(cue: 'move' | 'fire' | 'power', family: InputFamily
     : { title: `Press ${p.slots[0]}, ${p.slots[1]} or ${p.slots[2]} to use a power-up`, detail: 'Left to right across the slots' };
 }
 
-/** Body line for the main menu, by input family. */
+/** Controls reference in Settings, by input family. */
 export function menuBody(family: InputFamily | null): string {
   if (family === null) return 'Drag to move. Hold the fire button. Pick up a power-up, then tap it.';
   const p = promptsFor(family);

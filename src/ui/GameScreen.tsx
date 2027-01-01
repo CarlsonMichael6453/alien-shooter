@@ -3,10 +3,12 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   AppState,
   BackHandler,
   Platform,
   StyleSheet,
+  Text,
   View,
   useWindowDimensions,
   type GestureResponderEvent,
@@ -71,7 +73,9 @@ import { loadRatingMemory, recordDeath, rememberRatingChoice, saveRatingMemory, 
 import {
   FRESH_TUTORIAL,
   TUTORIAL_POWER_DELAY,
-  advanceTutorial,
+  advanceFirstRunTutorial,
+  migrateTutorial,
+  replayTutorial,
   freshSession,
   loadTutorial,
   sameProgress,
@@ -162,7 +166,26 @@ export function GameScreen() {
   const triggerPulseRef = useRef(false);
   const hudRef = useRef(INITIAL_HUD);
   const [hud, setHud] = useState<HudModel>(INITIAL_HUD);
-  const storeRef = useRef(createAppStore());
+  const [saveWarning, setSaveWarning] = useState(false);
+  const [store] = useState(() => createAppStore(() => setSaveWarning(true)));
+  const storeRef = useRef(store);
+  const [systemReduceEffects, setSystemReduceEffects] = useState(false);
+  const systemReducedRef = useRef(false);
+  systemReducedRef.current = systemReduceEffects;
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      if (typeof matchMedia !== 'function') return;
+      const media = matchMedia('(prefers-reduced-motion: reduce)');
+      const sync = () => setSystemReduceEffects(media.matches);
+      sync();
+      media.addEventListener?.('change', sync);
+      return () => media.removeEventListener?.('change', sync);
+    }
+    let active = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((value) => { if (active) setSystemReduceEffects(value); }).catch(() => {});
+    const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', setSystemReduceEffects);
+    return () => { active = false; listener.remove(); };
+  }, []);
   const hudLayoutRef = useRef<HudLayout | null>(null);
   const savedLayoutRef = useRef<HudElement[] | null>(null);
   const loadedRef = useRef(false);
@@ -403,10 +426,18 @@ export function GameScreen() {
       const [progress, saved, rating, audioSettings, messageSettings, savedScheme, savedProfile, laserSeen, campaignSaved, checkpointSaved] = await loadAll(store).catch(() => loadAll(EMPTY_KV));
       if (cancel) return;
       laserHintSeenRef.current = laserSeen;
-      campaignRef.current = campaignSaved;
+      // A legacy checkpoint beyond stage one already proves the revelation was reached.
+      const restoredCampaign = checkpointSaved?.kind === 'finale' && (checkpointSaved.wave ?? 1) > 1
+        ? { ...campaignSaved, finale: true, veraRevealed: true as const } : campaignSaved;
+      campaignRef.current = restoredCampaign;
       checkpointRef.current = checkpointSaved;
-      setCheckpointText(checkpointSaved ? checkpointLabel(checkpointSaved) : null);
-      tutorialRef.current = progress;
+      setCheckpointText(checkpointSaved ? checkpointLabel(checkpointSaved, restoredCampaign.veraRevealed === true) : null);
+      if (restoredCampaign !== campaignSaved) void saveCampaign(store, restoredCampaign);
+      const playedBefore = !!checkpointSaved || campaignSaved.breakout || campaignSaved.finale || campaignSaved.cleared ||
+        campaignSaved.sector > 0 || rating.deaths > 0 || savedProfile.bestScore > 0 || savedProfile.bestWave > 1 ||
+        !!savedProfile.lastBossWave || savedProfile.scores.length > 0 || savedProfile.campaignScores.length > 0;
+      tutorialRef.current = migrateTutorial(progress, playedBefore);
+      if (!sameProgress(progress, tutorialRef.current)) void saveTutorial(store, tutorialRef.current);
       savedLayoutRef.current = saved;
       ratingRef.current = rating;
       // Load saved purchases before judging the saved ship, so an owned premium ship is not reset to Classic.
@@ -460,6 +491,7 @@ export function GameScreen() {
         setLayout(next);
       }
       if (state && width > 0 && height > 0) {
+        state.reducedEffects = systemReducedRef.current || messageRef.current.reducedEffects;
         if (state.width !== width || state.height !== height) {
           resizeGame(state, width, height);
           controlsRef.current.reanchor(state.shipX, state.shipY);
@@ -545,16 +577,18 @@ export function GameScreen() {
               progress.cleared !== campaignRef.current.cleared ||
               progress.breakout !== campaignRef.current.breakout ||
               progress.finale !== campaignRef.current.finale ||
-              progress.belt !== campaignRef.current.belt
+              progress.belt !== campaignRef.current.belt ||
+              progress.veraRevealed !== campaignRef.current.veraRevealed
             ) {
               campaignRef.current = progress;
+              if (checkpointRef.current) setCheckpointText(checkpointLabel(checkpointRef.current, progress.veraRevealed === true));
               void saveCampaign(storeRef.current, progress);
             }
           }
           const mark = state.checkpoint;
           if (mark && mark !== checkpointRef.current) {
             checkpointRef.current = mark;
-            setCheckpointText(checkpointLabel(mark));
+            setCheckpointText(checkpointLabel(mark, campaignRef.current.veraRevealed === true));
             void saveCheckpoint(storeRef.current, mark);
           }
           const aiming = state.laserTimer > 0;
@@ -633,9 +667,10 @@ export function GameScreen() {
           ratingRef.current = next;
           void saveRatingMemory(storeRef.current, next);
         }
-        const training = regularEndless(state);
-        if (training && !frozen) alignOpeningTarget(state, tutorialRef.current);
-        const tutorial = advanceTutorial(tutorialRef.current, sessionRef.current, {
+        // All modes share one automatic tutorial. Only ordinary Endless may add teaching drops;
+        // other modes display hints against actual movement, shots and pickups.
+        const blockedTutorial = !!(state.commsText && state.commsHold) || !!state.levelNext || !!state.run.offer;
+        const tutorial = advanceFirstRunTutorial(tutorialRef.current, sessionRef.current, {
           mode: state.mode,
           dt,
           shipX: state.shipX,
@@ -647,10 +682,13 @@ export function GameScreen() {
           ammoBefore,
           inventory: state.inventory.length,
           inventoryBefore,
-          frozen,
-          skip: !training,
+          frozen: frozen || storyQuiet,
+          skip: blockedTutorial,
+          freeAmmo: state.runKind === 'endless' && state.run.rules.ammo === 'free',
         });
         let session = tutorial.session;
+        const training = session.inRun && regularEndless(state) && !frozen && !blockedTutorial && !storyQuiet;
+        if (training) alignOpeningTarget(state, tutorialRef.current);
         if (training && !frozen && state.mode === 'playing' && tutorial.cue === 'ammo') {
           session = { ...session, ammoDropId: ensureTutorialDrop(state, 'ammo', session.ammoDropId) };
         }
@@ -662,13 +700,15 @@ export function GameScreen() {
           tutorialRef.current = tutorial.progress;
           void saveTutorial(storeRef.current, tutorial.progress);
         }
-        if (cueRef.current !== tutorial.cue) {
-          cueRef.current = tutorial.cue;
-          setCue(tutorial.cue);
+        const visibleCue = !training && (tutorial.cue === 'ammo' || tutorial.cue === 'pickup') &&
+          !tutorialGuide(state, tutorial.cue) ? null : tutorial.cue;
+        if (cueRef.current !== visibleCue) {
+          cueRef.current = visibleCue;
+          setCue(visibleCue);
         }
         if (state.commsText !== commsClock.current.text) {
           commsClock.current = { text: state.commsText, age: 0 };
-        } else if (state.commsText && (!messageRef.current.keep || !state.commsHold) && state.mode === 'playing') {
+        } else if (!frozen && !storyQuiet && state.commsText && (!messageRef.current.keep || !state.commsHold) && state.mode === 'playing') {
           // Barks play over live action, so they always time out, even with "keep messages" on.
           commsClock.current.age += Math.min(0.1, dt);
           if (commsClock.current.age >= messageSeconds(state.commsText, messageRef.current.speed)) {
@@ -678,13 +718,13 @@ export function GameScreen() {
         }
         // Music routing is shared across the web and native players.
         try {
-          syncAudio(state, audioPrev.current, frozen, storyQuiet);
+          syncAudio(state, audioPrev.current, frozen, storyQuiet, storyQuiet && campaignScreenRef.current !== 'credits');
         } catch {
           // A sound failure must not stop the frame, or the fire button dies with it.
         }
         canvasRef.current?.draw(state);
         pickupsRef.current?.sync(state);
-        const guide = tutorialGuide(state, tutorial.cue);
+        const guide = tutorialGuide(state, visibleCue);
         publishHud(
           state,
           hudRef,
@@ -737,7 +777,10 @@ export function GameScreen() {
   openUiRef.current = (next) => {
     uiRef.current = next;
     setUi(next);
-    if (next !== 'none') controlsRef.current.clearTransient();
+    if (next !== 'none') {
+      controlsRef.current.clearTransient();
+      triggerPulseRef.current = false;
+    }
   };
   const openUi = (next: UiMode, back?: UiMode) => {
     if (back !== undefined) returnRef.current = back;
@@ -756,6 +799,8 @@ export function GameScreen() {
     });
     if (action.kind === 'exit') return false;
     if (action.kind === 'closeStory') {
+      controlsRef.current.clearTransient();
+      triggerPulseRef.current = false;
       setCampaignScreen(null);
     } else if (action.kind === 'endCredits' || action.kind === 'menu') {
       const current = stateRef.current;
@@ -795,10 +840,16 @@ export function GameScreen() {
   const inventoryCount = Math.max(3, stateRef.current?.inventory.length ?? 0);
   const storyQuiet = campaignScreen === 'intro' || campaignScreen === 'transmission' || campaignScreen === 'prologue' || campaignScreen === 'credits';
   storyQuietRef.current = storyQuiet;
-  useEffect(() => {
-    // Credits plays its own theme; do not cut it when the roll opens.
-    if (storyQuiet && campaignScreen !== 'credits') audio.rest();
-  }, [storyQuiet, campaignScreen]);
+  const reducedEffects = messageUi.reducedEffects || systemReduceEffects;
+  const launchBreakout = () => {
+    controlsRef.current.clearTransient();
+    triggerPulseRef.current = false;
+    startRef.current = false;
+    restartRef.current = null;
+    const current = stateRef.current;
+    if (current) beginBreakout(current);
+    setCampaignScreen(null);
+  };
 
   return (
     <View
@@ -837,21 +888,11 @@ export function GameScreen() {
               openUiRef.current(back);
             }}
             onReplayTutorial={() => {
-              const current = stateRef.current;
-              if (current && current.mode === 'playing' && !regularEndless(current)) {
-                openUiRef.current('none');
-                return;
-              }
-              tutorialRef.current = { ...FRESH_TUTORIAL };
-              sessionRef.current = {
-                ...freshSession(),
-                inRun: current?.mode === 'playing',
-                anchorX: current?.shipX ?? 0,
-                anchorY: current?.shipY ?? 0,
-              };
+              tutorialRef.current = replayTutorial();
+              sessionRef.current = freshSession();
               cueRef.current = null;
               setCue(null);
-              void saveTutorial(storeRef.current, FRESH_TUTORIAL);
+              void saveTutorial(storeRef.current, tutorialRef.current);
               openUiRef.current('none');
             }}
             onOpenFeedback={() => {
@@ -979,7 +1020,7 @@ export function GameScreen() {
             }}
             onAdvanceComms={() => {
               const current = stateRef.current;
-              if (current) advanceComms(current);
+              if (current && uiRef.current === 'none' && !pausedRef.current) advanceComms(current);
             }}
             campaignUnlocked={TEST_BUILD_UNLOCK_CAMPAIGN || campaignIsOpen(profile.bestScore, campaignDev || entitlements.unlockAll)}
             testMode={testMode}
@@ -988,6 +1029,7 @@ export function GameScreen() {
             onQuit={() => {
               const current = stateRef.current;
               if (current) quitToMenu(current);
+              sessionRef.current = freshSession();
               controlsRef.current.clearTransient();
               audio.rest();
               openUi('none');
@@ -1037,23 +1079,16 @@ export function GameScreen() {
             }}
           />
         ) : null}
-        {campaignScreen === 'intro' ? <IntroScreen onDone={() => setCampaignScreen('transmission')} /> : null}
-        {campaignScreen === 'transmission' ? <TransmissionScreen onDone={() => setCampaignScreen('prologue')} /> : null}
-        {campaignScreen === 'prologue' ? (
-          <PrologueScreen
-            onDone={() => {
-              const current = stateRef.current;
-              if (current) beginBreakout(current);
-              setCampaignScreen(null);
-            }}
-          />
-        ) : null}
+        {campaignScreen === 'intro' ? <IntroScreen onDone={() => setCampaignScreen('transmission')} onSkip={launchBreakout} speed={messageUi.speed} reduced={reducedEffects} /> : null}
+        {campaignScreen === 'transmission' ? <TransmissionScreen onDone={() => setCampaignScreen('prologue')} reduced={reducedEffects} /> : null}
+        {campaignScreen === 'prologue' ? <PrologueScreen onDone={launchBreakout} speed={messageUi.speed} reduced={reducedEffects} /> : null}
         {campaignScreen === 'select' ? (
           <SectorSelect
             unlockedThrough={TEST_BUILD_UNLOCK_CAMPAIGN ? CAMPAIGN_SECTORS.length - 1 : campaignRef.current.sector}
             breakout={TEST_BUILD_UNLOCK_CAMPAIGN || campaignRef.current.breakout}
             belt={TEST_BUILD_UNLOCK_CAMPAIGN || campaignRef.current.belt}
             finale={TEST_BUILD_UNLOCK_CAMPAIGN || campaignRef.current.finale || entitlements.unlockAll}
+            veraRevealed={campaignRef.current.veraRevealed === true}
             all={entitlements.unlockAll}
             checkpoint={checkpointText}
             onContinue={() => {
@@ -1097,7 +1132,10 @@ export function GameScreen() {
             onClose={() => setCampaignScreen(null)}
           />
         ) : null}
-        {storyQuiet ? null : <ControlHints context={(gameInputContext(ui, campaignScreen, { mode: hud.mode, run: { offer: hud.run.offer } }) === 'play' ? 'play' : 'menu')} canBack={ui !== 'none' || campaignScreen === 'select'} field={field} />}
+        {saveWarning && (hud.mode !== 'playing' || ui !== 'none') && !storyQuiet ? <View pointerEvents="none" style={styles.saveWarning}>
+          <Text accessibilityRole="alert" style={{color: '#FFE8B3', fontSize: 12, textAlign: 'center'}}>Device storage unavailable. New progress or settings may not save.</Text>
+        </View> : null}
+        {storyQuiet ? null : <ControlHints showPlayHints={cue !== null} context={(gameInputContext(ui, campaignScreen, { mode: hud.mode, run: { offer: hud.run.offer } }) === 'play' ? 'play' : 'menu')} canBack={ui !== 'none' || campaignScreen === 'select'} field={field} />}
       </View>
     </View>
   );
@@ -1135,5 +1173,9 @@ const styles = StyleSheet.create({
   },
   playfield: {
     ...StyleSheet.absoluteFill,
+  },
+  saveWarning: {
+    position: 'absolute', left: 10, right: 10, bottom: 8, zIndex: 45,
+    borderRadius: 8, backgroundColor: 'rgba(43,28,10,0.96)', padding: 8,
   },
 });

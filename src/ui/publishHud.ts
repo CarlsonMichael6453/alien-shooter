@@ -60,11 +60,7 @@ export function publishHud(
         ? 'Out of ammo — fly into a box'
             : state.laserTimer > 0 && finePointer
               ? 'Point the mouse to aim the laser'
-              : state.runKind !== 'campaign' && state.shotsFired === 0 && state.time < 8
-            ? finePointer
-              ? 'Hold Space or the fire button'
-              : 'Hold the fire button'
-            : null;
+              : null;
   const run = state.run;
   const endless = state.runKind === 'endless';
   const runHud: RunHud = {

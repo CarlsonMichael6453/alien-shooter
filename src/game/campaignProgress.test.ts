@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createGame } from './logic';
+import { BETRAYAL_LINES } from './story';
 import { FRESH_CAMPAIGN, beginBreakout, beginCampaign, beginFinale, beginShatter, mergeProgress, parseCampaign, progressFromState, type CampaignProgress } from './campaign';
 
 /** What the game screen does every frame of a campaign run: fold the run's position into the save. */
@@ -17,7 +18,7 @@ describe('saved campaign progress', () => {
     assert.deepEqual(mergeProgress(far, near), far);
     assert.deepEqual(mergeProgress(near, far), far);
     assert.deepEqual(mergeProgress(FRESH_CAMPAIGN, FRESH_CAMPAIGN), FRESH_CAMPAIGN);
-    const done: CampaignProgress = { sector: 5, cleared: true, breakout: true, finale: true, belt: true };
+    const done: CampaignProgress = { sector: 5, cleared: true, breakout: true, finale: true, belt: true, veraRevealed: true };
     assert.deepEqual(mergeProgress(done, near), done);
     assert.deepEqual(mergeProgress(near, done), done);
   });
@@ -38,7 +39,7 @@ describe('saved campaign progress', () => {
   });
 
   it('keeps everything open when the Breakout is replayed after the ending', () => {
-    const done: CampaignProgress = { sector: 5, cleared: true, breakout: true, finale: true, belt: true };
+    const done: CampaignProgress = { sector: 5, cleared: true, breakout: true, finale: true, belt: true, veraRevealed: true };
     const after = play(done, (state) => beginBreakout(state));
     assert.deepEqual(after, done);
     // A Breakout in progress reports nothing unlocked: saved as it was, it sent the pilot back to the intro.
@@ -57,6 +58,21 @@ describe('saved campaign progress', () => {
     saved = play(saved, (state) => beginShatter(state, saved.sector));
     assert.equal(saved.finale, true);
     assert.equal(saved.sector, 5);
+  });
+
+  it('keeps the finale title secret until the revelation, then preserves it on replay', () => {
+    const state = createGame(390, 700);
+    beginFinale(state);
+    const lockedName = progressFromState(state);
+    assert.equal(lockedName.finale, true);
+    assert.equal(lockedName.veraRevealed, undefined);
+    state.commsText = BETRAYAL_LINES[BETRAYAL_LINES.length - 1].text;
+    const seen = mergeProgress(lockedName, progressFromState(state));
+    assert.equal(seen.veraRevealed, true);
+    assert.equal(play(seen, beginBreakout).veraRevealed, true);
+    assert.equal(parseCampaign(JSON.stringify(seen)).veraRevealed, true);
+    assert.equal(parseCampaign('{"sector":5,"finale":true}').veraRevealed, undefined);
+    assert.equal(parseCampaign('{"sector":5,"cleared":true}').veraRevealed, true);
   });
 
   it('still reads an old save', () => {

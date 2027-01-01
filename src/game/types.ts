@@ -65,6 +65,8 @@ export interface Bullet {
   passed?: number;
   /** Colour for ally gifts such as Marshal Nox's Red Nova. Absent = the ship's own shot. */
   tint?: string;
+  /** Cinder Reach companion tracer; strictly distinct from the player and returning allies. */
+  veraAssist?: boolean;
 }
 
 export interface Pickup {
@@ -434,6 +436,8 @@ export interface GameState {
   firing: boolean;
   invuln: number;
   hitFlash: number;
+  /** Presentation only: suppress camera shake and high-intensity flashes. */
+  reducedEffects?: boolean;
   shake: number;
   muzzle: number;
   fireCooldown: number;

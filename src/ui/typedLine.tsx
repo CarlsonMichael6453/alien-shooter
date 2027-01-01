@@ -2,10 +2,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 import { audio } from '../audio/engine';
 
-const TYPE_MS = 18;
+import { typewriterMs, type TextSpeed } from './messageSettings';
 
 /** Reveal `text` one letter at a time. A jump to the end does not blip the skipped letters. */
-export function useTypedLine(text: string, enabled = true): { count: number; done: boolean; finish: () => void } {
+export function useTypedLine(text: string, enabled = true, speed: TextSpeed = 'medium', paused = false): { count: number; done: boolean; finish: () => void } {
+  enabled = enabled && typewriterMs(speed) > 0;
   const [count, setCount] = useState(enabled ? 0 : text.length);
   const [shown, setShown] = useState(text);
   if (shown !== text) {
@@ -13,7 +14,7 @@ export function useTypedLine(text: string, enabled = true): { count: number; don
     setCount(enabled ? 0 : text.length);
   }
   useEffect(() => {
-    if (!enabled || count >= text.length) return;
+    if (paused || !enabled || count >= text.length) return;
     const id = setTimeout(() => {
       setCount((value) => {
         if (value >= text.length) return value;
@@ -21,9 +22,9 @@ export function useTypedLine(text: string, enabled = true): { count: number; don
         if (letter && letter !== ' ' && letter !== '\n') audio.typeBlip();
         return value + 1;
       });
-    }, TYPE_MS);
+    }, typewriterMs(speed));
     return () => clearTimeout(id);
-  }, [count, enabled, text]);
+  }, [count, enabled, text, speed, paused]);
   return {
     count: enabled ? count : text.length,
     done: !enabled || count >= text.length,

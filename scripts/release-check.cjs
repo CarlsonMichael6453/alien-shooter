@@ -52,13 +52,17 @@ async function check(browser, engine, width, height) {
     await fixed('CLOSE');
     await tap('CLOSE');
     await tap('Campaign');
-    await visible('Skip intro');
+    await page.getByRole('button',{name:/^(Reveal full text|Continue to transmission)$/}).waitFor();
     await shot('intro');
     if (height === 568) {
-      await tap('Skip intro');
-      if (await button('Skip intro').isVisible()) await tap('Skip intro');
-      await visible('Continue');
-      for (let i = 0; i < 10 && await button('Continue').isVisible(); i++) await tap('Continue');
+      if (await button('Reveal full text').isVisible()) await tap('Reveal full text');
+      await tap('Continue to transmission');
+      await page.getByRole('button',{name:/^(Reveal full message|Continue|To the ship)$/}).waitFor();
+      for (let i = 0; i < 24; i++) {
+        const next = page.getByRole('button',{name:/^(Reveal full message|Continue|To the ship)$/});
+        if (!(await next.isVisible())) break;
+        await next.tap();
+      }
       await visible('Pause');
       await page.waitForFunction(() => JSON.parse(localStorage.getItem('alien-shooter:campaign-checkpoint') || '{}').kind === 'breakout');
       await shot('breakout');
@@ -70,7 +74,7 @@ async function check(browser, engine, width, height) {
       await tap('New Campaign');
       await visible('Start over');
       await tap('Start over');
-      await visible('Skip intro');
+      await page.getByRole('button',{name:/^(Reveal full text|Continue to transmission)$/}).waitFor();
       await page.waitForFunction(() => !localStorage.getItem('alien-shooter:campaign-checkpoint'));
     }
     await page.keyboard.press('Escape');

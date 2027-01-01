@@ -9,7 +9,7 @@ import type { GameAudio, MusicPlace } from './audioApi';
 import { bossBlastFile, EFFECT_GAP, EFFECT_TAKES, effectFile, type EffectName, type EffectOptions } from './effects';
 import { FILE_GAIN, NATIVE_SOUNDS } from './nativeAssets';
 import { RECORDINGS } from './soundtrackAssets';
-import { recordingFor, RECORDING_LEVEL, type Cue } from './soundtrack';
+import { cueLevel, recordingFor, RECORDING_LEVEL, type Cue } from './soundtrack';
 import {
   fadeAt,
   minGap,
@@ -156,7 +156,7 @@ class NativeAudio implements GameAudio {
   applySettings(next: AudioSettings): void {
     this.settings = parseAudioSettings(JSON.stringify(next));
     this.start();
-    if (this.music && this.musicPlaying) this.music.fadeTo(musicVolume(this.settings, 1) * RECORDING_LEVEL, 0.05);
+    if (this.music && this.musicPlaying) this.music.fadeTo(musicVolume(this.settings, 1) * RECORDING_LEVEL * cueLevel(this.musicName), 0.05);
     const hum = this.loops.get('laser-loop');
     if (hum && this.laser.phase === 'play') hum.fadeTo(sfxVolume(this.settings, FILE_GAIN.sfx), 0.05);
     if (!this.settings.musicOn || !this.settings.music) this.pauseMusic();
@@ -268,7 +268,7 @@ class NativeAudio implements GameAudio {
       this.lastTick = now();
       if (!this.settings.musicOn || !this.settings.music || AppState.currentState !== 'active') return;
       const name = recordingFor(boss, world);
-      const volume = musicVolume(this.settings, 1) * RECORDING_LEVEL;
+      const volume = musicVolume(this.settings, 1) * RECORDING_LEVEL * cueLevel(name);
       if (name !== this.musicName) {
         const old = this.music;
         // If several cue changes happen in quick succession, stop older fades.

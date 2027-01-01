@@ -5,7 +5,7 @@ import type { TITLE_ID } from './songs';
 import type { WorldId } from './worldThemes';
 
 /** What music plays: a campaign or Endless world, the credits roll, or the title theme on the menus. */
-export type MusicPlace = WorldId | typeof CREDITS_ID | typeof TITLE_ID | null;
+export type MusicPlace = WorldId | typeof CREDITS_ID | typeof TITLE_ID | 'prologue' | null;
 
 /** Both sound engines play the same recordings alongside platform-specific effects. */
 export interface GameAudio {

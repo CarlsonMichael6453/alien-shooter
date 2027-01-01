@@ -604,6 +604,7 @@ class ArcadeAudio {
     try {
       if (!this.settings.musicOn || this.settings.music === 0) return;
       if (this.recordings?.tick(recordingFor(boss, world))) return;
+      if (world === 'prologue') return; // no unrelated synth fallback during a quiet transmission
       if (world === CREDITS_ID) this.tickCreditsMusic();
       else if (world === TITLE_ID) this.tickSong(TITLE_ID, TITLE_SCORE, false);
       else {

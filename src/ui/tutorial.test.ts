@@ -6,6 +6,9 @@ import {
   POWER_HINT_SECONDS,
   TUTORIAL_POWER_DELAY,
   advanceTutorial,
+  advanceFirstRunTutorial,
+  migrateTutorial,
+  replayTutorial,
   freshSession,
   loadTutorial,
   parseTutorial,
@@ -33,7 +36,7 @@ const field = (overrides: Partial<TutorialFrame> = {}): TutorialFrame => ({
 });
 
 describe('tutorial prompts', () => {
-  it('leaves the saved tutorial untouched during a campaign run', () => {
+  it('leaves the tutorial untouched when a presentation suppresses hints', () => {
     const partial: TutorialProgress = { moved: true, fired: false, ammo: false, power: false };
     const session = freshSession();
     const campaign = advanceTutorial(
@@ -46,6 +49,39 @@ describe('tutorial prompts', () => {
     assert.equal(campaign.session, session);
     const endless = advanceTutorial(FRESH_TUTORIAL, freshSession(), field());
     assert.equal(endless.cue, 'move');
+  });
+
+  it('claims one shared first playable run, preserves it across pause, and never repeats after quit or death', () => {
+    for (const blocked of [false, true]) {
+      const start = advanceFirstRunTutorial(migrateTutorial(FRESH_TUTORIAL, false), freshSession(), field({ skip: blocked }));
+      assert.equal(start.progress.runSeen, true);
+      assert.equal(start.session.inRun, true);
+      assert.equal(start.cue, blocked ? null : 'move');
+      const resume = advanceFirstRunTutorial(start.progress, start.session, field());
+      assert.equal(resume.cue, 'move');
+      const paused = advanceFirstRunTutorial(resume.progress, resume.session, field({ frozen: true }));
+      assert.equal(paused.cue, null);
+      assert.equal(paused.session.inRun, true);
+      for (const mode of ['over', 'ready'] as const) {
+        const ended = advanceFirstRunTutorial(paused.progress, paused.session, field({ mode }));
+        const again = advanceFirstRunTutorial(ended.progress, ended.session, field());
+        assert.equal(again.cue, null);
+        assert.equal(again.session.inRun, false);
+      }
+      const reload = advanceFirstRunTutorial(parseTutorial(JSON.stringify(start.progress)), freshSession(), field());
+      assert.equal(reload.cue, null);
+    }
+  });
+
+  it('migrates returning pilots, keeps explicit replay, and does not wait for free-ammo drops', () => {
+    assert.equal(migrateTutorial(FRESH_TUTORIAL, true).runSeen, true);
+    assert.equal(migrateTutorial({ ...FRESH_TUTORIAL, moved: true }, false).runSeen, true);
+    assert.equal(migrateTutorial(FRESH_TUTORIAL, false).runSeen, false);
+    assert.equal(migrateTutorial(replayTutorial(), true).runSeen, false);
+    assert.equal(parseTutorial(JSON.stringify(replayTutorial())).runSeen, false);
+    const replay = advanceFirstRunTutorial(replayTutorial(), freshSession(), field({ freeAmmo: true }));
+    assert.equal(replay.progress.ammo, true);
+    assert.equal(replay.cue, 'move');
   });
 
   it('starts a run on the move prompt and switches after the ship actually moves', () => {
