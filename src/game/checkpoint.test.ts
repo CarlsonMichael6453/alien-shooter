@@ -47,7 +47,8 @@ describe('campaign checkpoints', () => {
     assert.equal((await loadCheckpoint(store))?.score, 12840);
     await saveCheckpoint(store, { ...saved, ammoDoubled: true });
     assert.equal((await loadCheckpoint(store))?.ammoDoubled, true);
-    assert.equal(checkpointLabel(saved), 'Vera · 12,840');
+    assert.equal(checkpointLabel(saved, true), 'Vera · 12,840');
+    assert.equal(checkpointLabel({ ...saved, wave: 1 }), 'Unknown destination · 12,840');
     assert.equal(parseCheckpoint('nope'), null);
     assert.equal(parseCheckpoint('{"kind":"sector","sector":9,"score":1,"ammo":1,"lives":1,"shieldHits":0}'), null);
     await clearCheckpoint(store);

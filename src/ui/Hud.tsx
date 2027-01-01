@@ -351,7 +351,6 @@ export function Overlay({
           inventory={inventory ?? null}
           count={Math.max(1, model.inventory.length)}
           scheme={scheme}
-          input={touchUi ? null : inputFamily(input)}
           guide={model.guideOn ? { x: model.guideX, y: model.guideY } : null}
         />
       ) : null}
@@ -393,7 +392,6 @@ export function Overlay({
       ) : null}
       {model.mode === 'ready' && ui === 'none' ? (
         <MainMenu
-          input={touchUi ? null : inputFamily(input)}
           onPlay={onPlay}
           onPractice={onPractice}
           practiceWave={profile.lastBossWave}
@@ -441,7 +439,7 @@ export function Overlay({
           field={field}
           paused={playing}
           onClose={onCloseUi}
-          onReplay={playing && (!model.endless || model.run.practice || model.run.daily) ? undefined : onReplayTutorial}
+          onReplay={onReplayTutorial}
           onFeedback={onOpenFeedback}
           onEdit={onEditHud}
           onEditButtons={onEditButtons}

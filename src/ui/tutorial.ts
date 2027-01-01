@@ -13,6 +13,8 @@ export interface TutorialProgress {
   /** Grabbed the ammo box the opening tutorial places in front of the ship. */
   ammo: boolean;
   power: boolean;
+  /** One automatic tutorial per installation; explicit Replay arms it again. */
+  runSeen?: boolean;
 }
 
 export type TutorialCue = 'move' | 'shoot' | 'ammo' | 'pickup' | 'power' | null;
@@ -68,6 +70,7 @@ function normalize(progress: TutorialProgress): TutorialProgress {
     fired: progress.fired === true,
     ammo: progress.ammo === true,
     power: progress.power === true,
+    ...(progress.runSeen === undefined ? {} : { runSeen: progress.runSeen }),
   };
 }
 
@@ -101,8 +104,10 @@ export interface TutorialFrame {
   inventory: number;
   inventoryBefore: number;
   frozen: boolean;
-  /** Disable guidance during Daily, practice, and campaign encounters outside the first Breakout. */
+  /** Temporarily suppress tutorial while a held story line or encounter presentation owns the screen. */
   skip?: boolean;
+  /** Some Daily rules dispense with ammo; do not wait for a nonexistent box. */
+  freeAmmo?: boolean;
 }
 
 export function advanceTutorial(
@@ -190,8 +195,37 @@ export function tutorialGuide(state: GameState, cue: TutorialCue): { x: number; 
   return { x: best.x, y: best.y + pickupBob(state.time, best.spin) };
 }
 
+/** Never restart an automatic tutorial after the first playable run has been claimed.
+ * The live session, not the persisted flag, keeps hints alive until that run ends. */
+export function advanceFirstRunTutorial(
+  progress: TutorialProgress,
+  session: TutorialSession,
+  frame: TutorialFrame,
+): ReturnType<typeof advanceTutorial> {
+  if (frame.mode !== 'playing') return { progress, session: freshSession(), cue: null };
+  if (!session.inRun) {
+    if (progress.runSeen === true) return { progress, session, cue: null };
+    progress = { ...progress, runSeen: true };
+    session = { ...freshSession(), inRun: true, anchorX: frame.shipX, anchorY: frame.shipY };
+  }
+  if (frame.skip || frame.frozen) return { progress, session, cue: null };
+  if (frame.freeAmmo && !progress.ammo) progress = { ...progress, ammo: true };
+  return advanceTutorial(progress, session, frame);
+}
+
+/** Preserve old learned bits and don't surprise experienced legacy pilots with a
+ * new first-run tutorial. Explicit replay (runSeen false) overrides migration. */
+export function migrateTutorial(progress: TutorialProgress, playedBefore: boolean): TutorialProgress {
+  if (progress.runSeen !== undefined) return progress;
+  return { ...progress, runSeen: playedBefore || progress.moved || progress.fired || progress.ammo || progress.power };
+}
+
+export function replayTutorial(): TutorialProgress {
+  return { ...FRESH_TUTORIAL, runSeen: false };
+}
+
 export function sameProgress(a: TutorialProgress, b: TutorialProgress): boolean {
-  return a.moved === b.moved && a.fired === b.fired && a.ammo === b.ammo && a.power === b.power;
+  return a.moved === b.moved && a.fired === b.fired && a.ammo === b.ammo && a.power === b.power && a.runSeen === b.runSeen;
 }
 
 export function parseTutorial(raw: string | null): TutorialProgress {
@@ -204,7 +238,7 @@ export function parseTutorial(raw: string | null): TutorialProgress {
     const power = value.power === true;
     // Saves from before the ammo step have no `ammo` field. A finished tutorial stays finished.
     const ammo = value.ammo === true || (value.ammo == null && moved && fired && power);
-    return { moved, fired, ammo, power };
+    return { moved, fired, ammo, power, ...(typeof value.runSeen === 'boolean' ? { runSeen: value.runSeen } : {}) };
   } catch {
     return { ...FRESH_TUTORIAL };
   }

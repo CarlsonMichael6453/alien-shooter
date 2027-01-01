@@ -162,6 +162,7 @@ export function SectorSelect({
   breakout,
   belt,
   finale,
+  veraRevealed,
   all,
   checkpoint,
   onContinue,
@@ -176,6 +177,7 @@ export function SectorSelect({
   breakout: boolean;
   belt: boolean;
   finale: boolean;
+  veraRevealed: boolean;
   all: boolean;
   checkpoint: string | null;
   onContinue: () => void;
@@ -228,9 +230,9 @@ export function SectorSelect({
           </View>
         );
       })}
-      {/* The last stage keeps its name to itself until it is open: see finaleRowName. */}
-      <Pressable accessibilityRole="button" accessibilityLabel={all || finale ? STORY.vera : 'Locked'} disabled={!all && !finale} onPress={onFinale} style={styles.row}>
-        <Text style={[styles.rowText, all || finale ? null : styles.locked]}>{finaleRowName(all || finale)}</Text>
+      {/* Unlocking the last stage is not the same as seeing its narrative revelation. */}
+      <Pressable accessibilityRole="button" accessibilityLabel={veraRevealed ? STORY.vera : all || finale ? 'Unknown destination' : 'Locked'} disabled={!all && !finale} onPress={onFinale} style={styles.row}>
+        <Text style={[styles.rowText, all || finale ? null : styles.locked]}>{finaleRowName(veraRevealed)}</Text>
       </Pressable>
       <Pressable accessibilityRole="button" onPress={onClose} style={styles.row}><Text style={styles.hint}>Back</Text></Pressable>
       </ScrollView>

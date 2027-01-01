@@ -73,7 +73,9 @@ import { loadRatingMemory, recordDeath, rememberRatingChoice, saveRatingMemory, 
 import {
   FRESH_TUTORIAL,
   TUTORIAL_POWER_DELAY,
-  advanceTutorial,
+  advanceFirstRunTutorial,
+  migrateTutorial,
+  replayTutorial,
   freshSession,
   loadTutorial,
   sameProgress,
@@ -424,10 +426,18 @@ export function GameScreen() {
       const [progress, saved, rating, audioSettings, messageSettings, savedScheme, savedProfile, laserSeen, campaignSaved, checkpointSaved] = await loadAll(store).catch(() => loadAll(EMPTY_KV));
       if (cancel) return;
       laserHintSeenRef.current = laserSeen;
-      campaignRef.current = campaignSaved;
+      // A legacy checkpoint beyond stage one already proves the revelation was reached.
+      const restoredCampaign = checkpointSaved?.kind === 'finale' && (checkpointSaved.wave ?? 1) > 1
+        ? { ...campaignSaved, finale: true, veraRevealed: true as const } : campaignSaved;
+      campaignRef.current = restoredCampaign;
       checkpointRef.current = checkpointSaved;
-      setCheckpointText(checkpointSaved ? checkpointLabel(checkpointSaved) : null);
-      tutorialRef.current = progress;
+      setCheckpointText(checkpointSaved ? checkpointLabel(checkpointSaved, restoredCampaign.veraRevealed === true) : null);
+      if (restoredCampaign !== campaignSaved) void saveCampaign(store, restoredCampaign);
+      const playedBefore = !!checkpointSaved || campaignSaved.breakout || campaignSaved.finale || campaignSaved.cleared ||
+        campaignSaved.sector > 0 || rating.deaths > 0 || savedProfile.bestScore > 0 || savedProfile.bestWave > 1 ||
+        !!savedProfile.lastBossWave || savedProfile.scores.length > 0 || savedProfile.campaignScores.length > 0;
+      tutorialRef.current = migrateTutorial(progress, playedBefore);
+      if (!sameProgress(progress, tutorialRef.current)) void saveTutorial(store, tutorialRef.current);
       savedLayoutRef.current = saved;
       ratingRef.current = rating;
       // Load saved purchases before judging the saved ship, so an owned premium ship is not reset to Classic.
@@ -567,16 +577,18 @@ export function GameScreen() {
               progress.cleared !== campaignRef.current.cleared ||
               progress.breakout !== campaignRef.current.breakout ||
               progress.finale !== campaignRef.current.finale ||
-              progress.belt !== campaignRef.current.belt
+              progress.belt !== campaignRef.current.belt ||
+              progress.veraRevealed !== campaignRef.current.veraRevealed
             ) {
               campaignRef.current = progress;
+              if (checkpointRef.current) setCheckpointText(checkpointLabel(checkpointRef.current, progress.veraRevealed === true));
               void saveCampaign(storeRef.current, progress);
             }
           }
           const mark = state.checkpoint;
           if (mark && mark !== checkpointRef.current) {
             checkpointRef.current = mark;
-            setCheckpointText(checkpointLabel(mark));
+            setCheckpointText(checkpointLabel(mark, campaignRef.current.veraRevealed === true));
             void saveCheckpoint(storeRef.current, mark);
           }
           const aiming = state.laserTimer > 0;
@@ -655,12 +667,10 @@ export function GameScreen() {
           ratingRef.current = next;
           void saveRatingMemory(storeRef.current, next);
         }
-        const training = regularEndless(state);
-        // Campaign uses guidance from real activity and drops, never alters its authored enemies or supplies.
-        const campaignTraining = state.runKind === 'campaign' && state.campaignStage === 'breakout'
-          && !state.breakoutBoss && !state.breakoutCleared && !(state.commsText && state.commsHold) && !state.levelNext;
-        if (training && !frozen) alignOpeningTarget(state, tutorialRef.current);
-        const tutorial = advanceTutorial(tutorialRef.current, sessionRef.current, {
+        // All modes share one automatic tutorial. Only ordinary Endless may add teaching drops;
+        // other modes display hints against actual movement, shots and pickups.
+        const blockedTutorial = !!(state.commsText && state.commsHold) || !!state.levelNext || !!state.run.offer;
+        const tutorial = advanceFirstRunTutorial(tutorialRef.current, sessionRef.current, {
           mode: state.mode,
           dt,
           shipX: state.shipX,
@@ -673,9 +683,12 @@ export function GameScreen() {
           inventory: state.inventory.length,
           inventoryBefore,
           frozen: frozen || storyQuiet,
-          skip: !training && !campaignTraining,
+          skip: blockedTutorial,
+          freeAmmo: state.runKind === 'endless' && state.run.rules.ammo === 'free',
         });
         let session = tutorial.session;
+        const training = session.inRun && regularEndless(state) && !frozen && !blockedTutorial && !storyQuiet;
+        if (training) alignOpeningTarget(state, tutorialRef.current);
         if (training && !frozen && state.mode === 'playing' && tutorial.cue === 'ammo') {
           session = { ...session, ammoDropId: ensureTutorialDrop(state, 'ammo', session.ammoDropId) };
         }
@@ -687,7 +700,7 @@ export function GameScreen() {
           tutorialRef.current = tutorial.progress;
           void saveTutorial(storeRef.current, tutorial.progress);
         }
-        const visibleCue = campaignTraining && (tutorial.cue === 'ammo' || tutorial.cue === 'pickup') &&
+        const visibleCue = !training && (tutorial.cue === 'ammo' || tutorial.cue === 'pickup') &&
           !tutorialGuide(state, tutorial.cue) ? null : tutorial.cue;
         if (cueRef.current !== visibleCue) {
           cueRef.current = visibleCue;
@@ -875,21 +888,11 @@ export function GameScreen() {
               openUiRef.current(back);
             }}
             onReplayTutorial={() => {
-              const current = stateRef.current;
-              if (current && current.mode === 'playing' && !regularEndless(current)) {
-                openUiRef.current('none');
-                return;
-              }
-              tutorialRef.current = { ...FRESH_TUTORIAL };
-              sessionRef.current = {
-                ...freshSession(),
-                inRun: current?.mode === 'playing',
-                anchorX: current?.shipX ?? 0,
-                anchorY: current?.shipY ?? 0,
-              };
+              tutorialRef.current = replayTutorial();
+              sessionRef.current = freshSession();
               cueRef.current = null;
               setCue(null);
-              void saveTutorial(storeRef.current, FRESH_TUTORIAL);
+              void saveTutorial(storeRef.current, tutorialRef.current);
               openUiRef.current('none');
             }}
             onOpenFeedback={() => {
@@ -1026,6 +1029,7 @@ export function GameScreen() {
             onQuit={() => {
               const current = stateRef.current;
               if (current) quitToMenu(current);
+              sessionRef.current = freshSession();
               controlsRef.current.clearTransient();
               audio.rest();
               openUi('none');
@@ -1084,6 +1088,7 @@ export function GameScreen() {
             breakout={TEST_BUILD_UNLOCK_CAMPAIGN || campaignRef.current.breakout}
             belt={TEST_BUILD_UNLOCK_CAMPAIGN || campaignRef.current.belt}
             finale={TEST_BUILD_UNLOCK_CAMPAIGN || campaignRef.current.finale || entitlements.unlockAll}
+            veraRevealed={campaignRef.current.veraRevealed === true}
             all={entitlements.unlockAll}
             checkpoint={checkpointText}
             onContinue={() => {
@@ -1130,7 +1135,7 @@ export function GameScreen() {
         {saveWarning && (hud.mode !== 'playing' || ui !== 'none') && !storyQuiet ? <View pointerEvents="none" style={styles.saveWarning}>
           <Text accessibilityRole="alert" style={{color: '#FFE8B3', fontSize: 12, textAlign: 'center'}}>Device storage unavailable. New progress or settings may not save.</Text>
         </View> : null}
-        {storyQuiet ? null : <ControlHints context={(gameInputContext(ui, campaignScreen, { mode: hud.mode, run: { offer: hud.run.offer } }) === 'play' ? 'play' : 'menu')} canBack={ui !== 'none' || campaignScreen === 'select'} field={field} />}
+        {storyQuiet ? null : <ControlHints showPlayHints={cue !== null} context={(gameInputContext(ui, campaignScreen, { mode: hud.mode, run: { offer: hud.run.offer } }) === 'play' ? 'play' : 'menu')} canBack={ui !== 'none' || campaignScreen === 'select'} field={field} />}
       </View>
     </View>
   );

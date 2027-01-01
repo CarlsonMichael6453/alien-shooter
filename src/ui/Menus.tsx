@@ -15,8 +15,6 @@ import { FitTitle } from './FitTitle';
 import { Flame, TierBadge } from './StreakArt';
 import { TIERS } from '../leaderboard/dailyStreak';
 import type { Profile } from './profile';
-import type { InputFamily } from '../input/padMap';
-import { menuBody } from '../input/hints';
 import { FEEDBACK_EMAIL, PRIVACY_URL, PUBLISHER } from '../config';
 
 function markShip(node: unknown, selected: boolean): void {
@@ -32,7 +30,6 @@ function markUi(node: unknown): void {
 }
 
 export function MainMenu({
-  input,
   onPlay,
   onPractice,
   practiceWave,
@@ -54,8 +51,6 @@ export function MainMenu({
   dailyName?: string;
   /** Consecutive local days with a finished daily run; 0 hides the flame. */
   dailyStreak?: number;
-  /** Keyboard or controller family when one is the active input; null for touch and mouse. */
-  input?: InputFamily | null;
   onPlay: () => void;
   onPractice: () => void;
   practiceWave: number | null;
@@ -91,7 +86,6 @@ export function MainMenu({
           <Text numberOfLines={1} style={[styles.title, titleSize < 40 ? { fontSize: titleSize, lineHeight: titleSize + 2 } : null]}>AZHUREL</Text>
         </View>
         <Text style={styles.best}>{menuBestLabel(bestScore)}</Text>
-        <Text style={styles.body}>{menuBody(input ?? null)}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Endless" onPress={onPlay} style={styles.primary}>
           <Text style={styles.primaryText}>ENDLESS</Text>
         </Pressable>

@@ -133,7 +133,7 @@ async function main() {
     ok('focus ring appears on the first menu button', (await focused()) === 'Endless', String(await focused()));
     ok('connect notice is shown', (await bodyText()).includes('Xbox controller connected'));
     ok('menu prompts show Xbox buttons', /Select/.test(await bodyText()) && /\bA\b/.test(await bodyText()));
-    ok('menu copy matches the controller', (await bodyText()).includes('Left stick to move. Hold RT to fire'));
+    ok('menu leaves gameplay control explanations to tutorial and Settings', !(await bodyText()).includes('Left stick to move. Hold RT to fire'));
     await shot('02-menu-pad');
 
     // --- Menu navigation ------------------------------------------------------------------------
@@ -584,7 +584,7 @@ async function main() {
       await p.waitForFunction(() => window.__ALIEN__ && window.__ALIEN__.snapshot().width > 0);
       await p.waitForTimeout(300);
       const text = await p.evaluate(() => document.body.innerText);
-      ok('phone menu keeps the touch copy', text.includes('Drag to move. Hold the fire button. Pick up a power-up, then tap it.'));
+      ok('phone menu does not repeat the touch tutorial', !text.includes('Drag to move. Hold the fire button. Pick up a power-up, then tap it.'));
       ok('phone shows no button prompts', !/Select|D-pad|Enter/.test(text.replace(/Settings/g, '')));
       ok('phone has no focus ring', (await p.evaluate(() => document.querySelector('[data-pad-focus]'))) === null);
       await p.evaluate(() => window.__ALIEN__.apply((state) => { state.mode = 'playing'; state.time = 0; state.lives = 99; state.enemies = []; state.spawnCooldown = 9999; state.inventory = ['rapid', 'shield', 'warp']; }));
@@ -617,7 +617,7 @@ async function main() {
       await tap('south');
       await page.waitForTimeout(250);
       const text = await bodyText();
-      ok(`${label} pad shows its own prompts`, text.includes(expect) && text.toLowerCase().includes(label.toLowerCase()), text.slice(0, 80));
+      ok(`${label} pad shows its own connection notice and menu prompts`, /Select/.test(text) && text.toLowerCase().includes(label.toLowerCase()), text.slice(0, 100));
       if (label === 'PlayStation') await shot('14-menu-playstation');
       if (label === 'Switch') await shot('15-menu-switch');
     }

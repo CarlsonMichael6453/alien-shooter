@@ -108,7 +108,7 @@ describe('a campaign from Breakout through the ending', () => {
       assert.equal(game.mode, 'over', marks.join(' '));
       assert.equal(game.campaignCleared, true);
       const last = CAMPAIGN_SECTORS.length - 1;
-      assert.deepEqual(progress, { sector: last, cleared: true, breakout: true, finale: true, belt: true });
+      assert.deepEqual(progress, { sector: last, cleared: true, breakout: true, finale: true, belt: true, veraRevealed: true });
       assert.equal(visited.size, CAMPAIGN_SECTORS.length);
       assert.equal(bosses.size, 2 + 2 * CAMPAIGN_SECTORS.length + FINALE_STAGES);
       const expected = ['breakout/0/1'];

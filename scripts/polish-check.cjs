@@ -36,10 +36,19 @@ const shot = async (page, name) => { if(out) await page.screenshot({path:path.jo
   assert.equal((await snap()).shotsFired,0,'skip cannot fire into the new campaign');
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('alien-shooter:campaign-checkpoint')||'{}').kind==='breakout');
   await shot(page,'candidate-breakout');
+  // The first playable campaign run owns the one automatic tutorial, after held story clears.
+  await btn('Skip message').waitFor();
+  await btn('Skip message').tap();
+  await page.waitForFunction(()=>window.__ALIEN__.snapshot().cue==='move');
+  await page.getByText('Drag to move',{exact:true}).waitFor();
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('alien-shooter:tutorial')||'{}').runSeen===true);
+  await shot(page,'candidate-campaign-first-tutorial');
+
   // Start a second, clean Cinder session through the supplied loopback QA route.
   await page.goto(root+'?debug=1&sector=1',{waitUntil:'networkidle'});
   await btn('Campaign').tap();
   await page.waitForFunction(()=>window.__ALIEN__?.snapshot().mode==='playing');
+  assert.equal((await snap()).cue,null,'returning campaign does not repeat the tutorial');
   // Actual Cinder opening has Vera's held dialogue on screen. Regression: pause menu owns input
   // and visuals, even long enough that the line would otherwise automatically continue.
   await btn('Skip message').waitFor();
@@ -104,6 +113,95 @@ const shot = async (page, name) => { if(out) await page.screenshot({path:path.jo
   assert.equal(saved.speed,'instant','instant text persists on reload');
   assert.deepEqual(errors,[]);
   await page.close();
+  // First-run policy is shared regardless of mode; use fresh isolated browser saves.
+  for (const first of ['Endless','Daily challenge']) {
+    const p=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+    await require('./local-qa.cjs')(p);
+    const b=n=>p.getByRole('button',{name:n,exact:true});
+    await p.goto(root+'?debug=1',{waitUntil:'networkidle'});
+    await b(first).tap();
+    if(first==='Daily challenge')await b('Play daily challenge').tap();
+    await p.waitForFunction(()=>window.__ALIEN__?.snapshot().cue==='move');
+    await p.getByText('Drag to move',{exact:true}).waitFor();
+    await p.waitForFunction(()=>JSON.parse(localStorage.getItem('alien-shooter:tutorial')||'{}').runSeen===true);
+    await shot(p,first==='Endless'?'candidate-endless-first-tutorial':'candidate-daily-first-tutorial');
+    await b('Pause').tap();await b('Quit to menu').tap();await b('Endless').waitFor();
+    // Change to the other mode without completing the first tutorial.
+    const second=first==='Endless'?'Daily challenge':'Endless';
+    await b(second).tap();
+    if(second==='Daily challenge')await b('Play daily challenge').tap();
+    await p.waitForFunction(()=>window.__ALIEN__.snapshot().mode==='playing');
+    await p.waitForTimeout(250);
+    assert.equal(await p.evaluate(()=>window.__ALIEN__.snapshot().cue),null,'later run does not repeat first-run guidance');
+    await p.close();
+  }
+  // Practice is normally unavailable before an actual boss; a legacy eligible pilot
+  // must not unexpectedly get the tutorial again. Explicit replay remains available.
+  const practice=await browser.newPage({viewport:{width:390,height:760},hasTouch:true});
+  await require('./local-qa.cjs')(practice);
+  await practice.addInitScript(()=>localStorage.setItem('alien-shooter:profile',JSON.stringify({bestScore:2500,bestWave:3,lastBossWave:3,shipId:'classic'})));
+  const pb=n=>practice.getByRole('button',{name:n,exact:true});
+  await practice.goto(root+'?debug=1',{waitUntil:'networkidle'});
+  await pb('Boss practice').tap();
+  await practice.waitForFunction(()=>window.__ALIEN__.snapshot().mode==='playing');
+  assert.equal(await practice.evaluate(()=>window.__ALIEN__.snapshot().cue),null);
+  await pb('Pause').tap();await pb('Quit to menu').tap();
+  await pb('Settings').tap();await pb('Replay tutorial').tap();
+  await pb('Boss practice').tap();
+  await practice.waitForFunction(()=>window.__ALIEN__.snapshot().cue==='move');
+  await practice.close();
+  // Spoiler guard also covers the accessibility name and Continue checkpoint label.
+  const secret=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+  await require('./local-qa.cjs')(secret);
+  await secret.goto(root+'?debug=1&unlockAll=1',{waitUntil:'networkidle'});
+  const sb=n=>secret.getByRole('button',{name:n,exact:true});
+  await sb('Campaign').tap();
+  await sb('Unknown destination').waitFor();
+  assert.equal(await sb('Vera').count(),0,'developer unlock alone must not reveal the name');
+  await secret.close();
+  const finale=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+  await require('./local-qa.cjs')(finale);
+  await finale.addInitScript(()=>{
+    if(localStorage.getItem('alien-shooter:campaign')===null){
+      localStorage.setItem('alien-shooter:campaign',JSON.stringify({sector:5,breakout:true,belt:true,finale:true,cleared:false}));
+      localStorage.setItem('alien-shooter:campaign-checkpoint',JSON.stringify({kind:'finale',sector:5,score:0,ammo:200,lives:3,shieldHits:0,wave:1}));
+      localStorage.setItem('alien-shooter:messages',JSON.stringify({speed:'instant',keep:true}));
+    }
+  });
+  const fb=n=>finale.getByRole('button',{name:n,exact:true});
+  await finale.goto(root+'?debug=1',{waitUntil:'networkidle'});
+  await fb('Campaign').tap();
+  await fb('Unknown destination').waitFor();
+  assert.equal(await fb('Vera').count(),0);
+  assert.match(await finale.locator('body').innerText(),/Unknown destination/);
+  await shot(finale,'candidate-unrevealed-finale-map');
+  await fb('Continue').tap();
+  await fb('Skip message').waitFor();
+  for(let i=0;i<3;i++){
+    const text=await finale.evaluate(()=>window.__ALIEN__.snapshot().comms);
+    await fb('Skip message').tap();
+    await finale.waitForFunction(t=>window.__ALIEN__.snapshot().comms!==t,text);
+  }
+  assert.equal(await finale.evaluate(()=>JSON.parse(localStorage.getItem('alien-shooter:campaign')||'{}').veraRevealed===true),false);
+  await fb('Skip message').tap();
+  await finale.waitForFunction(()=>JSON.parse(localStorage.getItem('alien-shooter:campaign')||'{}').veraRevealed===true);
+  await fb('Pause').tap();await fb('Quit to menu').tap();await fb('Endless').waitFor();
+  await fb('Campaign').tap();await fb('Vera').waitFor();
+  await shot(finale,'candidate-revealed-finale-map');
+  await finale.reload({waitUntil:'networkidle'});await fb('Campaign').tap();await fb('Vera').waitFor();
+  await finale.close();
+  const legacy=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+  await require('./local-qa.cjs')(legacy);
+  await legacy.addInitScript(()=>{
+    localStorage.setItem('alien-shooter:campaign',JSON.stringify({sector:5,breakout:true,belt:true,finale:true,cleared:false}));
+    localStorage.setItem('alien-shooter:campaign-checkpoint',JSON.stringify({kind:'finale',sector:5,score:150,ammo:200,lives:3,shieldHits:0,wave:2}));
+  });
+  await legacy.goto(root+'?debug=1',{waitUntil:'networkidle'});
+  await legacy.getByRole('button',{name:'Campaign',exact:true}).tap();
+  await legacy.getByRole('button',{name:'Vera',exact:true}).waitFor();
+  assert.match(await legacy.locator('body').innerText(),/Vera · 150/);
+  await legacy.close();
+
   // Verify failure disclosure without risking any real saves; fresh browser storage.
   const fail=await browser.newPage({viewport:{width:320,height:568},isMobile:true,hasTouch:true});
   await fail.addInitScript(()=>{Storage.prototype.setItem=function(){throw new Error('Test storage unavailable')}});
@@ -112,6 +210,6 @@ const shot = async (page, name) => { if(out) await page.screenshot({path:path.jo
   await fail.getByRole('switch',{name:'Reduced effects'}).tap();
   await fail.getByText('Device storage unavailable. New progress or settings may not save.',{exact:true}).waitFor();
   await fail.close();
-  console.log('PASS 390x760 title and original-art prologue; instant speed; reduced effects; skip without firing; Cinder Vera pause/keyboard resume/quit/checkpoint confirmation; Cinder paired ally tracers; 320x568 injected save failure warning');
+  console.log('PASS 390x760 title and original-art prologue; instant speed; reduced effects; skip without firing; Cinder Vera pause/keyboard resume/quit/checkpoint confirmation; Cinder paired ally tracers; shared first-run guidance and replay; pre/post revelation labels; 320x568 injected save failure warning');
  } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

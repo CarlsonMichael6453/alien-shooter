@@ -594,7 +594,7 @@ describe('campaign mode', () => {
     beginFinale(state);
     assert.equal(state.campaignStage, 'finale');
     assert.match(state.commsText, /Prism Engine/);
-    assert.deepEqual(parseCampaign('{"sector":4,"cleared":true}'), { sector: 4, cleared: true, breakout: true, finale: true, belt: true });
+    assert.deepEqual(parseCampaign('{"sector":4,"cleared":true}'), { sector: 4, cleared: true, breakout: true, finale: true, veraRevealed: true, belt: true });
     assert.equal(parseCampaign('nope').sector, 0);
   });
 

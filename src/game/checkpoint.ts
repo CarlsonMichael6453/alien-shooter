@@ -51,12 +51,12 @@ export function parseCheckpoint(raw: string | null): CampaignCheckpoint | null {
   }
 }
 
-export function checkpointLabel(saved: CampaignCheckpoint): string {
+export function checkpointLabel(saved: CampaignCheckpoint, veraRevealed = false): string {
   const place =
     saved.kind === 'breakout'
       ? 'Breakout'
       : saved.kind === 'finale'
-        ? STORY.vera
+        ? (veraRevealed || (saved.wave ?? 1) > 1 ? STORY.vera : 'Unknown destination')
         : saved.kind === 'shatter'
           ? SHATTER.name
           : (STORY_SECTORS[saved.sector]?.name ?? 'Sector');

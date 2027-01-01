@@ -7,6 +7,8 @@ import { elementLabel } from './hudLayout';
 import { styles } from './hudStyles';
 import { CardScroll } from './CardScroll';
 import { FitTitle } from './FitTitle';
+import { menuBody } from '../input/hints';
+import { inputFamily, touchControlsVisible, useInputState } from '../input/inputMode';
 
 function markUi(node: unknown): void {
   const element = node as { setAttribute?: (name: string, value: string) => void } | null;
@@ -55,6 +57,7 @@ export function SettingsMenu({
   onScheme: (scheme: ControlScheme) => void;
   closeLabel: string;
 }) {
+  const input = useInputState();
   return (
     <View ref={markUi} collapsable={false} pointerEvents="auto" style={[styles.cardWrap, styles.menuScrim, { paddingTop: field.top, paddingBottom: field.bottom }]}>
       {MENU_STARS.map((star, index) => (
@@ -68,6 +71,7 @@ export function SettingsMenu({
         <Text style={styles.kicker}>{paused ? 'PAUSED' : 'OPTIONS'}</Text>
         <FitTitle style={styles.menuTitle}>SETTINGS</FitTitle>
         <Text style={styles.menuBody}>Tutorials, controls, and the HUD layout stay on this device.</Text>
+        <Text style={styles.menuBody}>{menuBody(touchControlsVisible(input.mode) ? null : inputFamily(input))}</Text>
         <View style={styles.toggleRow}>
           <Text style={styles.schemeLabel}>Joystick</Text>
           <Pressable
@@ -94,7 +98,7 @@ export function SettingsMenu({
         <Pressable accessibilityRole="button" onPress={onFeedback} style={styles.menuButton}>
           <Text style={styles.menuButtonText}>Feedback</Text>
         </Pressable>
-        <Text style={styles.menuBody}>Vera’s lines close on their own unless you keep them.</Text>
+        <Text style={styles.menuBody}>Story messages close on their own unless you keep them.</Text>
         <View style={{ gap: 6, marginVertical: 8 }}>
           <Text style={styles.schemeLabel}>Text speed</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>

@@ -24,7 +24,7 @@ function KeyCap({ label }: { label: string }) {
  * start of a run. Hidden on touch, so phones look exactly as before. Also shows short
  * notices such as "Xbox controller connected".
  */
-export function ControlHints({ context, canBack, field }: { context: HintContext; canBack: boolean; field: Field }) {
+export function ControlHints({ context, canBack, field, showPlayHints = false }: { context: HintContext; canBack: boolean; field: Field; showPlayHints?: boolean }) {
   const input = useInputState();
   const family = inputFamily(input);
   const touch = touchControlsVisible(input.mode);
@@ -46,7 +46,7 @@ export function ControlHints({ context, canBack, field }: { context: HintContext
 
   if (Platform.OS !== 'web') return null;
   const bottom = Math.max(field.bottom, 14) + 6;
-  const showHints = !touch && (context === 'menu' || playVisible);
+  const showHints = !touch && (context === 'menu' || (showPlayHints && playVisible));
   return (
     <>
       {input.notice ? (
