@@ -51,6 +51,23 @@ if (/apple-mobile-web-app-title/i.test(html)) {
 } else {
   html = html.replace('</head>', '<meta name="apple-mobile-web-app-title" content="Azhurel" /></head>');
 }
+// Home-screen icons. Without them "Add to Home Screen" gets a generic icon on Android and a
+// page screenshot on iPhone. The files are public/icon-192.png, public/icon-512.png and
+// public/apple-touch-icon.png: assets/icon.png scaled down, which the export copies into dist.
+const icons = [
+  { file: 'icon-192.png', sizes: '192x192' },
+  { file: 'icon-512.png', sizes: '512x512' },
+];
+const appleIcon = 'apple-touch-icon.png';
+for (const file of [...icons.map((icon) => icon.file), appleIcon]) {
+  if (!fs.existsSync(path.join(dist, file))) {
+    console.error(`dist/${file} is missing. It should be copied from public/${file}.`);
+    process.exit(1);
+  }
+}
+if (!html.includes('rel="apple-touch-icon"')) {
+  html = html.replace('</head>', `<link rel="apple-touch-icon" sizes="180x180" href="/alien-shooter/${appleIcon}" /></head>`);
+}
 fs.writeFileSync(htmlPath, html);
 fs.writeFileSync(
   path.join(dist, 'manifest.webmanifest'),
@@ -62,6 +79,7 @@ fs.writeFileSync(
       display: 'standalone',
       background_color: '#070B14',
       theme_color: '#070B14',
+      icons: icons.map((icon) => ({ src: `/alien-shooter/${icon.file}`, sizes: icon.sizes, type: 'image/png', purpose: 'any' })),
     },
     null,
     2,
