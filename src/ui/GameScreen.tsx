@@ -33,7 +33,7 @@ import { purchases } from '../purchases';
 import { EMPTY_ENTITLEMENTS, rememberTestMode, startScoreFromLocation, testModeActive, type Entitlements } from '../game/premium';
 import { FRESH_PROFILE, loadProfile, playableShipId, saveProfile, selectShip, type Profile } from './profile';
 import { EMPTY_RUN_HUD, Overlay, type DailyInfo, type HudModel, type UiMode } from './Hud';
-import { LocalLeaderboard, dailyHistory, type LocalBoards } from '../leaderboard/leaderboard';
+import { LocalLeaderboard, dailyAllTime, dailyHistory, type LocalBoards } from '../leaderboard/leaderboard';
 import { chooseUpgrade, prepareEndless, regularEndless } from '../game/endless';
 import { localDateKey } from '../game/daily';
 import type { Kv } from './kv';
@@ -258,7 +258,8 @@ export function GameScreen() {
       todayBest: today ? today.best : null,
       attempts: today?.attempts ?? 0,
       history: dailyHistory(boards, 7),
-      allTime: Math.max(boards.endless?.best ?? 0, profileRef.current.bestScore),
+      // The best daily score, not the Endless best: a daily run is no longer filed on the Endless board.
+      allTime: dailyAllTime(boards),
       streak: streakView(streakState, dateKey),
     });
   };

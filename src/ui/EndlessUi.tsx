@@ -334,7 +334,7 @@ export function DailyScreen({
           </View>
           <View style={styles.stat}>
             <Text style={styles.statLabel}>ALL-TIME</Text>
-            <Text style={styles.statValue}>{fmt(allTime)}</Text>
+            <Text style={styles.statValue}>{allTime > 0 ? fmt(allTime) : '—'}</Text>
           </View>
         </View>
         <StreakPanel streak={streak} />

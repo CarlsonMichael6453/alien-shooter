@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { memoryStore } from '../ui/kv';
-import { DAILY_KEEP, DAILY_KEY, LocalLeaderboard, dailyHistory, migrateBoardsToLocal, parseBoards, recordBoards } from './leaderboard';
+import { DAILY_KEEP, DAILY_KEY, LocalLeaderboard, dailyAllTime, dailyHistory, migrateBoardsToLocal, parseBoards, recordBoards } from './leaderboard';
 
 describe('local leaderboard', () => {
   it('keeps the best daily score, counts every attempt, and tracks the all-time best', async () => {
@@ -59,5 +59,33 @@ describe('moving saved UTC daily bests to local days', () => {
     assert.equal(todayBest.best, 5);
     await board.submit({ kind: 'daily', dateKey: '2026-12-05' }, { score: 1, wave: 1, at: 3 });
     assert.equal(JSON.parse((await store.getItem(DAILY_KEY)) as string).keys, 'local');
+  });
+});
+
+describe('the all-time daily best', () => {
+  it('is the best daily score ever made, kept after its day is trimmed, and is not moved by Endless', async () => {
+    const store = memoryStore();
+    const board = new LocalLeaderboard(store);
+    await board.submit({ kind: 'endless' }, { score: 90_000, wave: 20, at: 1 });
+    assert.equal(dailyAllTime(await board.load()), 0, 'an Endless run is not a daily score');
+    await board.submit({ kind: 'daily', dateKey: '2027-01-01' }, { score: 8000, wave: 6, at: 2 });
+    for (let d = 2; d <= DAILY_KEEP + 3; d += 1) {
+      const date = new Date(Date.UTC(2027, 0, d));
+      const key = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
+      await board.submit({ kind: 'daily', dateKey: key }, { score: 100 + d, wave: 2, at: d });
+    }
+    const boards = await board.load();
+    assert.equal(boards.days['2027-01-01'], undefined, 'the first day has dropped off the list');
+    assert.equal(dailyAllTime(boards), 8000);
+    // It survives a reload.
+    assert.equal(dailyAllTime(await new LocalLeaderboard(store).load()), 8000);
+    assert.equal(boards.endless?.best, 90_000);
+  });
+
+  it('reads the days still kept when an older save has no figure of its own', () => {
+    const old = parseBoards(JSON.stringify({ keys: 'local', days: { '2026-12-30': { best: 4100, wave: 4, attempts: 1, at: 1 }, '2026-12-31': { best: 2600, wave: 3, attempts: 2, at: 2 } }, endless: { best: 50_000, wave: 12, at: 3 } }));
+    assert.equal(old.dailyBest, undefined);
+    assert.equal(dailyAllTime(old), 4100);
+    assert.equal(dailyAllTime(parseBoards(null)), 0);
   });
 });

@@ -84,6 +84,8 @@ export interface LocalBoards {
   /** 'local' once the day keys are local calendar dates. Older saves used UTC days. */
   keys?: 'local';
   endless: { best: number; wave: number; at: number } | null;
+  /** The best daily score ever made on this device. Days are trimmed after DAILY_KEEP; this is not. */
+  dailyBest?: number;
 }
 
 export const EMPTY_BOARDS: LocalBoards = { days: {}, endless: null };
@@ -106,7 +108,8 @@ export function parseBoards(raw: string | null): LocalBoards {
     }
     const e = value?.endless;
     const endless = e && typeof e === 'object' ? { best: Math.max(0, Math.floor(num(e.best))), wave: Math.max(1, Math.floor(num(e.wave))), at: num(e.at) } : null;
-    return { days, endless, ...(value?.keys === 'local' ? { keys: 'local' as const } : {}) };
+    const dailyBest = Math.max(0, Math.floor(num(value?.dailyBest)));
+    return { days, endless, ...(value?.keys === 'local' ? { keys: 'local' as const } : {}), ...(dailyBest > 0 ? { dailyBest } : {}) };
   } catch {
     return { days: {}, endless: null };
   }
@@ -131,6 +134,17 @@ export function migrateBoardsToLocal(boards: LocalBoards, today: string): LocalB
   return { ...boards, days, keys: 'local' };
 }
 
+/**
+ * The best daily score on this device: the ALL-TIME figure on the Daily card. Daily runs used to
+ * be filed on the Endless board as well, and the card showed that. A save from before the two
+ * were split has no figure of its own yet, so the days still kept stand in for it.
+ */
+export function dailyAllTime(boards: LocalBoards): number {
+  let best = boards.dailyBest ?? 0;
+  for (const record of Object.values(boards.days)) best = Math.max(best, record.best);
+  return best;
+}
+
 /** Unlimited daily attempts: every run counts as an attempt, and the best score of the day is kept. */
 export function recordBoards(boards: LocalBoards, board: BoardId, result: RunResult): LocalBoards {
   const score = Math.max(0, Math.floor(result.score));
@@ -150,7 +164,9 @@ export function recordBoards(boards: LocalBoards, board: BoardId, result: RunRes
   };
   const days = { ...boards.days, [board.dateKey]: next };
   const keep = Object.keys(days).sort().reverse().slice(0, DAILY_KEEP);
-  return { ...boards, keys: 'local' as const, days: Object.fromEntries(keep.map((key) => [key, days[key]])) };
+  // Taken before the trim, so a best made on a day that is about to drop off is not lost.
+  const dailyBest = Math.max(dailyAllTime(boards), score);
+  return { ...boards, keys: 'local' as const, days: Object.fromEntries(keep.map((key) => [key, days[key]])), dailyBest };
 }
 
 /** Personal daily bests, newest day first. */
