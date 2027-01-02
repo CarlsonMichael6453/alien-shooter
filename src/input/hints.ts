@@ -1,3 +1,4 @@
+import { touchControlsVisible, type InputMode } from './inputMode';
 import { promptsFor, type InputFamily } from './padMap';
 
 export interface HintItem {
@@ -49,4 +50,17 @@ export function menuBody(family: InputFamily | null): string {
   const p = promptsFor(family);
   if (family === 'keyboard') return 'WASD or arrows to move. Hold Space to fire. Press 1, 2 or 3 to use a power-up.';
   return `Left stick to move. Hold ${p.fire} to fire. ${p.slots[0]}, ${p.slots[1]} and ${p.slots[2]} use power-ups.`;
+}
+
+/**
+ * Button prompts on the upgrade cards after a boss. A phone used to show "1 / X, 2 / Y, 3 / B,
+ * or move and confirm" beside cards that are simply tapped. Touch and mouse now get no keys.
+ * A keyboard gets 1, 2 and 3, and a controller gets its own three face buttons.
+ */
+export function upgradePrompts(mode: InputMode, family: InputFamily): { keys: string[]; hint: string } {
+  const lasts = 'Upgrades last until the run ends.';
+  if (touchControlsVisible(mode)) return { keys: [], hint: lasts };
+  const p = promptsFor(family);
+  if (family === 'keyboard') return { keys: [...p.slots], hint: `${lasts} Press 1, 2 or 3, or use the arrows and Enter.` };
+  return { keys: [...p.slots], hint: `${lasts} Press ${p.slots[0]}, ${p.slots[1]} or ${p.slots[2]}, or move and press ${p.confirm}.` };
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { hintItems, menuBody, tutorialLine } from './hints';
+import { hintItems, menuBody, tutorialLine, upgradePrompts } from './hints';
 import { clearNotice, getInputState, inputFamily, postNotice, resetInputState, setInputMode, touchControlsVisible } from './inputMode';
 
 describe('prompt strip', () => {
@@ -75,5 +75,25 @@ describe('input mode', () => {
     postNotice('Controller disconnected');
     clearNotice(first!.id);
     assert.equal(getInputState().notice?.text, 'Controller disconnected');
+  });
+});
+
+describe('upgrade card prompts', () => {
+  it('shows no keys on a touch screen or with a mouse', () => {
+    for (const mode of ['touch', 'mouse'] as const) {
+      const prompts = upgradePrompts(mode, 'keyboard');
+      assert.deepEqual(prompts.keys, []);
+      assert.equal(prompts.hint, 'Upgrades last until the run ends.');
+    }
+  });
+
+  it('names the keys for a keyboard and the face buttons for each controller', () => {
+    const keys = upgradePrompts('keyboard', 'keyboard');
+    assert.deepEqual(keys.keys, ['1', '2', '3']);
+    assert.match(keys.hint, /Press 1, 2 or 3, or use the arrows and Enter\.$/);
+    assert.deepEqual(upgradePrompts('pad', 'xbox').keys, ['X', 'Y', 'B']);
+    assert.match(upgradePrompts('pad', 'xbox').hint, /Press X, Y or B, or move and press A\.$/);
+    assert.deepEqual(upgradePrompts('pad', 'playstation').keys, ['□', '△', '○']);
+    assert.match(upgradePrompts('pad', 'switch').hint, /Press Y, X or A, or move and press B\.$/);
   });
 });
