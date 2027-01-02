@@ -933,7 +933,11 @@ function moveEnemies(state: GameState, dt: number): void {
   const pace = warpPace(state);
   for (const enemy of state.enemies) {
     if (enemy.shape === 'robot') {
+      // A robot goes where its speed sends it. Breakout's corridor robots cross the screen (vx only)
+      // and the hangar door's drones hold their row (no speed). Umbral Deep's walkers are sent in
+      // above the top edge like any grunt, so they march down (vy). They used to sit up there unseen.
       enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt * pace;
       continue;
     }
     if (enemy.shape === 'turret') {
