@@ -1,5 +1,5 @@
 import { countBossLoss, wireHitsShip } from './campaign';
-import { BOMB_BLAST_TIME, BOMB_DAMAGE, BULLET_DAMAGE, INVULN_TIME, LASER_DPS, MISSILE_DAMAGE, SHIP_HIT_RADIUS } from './constants';
+import { BOMB_BLAST_TIME, BOMB_DAMAGE, BULLET_DAMAGE, INVULN_TIME, LASER_DPS, MISSILE_DAMAGE, RAM_DAMAGE, SHIP_HIT_RADIUS } from './constants';
 import { beamNose } from './beam';
 import { damageBoss } from './enemies';
 import { clamp, easeOut, hits, pointSegmentDistance } from './fieldMath';
@@ -158,8 +158,13 @@ export function collide(state: GameState, dt: number): void {
   for (const enemy of state.enemies) {
     if (deadEnemies.has(enemy.id)) continue;
     if (!hits(enemy.x, enemy.y, enemy.r, state.shipX, state.shipY, SHIP_HIT_RADIUS)) continue;
-    deadEnemies.add(enemy.id);
+    // A ram counts only when it lands. A ship still flashing from its last hit, or already struck
+    // this frame, passes through: touching used to delete any enemy, even a carrier, at no cost.
+    if (state.invuln > 0 || hitPlayer || state.mode !== 'playing') continue;
     burst(state, enemy.x, enemy.y, '#FFD0E4', 8);
+    // The ram hits the enemy too. Small ships are destroyed, with the points and sound of any
+    // other kill. Big ships lose a fixed piece of hull and fly on.
+    hurt(state, enemy, BIG_SHAPES.has(enemy.shape) ? RAM_DAMAGE : enemy.hp, deadEnemies, true);
     strike();
   }
   const deadEnemyBullets: number[] = [];
