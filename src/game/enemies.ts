@@ -176,6 +176,9 @@ function fireSpread(state: GameState, x: number, y: number, count: number, width
 
 export function tickHeavyGuns(state: GameState, dt: number): void {
   if (state.commsText && state.commsHold) return;
+  // A first-run pilot who has not moved and fired yet: every ship's gun waits where it is.
+  // Bosses are not held (tickBoss): by the time one arrives the opening is long over.
+  if (state.ceasefire) return;
   const pace = warpPace(state);
   for (const enemy of state.enemies) {
     if (enemy.shape === 'robot' && enemy.phase > 0) enemy.phase = Math.max(0, enemy.phase - dt);

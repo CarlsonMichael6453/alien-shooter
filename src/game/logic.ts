@@ -461,6 +461,7 @@ function restart(state: GameState, saved?: CampaignCheckpoint): void {
   const sector = state.campaignSector;
   state.mode = 'playing';
   state.time = 0;
+  state.ceasefire = false;
   state.score = 0;
   state.lives = START_LIVES;
   state.ammo = START_AMMO;

@@ -85,6 +85,7 @@ import {
   saveTutorial,
   tutorialGuide,
   alignOpeningTarget,
+  holdsEnemyFire,
   type TutorialCue,
   type TutorialProgress,
   type TutorialSession,
@@ -717,6 +718,8 @@ export function GameScreen() {
           session = { ...session, powerDropId: ensureTutorialDrop(state, 'power', session.powerDropId) };
         }
         sessionRef.current = session;
+        // Enemy guns wait until a first-run pilot has moved and fired. Read by the next frame's step.
+        state.ceasefire = holdsEnemyFire(tutorial.progress, session);
         if (!sameProgress(tutorialRef.current, tutorial.progress)) {
           tutorialRef.current = tutorial.progress;
           void saveTutorial(storeRef.current, tutorial.progress);
