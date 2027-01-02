@@ -157,14 +157,21 @@ export function collide(state: GameState, dt: number): void {
   }
   for (const enemy of state.enemies) {
     if (deadEnemies.has(enemy.id)) continue;
-    if (!hits(enemy.x, enemy.y, enemy.r, state.shipX, state.shipY, SHIP_HIT_RADIUS)) continue;
+    if (!hits(enemy.x, enemy.y, enemy.r, state.shipX, state.shipY, SHIP_HIT_RADIUS)) {
+      // It has flown clear, so touching it again would be a new ram.
+      if (enemy.rammed) enemy.rammed = false;
+      continue;
+    }
     // A ram counts only when it lands. A ship still flashing from its last hit, or already struck
     // this frame, passes through: touching used to delete any enemy, even a carrier, at no cost.
-    if (state.invuln > 0 || hitPlayer || state.mode !== 'playing') continue;
+    // A big ship that has already rammed on this pass does not hit again while it slides across:
+    // a shield's short grace would otherwise run out under a cruiser and cost a life as well.
+    if (enemy.rammed || state.invuln > 0 || hitPlayer || state.mode !== 'playing') continue;
     burst(state, enemy.x, enemy.y, '#FFD0E4', 8);
     // The ram hits the enemy too. Small ships are destroyed, with the points and sound of any
     // other kill. Big ships lose a fixed piece of hull and fly on.
     hurt(state, enemy, BIG_SHAPES.has(enemy.shape) ? RAM_DAMAGE : enemy.hp, deadEnemies, true);
+    if (!deadEnemies.has(enemy.id)) enemy.rammed = true;
     strike();
   }
   const deadEnemyBullets: number[] = [];

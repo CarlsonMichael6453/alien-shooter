@@ -216,11 +216,25 @@ describe('simulation', () => {
     assert.equal(state.enemies[0].hp, CARRIER_HP - RAM_DAMAGE);
     assert.equal(state.score, 100);
 
-    // While the ship flashes, the carrier is neither hurt nor removed, however long they overlap.
-    for (let i = 0; i < 30; i += 1) step(state, idleIntent(), 0.016);
+    // While they still overlap, through the flash and well past its end, the carrier neither
+    // hits again nor is hurt or removed: one pass is one hit.
+    for (let i = 0; i < 150; i += 1) step(state, idleIntent(), 0.016);
+    assert.equal(state.invuln, 0, 'the flash is over');
     assert.equal(state.lives, 1);
     assert.equal(state.enemies.length, 1);
     assert.equal(state.enemies[0].hp, CARRIER_HP - RAM_DAMAGE);
+
+    // Once it has flown clear, touching it again is a new ram.
+    state.enemies[0].y = 100;
+    step(state, idleIntent(), 0.016);
+    state.enemies[0].y = 400;
+    state.lives = 3;
+    step(state, idleIntent(), 0.016);
+    assert.equal(state.lives, 2);
+    assert.equal(state.enemies[0].hp, CARRIER_HP - RAM_DAMAGE * 2);
+    state.enemies[0].y = 100;
+    step(state, idleIntent(), 0.016);
+    state.enemies[0].y = 400;
 
     // A big ship already worn down to the ram's worth goes up like any other kill.
     state.invuln = 0;
@@ -230,6 +244,19 @@ describe('simulation', () => {
     assert.equal(state.enemies.length, 0);
     assert.equal(state.score, 300);
     assert.equal(state.cues.boom, 1);
+  });
+
+  it('lets a shield take the whole of a cruiser sliding across the ship', () => {
+    const state = playing();
+    state.shipX = 200;
+    state.shipY = 400;
+    state.shieldHits = 1;
+    // A cruiser takes about a second to cross the ship. A shield's grace is 0.6 seconds.
+    state.enemies.push(makeEnemy({ id: 1, x: 200, y: 360, r: 30, shape: 'cruiser', hp: 26, vy: 80 }));
+    for (let i = 0; i < 120 && state.enemies.length > 0 && state.enemies[0].y < 460; i += 1) step(state, idleIntent(), 1 / 60);
+    assert.equal(state.shieldHits, 0, 'the shield went');
+    assert.equal(state.lives, 3, 'and no life with it');
+    assert.equal(state.enemies[0].hp, 26 - RAM_DAMAGE, 'the cruiser was hit once');
   });
 
   it('removes enemies that leave the bottom without scoring them', () => {

@@ -50,6 +50,8 @@ export interface Enemy {
   gun: number;
   /** Wall turrets: shots left in the current burst. */
   burst?: number;
+  /** A big ship that rammed the player and is still touching it. One pass is one hit. */
+  rammed?: boolean;
 }
 
 export interface Bullet {
