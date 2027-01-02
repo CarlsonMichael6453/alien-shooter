@@ -389,6 +389,27 @@ export class Controls {
     this.pad = null;
   }
 
+  /**
+   * The field moved or changed size on screen while fingers were down (a window resize, a tablet
+   * turned round). Every held point is carried to where the same spot on the glass now falls, so
+   * the next move event continues the drag and the ship does not jump.
+   */
+  remapPointers(map: (x: number, y: number) => { x: number; y: number }): void {
+    for (const track of this.pointers.values()) {
+      const at = map(track.x, track.y);
+      const origin = map(track.originX, track.originY);
+      track.x = at.x;
+      track.y = at.y;
+      track.originX = origin.x;
+      track.originY = origin.y;
+    }
+    if (this.hoverActive) {
+      const hover = map(this.hoverX, this.hoverY);
+      this.hoverX = hover.x;
+      this.hoverY = hover.y;
+    }
+  }
+
   /** Keep the ship from jumping after a restart or a resize while a finger is down. */
   reanchor(shipX: number, shipY: number): void {
     if (this.moveId == null) return;

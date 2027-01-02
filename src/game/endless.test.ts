@@ -443,3 +443,78 @@ describe('Umbral Deep walkers', () => {
     assert.ok(state.wave >= 3, `${dateKey}: stuck on wave ${state.wave} after ${took.toFixed(0)} s`);
   });
 });
+
+describe('a ceasefire for a first-run pilot', () => {
+  /** An untouched opening: the ship sits still and never fires. It cannot be hurt, so the run goes on. */
+  function watch(state: GameState, seconds: number, each?: () => void): { shots: number; seen: number } {
+    const dt = 1 / 60;
+    const ids = new Set<number>();
+    const ships = new Set<number>();
+    for (let t = 0; t < seconds; t += dt) {
+      step(state, idleIntent(), dt);
+      state.lives = 3;
+      state.invuln = 1;
+      for (const bullet of state.enemyBullets) ids.add(bullet.id);
+      for (const enemy of state.enemies) if (enemy.y + enemy.r > 0 && enemy.y - enemy.r < state.height) ships.add(enemy.id);
+      each?.();
+    }
+    return { shots: ids.size, seen: ships.size };
+  }
+
+  it('is off unless the screen asks for it: the opening shoots back as it always did', () => {
+    for (const seed of [3, 11, 29]) {
+      const state = endless(seed);
+      const open = watch(state, 12);
+      assert.ok(open.shots > 0, `seed ${seed}: nothing fired in the first 12 seconds of an ordinary run`);
+    }
+  });
+
+  // Only the guns of ordinary ships are held. Ships still ram, and a boss, which an untouched run
+  // meets after half a minute, still attacks; the screen ends the ceasefire before then.
+  it('holds the guns of ordinary ships while it lasts, though the ships still arrive', () => {
+    for (const seed of [3, 11, 29]) {
+      const state = endless(seed);
+      state.ceasefire = true;
+      const held = watch(state, 12);
+      assert.equal(held.shots, 0, `seed ${seed}: an enemy fired during the ceasefire`);
+      assert.ok(held.seen > 0, `seed ${seed}: no ship came on screen`);
+    }
+  });
+
+  it('makes the gun timers wait, so lifting it is not a volley', () => {
+    const state = endless(3);
+    state.ceasefire = true;
+    watch(state, 4);
+    const armed = state.enemies.filter((enemy) => enemy.gun < 900 && enemy.y >= -enemy.r);
+    assert.ok(armed.length > 0, 'a ship with a gun is on screen');
+    const before = new Map(armed.map((enemy) => [enemy.id, enemy.gun]));
+    watch(state, 1);
+    for (const enemy of state.enemies) {
+      const was = before.get(enemy.id);
+      if (was != null) assert.equal(enemy.gun, was, 'a held gun kept counting down');
+    }
+    state.ceasefire = false;
+    let first = -1;
+    let sameFrame = 0;
+    const start = state.time;
+    watch(state, 6, () => {
+      if (first < 0 && state.enemyBullets.length > 0) {
+        first = state.time - start;
+        sameFrame = state.enemyBullets.length;
+      }
+    });
+    assert.ok(first > 0, 'the guns answer once the ceasefire lifts');
+    assert.ok(sameFrame <= 2, `${sameFrame} shots left on the very frame it lifted`);
+  });
+
+  it('ends with the run: a restart clears it', () => {
+    const state = endless(5);
+    state.ceasefire = true;
+    state.mode = 'over';
+    state.overTimer = 1;
+    step(state, idleIntent({ restart: true, restartButton: true }), 1 / 60);
+    assert.equal(state.mode, 'playing');
+    assert.equal(state.ceasefire, false);
+  });
+});
+

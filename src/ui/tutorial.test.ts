@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { memoryStore } from './kv';
 import {
+  CEASEFIRE_SECONDS,
   FRESH_TUTORIAL,
   POWER_HINT_SECONDS,
   TUTORIAL_POWER_DELAY,
@@ -10,6 +11,7 @@ import {
   migrateTutorial,
   replayTutorial,
   freshSession,
+  holdsEnemyFire,
   loadTutorial,
   parseTutorial,
   saveTutorial,
@@ -189,5 +191,124 @@ describe('tutorial prompts', () => {
     assert.deepEqual(parseTutorial('{"moved":true,"fired":true,"power":true}'), { moved: true, fired: true, ammo: true, power: true });
     assert.deepEqual(parseTutorial('not-json'), FRESH_TUTORIAL);
     assert.deepEqual(await loadTutorial(memoryStore()), FRESH_TUTORIAL);
+  });
+});
+
+describe('holding enemy fire for a new pilot', () => {
+  it('holds from the first frame of the first run until the pilot has moved and fired', () => {
+    let progress: TutorialProgress = { ...FRESH_TUTORIAL };
+    let session: TutorialSession = freshSession();
+    const frame = (overrides: Partial<TutorialFrame> = {}) => {
+      const next = advanceFirstRunTutorial(progress, session, field(overrides));
+      progress = next.progress;
+      session = next.session;
+      return holdsEnemyFire(progress, session);
+    };
+    // On the menu nothing is held: there is no run.
+    assert.equal(frame({ mode: 'ready' }), false);
+    assert.equal(frame(), true, 'the run has begun and the pilot has done nothing');
+    // Moving alone is not enough, and neither is firing alone.
+    assert.equal(frame({ moveInput: true, shipX: 180 }), true);
+    assert.equal(frame({ moveInput: true, shipX: 200 }), true, 'moved, not fired');
+    assert.equal(progress.moved, true);
+    assert.equal(frame({ shotsFired: 1, shotsBefore: 0 }), false, 'moved and fired: the guns are free');
+    assert.equal(progress.fired, true);
+    assert.equal(frame(), false);
+  });
+
+  it('holds for a pilot who fires first and only then moves', () => {
+    let progress: TutorialProgress = { ...FRESH_TUTORIAL };
+    let session: TutorialSession = freshSession();
+    const frame = (overrides: Partial<TutorialFrame> = {}) => {
+      const next = advanceFirstRunTutorial(progress, session, field(overrides));
+      progress = next.progress;
+      session = next.session;
+      return holdsEnemyFire(progress, session);
+    };
+    assert.equal(frame(), true);
+    assert.equal(frame({ shotsFired: 3, shotsBefore: 2 }), true, 'fired, not moved');
+    assert.equal(frame({ moveInput: true, shipX: 180 }), true);
+    assert.equal(frame({ moveInput: true, shipX: 150 }), false);
+  });
+
+  it('keeps holding through a pause or a story line, where nothing fires anyway', () => {
+    let progress: TutorialProgress = { ...FRESH_TUTORIAL };
+    let session: TutorialSession = freshSession();
+    for (const overrides of [{}, { frozen: true }, { skip: true }, {}] as Partial<TutorialFrame>[]) {
+      const next = advanceFirstRunTutorial(progress, session, field(overrides));
+      progress = next.progress;
+      session = next.session;
+      assert.equal(holdsEnemyFire(progress, session), true);
+    }
+  });
+
+  it('never holds on a later run, even for a pilot who died before learning both', () => {
+    let progress: TutorialProgress = { ...FRESH_TUTORIAL };
+    let session: TutorialSession = freshSession();
+    const frame = (overrides: Partial<TutorialFrame> = {}) => {
+      const next = advanceFirstRunTutorial(progress, session, field(overrides));
+      progress = next.progress;
+      session = next.session;
+      return holdsEnemyFire(progress, session);
+    };
+    assert.equal(frame(), true);
+    assert.equal(frame({ moveInput: true, shipX: 180 }), true);
+    assert.equal(frame({ moveInput: true, shipX: 210 }), true);
+    // Rammed before ever firing. The run is over, and the next one starts.
+    assert.equal(frame({ mode: 'over' }), false);
+    assert.equal(progress.fired, false);
+    assert.equal(frame(), false, 'the second run has ordinary enemy fire');
+    assert.equal(frame({ shipX: 90 }), false);
+  });
+
+  it('never holds for a returning pilot, and holds again after Replay tutorial', () => {
+    const veteran = migrateTutorial({ ...FRESH_TUTORIAL }, true);
+    const first = advanceFirstRunTutorial(veteran, freshSession(), field());
+    assert.equal(holdsEnemyFire(first.progress, first.session), false);
+    const replay = advanceFirstRunTutorial(replayTutorial(), freshSession(), field());
+    assert.equal(holdsEnemyFire(replay.progress, replay.session), true);
+  });
+
+  it('ends by itself after half a minute of play, whatever the pilot does', () => {
+    let progress: TutorialProgress = { ...FRESH_TUTORIAL };
+    let session: TutorialSession = freshSession();
+    const frame = (overrides: Partial<TutorialFrame> = {}) => {
+      const next = advanceFirstRunTutorial(progress, session, field(overrides));
+      progress = next.progress;
+      session = next.session;
+      return holdsEnemyFire(progress, session);
+    };
+    // Holding fire and steering in taps too short to count as a move: "moved" never becomes true.
+    let held = 0;
+    let x = 180;
+    for (let i = 0; i < 2000 && frame({ moveInput: i % 2 === 0, shipX: (x += i % 2 === 0 ? 6 : 0), shotsFired: i + 1, shotsBefore: i }); i += 1) held += 0.05;
+    assert.equal(progress.moved, false);
+    assert.equal(progress.fired, true);
+    assert.ok(Math.abs(held - CEASEFIRE_SECONDS) < 0.11, `held for ${held} seconds`);
+    assert.equal(frame(), false, 'and it stays off');
+  });
+
+  it('does not count a pause or a story line toward that half minute', () => {
+    let progress: TutorialProgress = { ...FRESH_TUTORIAL };
+    let session: TutorialSession = freshSession();
+    const frame = (overrides: Partial<TutorialFrame> = {}) => {
+      const next = advanceFirstRunTutorial(progress, session, field(overrides));
+      progress = next.progress;
+      session = next.session;
+      return holdsEnemyFire(progress, session);
+    };
+    for (let i = 0; i < 200; i += 1) frame();
+    const played = session.elapsed;
+    assert.ok(Math.abs(played - 10) < 0.11, `played ${played}`);
+    for (let i = 0; i < 2000; i += 1) frame({ frozen: true });
+    for (let i = 0; i < 2000; i += 1) frame({ skip: true });
+    assert.equal(session.elapsed, played);
+    assert.equal(frame(), true);
+  });
+
+  it('is off for a finished tutorial and outside a run', () => {
+    const done: TutorialProgress = { moved: true, fired: true, ammo: true, power: true, runSeen: true };
+    assert.equal(holdsEnemyFire(done, { ...freshSession(), inRun: true }), false);
+    assert.equal(holdsEnemyFire({ ...FRESH_TUTORIAL }, freshSession()), false);
   });
 });

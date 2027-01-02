@@ -495,6 +495,13 @@ export interface GameState {
   spark: number;
   /** When true the simulation is frozen so a frame can be inspected. */
   hold: boolean;
+  /**
+   * The guns of ordinary enemy ships are held. Set by the screen while a pilot on a first run has
+   * not yet both moved and fired, so the opening volley cannot hit someone still reading "Drag to
+   * move". Ships still fly, ram and leave, and a boss still attacks. Gun timers wait while it is
+   * set, so nothing fires all at once when it lifts.
+   */
+  ceasefire?: boolean;
   /** Seconds of freeze-frame left after a boss kill. Nothing moves. */
   hitStop: number;
   /** White screen flash, 0..1. */

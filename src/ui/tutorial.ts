@@ -26,6 +26,8 @@ export const TUTORIAL_POWER_DELAY = 0.75;
 
 export interface TutorialSession {
   inRun: boolean;
+  /** Seconds of live play since this session began. Pauses and story lines do not count. */
+  elapsed: number;
   shipMoved: boolean;
   shot: boolean;
   ammoCollected: boolean;
@@ -41,6 +43,7 @@ export interface TutorialSession {
 export function freshSession(): TutorialSession {
   return {
     inRun: false,
+    elapsed: 0,
     shipMoved: false,
     shot: false,
     ammoCollected: false,
@@ -157,7 +160,7 @@ export function advanceTutorial(
   let powerDropWait = nextSession.powerDropWait;
   const waitingForPower = !learnedPower && learnedMove && learnedShot && (progress.ammo || ammoCollected) && frame.inventory === 0;
   powerDropWait = waitingForPower ? powerDropWait + tick : 0;
-  nextSession = { ...nextSession, ammoCollected, powerElapsed: elapsed, powerDropWait };
+  nextSession = { ...nextSession, ammoCollected, powerElapsed: elapsed, powerDropWait, elapsed: nextSession.elapsed + tick };
 
   const result = tutorialCue(progress, {
     playing: true,
@@ -169,6 +172,24 @@ export function advanceTutorial(
     powerHintElapsed: elapsed,
   });
   return { progress: result.progress, session: nextSession, cue: result.cue };
+}
+
+/** The longest the opening ceasefire lasts, in seconds of play, whatever the pilot does or does not do. */
+export const CEASEFIRE_SECONDS = 30;
+
+/**
+ * Enemy guns stay quiet on a pilot's first run until the pilot has both moved and fired.
+ *
+ * Only the run the automatic tutorial is live in counts (`session.inRun`): a pilot who dies before
+ * learning both gets ordinary fire on the next run, because the tutorial does not come back and
+ * nothing would ever end the ceasefire. Replay tutorial in Settings starts it again, on purpose.
+ *
+ * It also ends by itself after CEASEFIRE_SECONDS. "Moved" means one unbroken push of 14 points, so
+ * a pilot steering in short taps never counts as having moved; without the limit that pilot, or
+ * one who replays the tutorial to get it back, could fly a whole run against silent guns.
+ */
+export function holdsEnemyFire(progress: TutorialProgress, session: TutorialSession): boolean {
+  return session.inRun && session.elapsed < CEASEFIRE_SECONDS && !(progress.moved && progress.fired);
 }
 
 /** Give a new pilot a straight first shot. Once placed, the target never follows the player. */

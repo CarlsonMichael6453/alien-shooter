@@ -1,7 +1,7 @@
 import { activateKeepAwakeAsync, useKeepAwake } from 'expo-keep-awake';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import * as SystemUI from 'expo-system-ui';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   AppState,
@@ -12,6 +12,7 @@ import {
   View,
   useWindowDimensions,
   type GestureResponderEvent,
+  type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Controls } from '../game/controls';
@@ -44,6 +45,7 @@ import { medalRaised, NEW_BEST_DELAY } from './celebrate';
 import { beatsBoard, boardBest, fileRun, finishedRun, profileAfter, quitRun, shownBest, type FinishedRun } from './runRecord';
 import { nativeTouchProps } from './nativeTouches';
 import { useBrowserInsets, useFinePointer } from './screenInput';
+import { StageContext, stageFor, stageInset, stageView, toStagePoint, type Stage } from './stage';
 import { publishHud } from './publishHud';
 import {
   clampLayout,
@@ -83,6 +85,7 @@ import {
   saveTutorial,
   tutorialGuide,
   alignOpeningTarget,
+  holdsEnemyFire,
   type TutorialCue,
   type TutorialProgress,
   type TutorialSession,
@@ -147,7 +150,12 @@ export function GameScreen() {
   useKeepAwake();
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
-  const playfield = playfieldSize(window.width, window.height);
+  // The field in game points, and how large it is drawn. A phone's field is its screen, at scale 1.
+  const stage = stageFor(window.width, window.height);
+  const playfield = stage;
+  const view = stageView(window.width, window.height, stage);
+  // With bars beside the field, a HUD piece that hangs over its edge is cut there, the way a phone's screen edge cuts it.
+  const barred = view.left > 0 || view.top > 0;
   const browserInsets = useBrowserInsets();
   const finePointer = useFinePointer();
 
@@ -156,7 +164,10 @@ export function GameScreen() {
   const canvasRef = useRef<GameCanvasHandle>(null);
   const pickupsRef = useRef<ArenaPickupHandle>(null);
   const playfieldRef = useRef(playfield);
-  const offsetRef = useRef(0);
+  /** Where the drawn field sits in the window. Native touches arrive in window points. */
+  const viewRef = useRef(view);
+  /** The view the held fingers were last mapped with. */
+  const mappedViewRef = useRef(view);
   const bottomRef = useRef(14);
   const fineRef = useRef(false);
   const pausedRef = useRef(false);
@@ -300,7 +311,17 @@ export function GameScreen() {
   const topRef = useRef(14);
   const fieldRef = useRef<Field>({ width: 0, height: 0, top: 14, bottom: 14 });
   playfieldRef.current = playfield;
-  offsetRef.current = Math.max(0, (window.width - playfield.width) / 2);
+  viewRef.current = view;
+  // The field moved or changed scale on screen (a window resize, a tablet turned round): carry held
+  // fingers to the same spot on the glass, in the same step as the layout, before any further touch
+  // is read. Never on an upright phone, where the field is the screen and the view does not change.
+  useLayoutEffect(() => {
+    const mapped = mappedViewRef.current;
+    const next = viewRef.current;
+    if (mapped.left === next.left && mapped.top === next.top && mapped.scale === next.scale) return;
+    controlsRef.current.remapPointers((x, y) => toStagePoint(next, mapped.left + x * mapped.scale, mapped.top + y * mapped.scale));
+    mappedViewRef.current = next;
+  }, [view.left, view.top, view.scale]);
   fineRef.current = finePointer;
 
   const campaignScreenRef = useRef<typeof campaignScreen>(null);
@@ -542,25 +563,24 @@ export function GameScreen() {
         const inventory = hudLayoutRef.current?.elements.find((element) => element.id === 'inventory');
         const slots =
           inventory && state.mode === 'playing' && uiRef.current === 'none'
-            ? inventoryRects(inventory, field, state.inventory.length, offsetRef.current)
+            ? inventoryRects(inventory, field, state.inventory.length, 0)
             : [];
         controlsRef.current.setInventoryRects(slots);
         const gear = gearRect(field);
-        controlsRef.current.setChromeRects(
-          uiRef.current === 'none' ? [{ ...gear, x: gear.x + offsetRef.current }] : [],
-        );
+        // Every pointer reaches Controls as a point on the field, in game points, so these
+        // rectangles are the field's own: no window margin and no scale to add.
+        controlsRef.current.setChromeRects(uiRef.current === 'none' ? [gear] : []);
         controlsRef.current.setScheme(schemeRef.current);
         const playingUi = uiRef.current === 'none';
         const stick = hudLayoutRef.current?.elements.find((element) => element.id === 'joystick');
         const fire = hudLayoutRef.current?.elements.find((element) => element.id === 'fire');
         controlsRef.current.setActionRects(
-          playingUi && schemeRef.current === 'joystick' && stick?.visible ? shiftedRect(stick, field, offsetRef.current) : null,
-          playingUi && fire?.visible ? shiftedRect(fire, field, offsetRef.current) : null,
+          playingUi && schemeRef.current === 'joystick' && stick?.visible ? controlRect(stick, field) : null,
+          playingUi && fire?.visible ? controlRect(fire, field) : null,
         );
         const laserOn = state.mode === 'playing' && state.laserTimer > 0 && playingUi;
         if (laserOn) {
-          const aim = laserStickRect(field, hudLayoutRef.current);
-          controlsRef.current.setLaserRect({ ...aim, x: aim.x + offsetRef.current });
+          controlsRef.current.setLaserRect(laserStickRect(field, hudLayoutRef.current));
         } else {
           controlsRef.current.setLaserRect(null);
         }
@@ -698,6 +718,8 @@ export function GameScreen() {
           session = { ...session, powerDropId: ensureTutorialDrop(state, 'power', session.powerDropId) };
         }
         sessionRef.current = session;
+        // Enemy guns wait until a first-run pilot has moved and fired. Read by the next frame's step.
+        state.ceasefire = holdsEnemyFire(tutorial.progress, session);
         if (!sameProgress(tutorialRef.current, tutorial.progress)) {
           tutorialRef.current = tutorial.progress;
           void saveTutorial(storeRef.current, tutorial.progress);
@@ -778,8 +800,10 @@ export function GameScreen() {
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  const top = Math.max(insets.top, browserInsets.top, 14);
-  const bottom = Math.max(insets.bottom, browserInsets.bottom, 14);
+  // Safe areas are measured from the window's edge, in screen points. Inside a scaled field they
+  // are smaller, and the part that falls on a bar above or below the field costs it nothing.
+  const top = stageInset(Math.max(insets.top, browserInsets.top), view.top, view.scale, 14);
+  const bottom = stageInset(Math.max(insets.bottom, browserInsets.bottom), view.top, view.scale, 14);
   bottomRef.current = bottom;
   topRef.current = top;
   fieldRef.current = { width: playfield.width, height: playfield.height, top, bottom };
@@ -873,13 +897,20 @@ export function GameScreen() {
         <View
           collapsable={false}
           style={StyleSheet.absoluteFill}
-          {...nativeTouchProps(controlsRef, stateRef, uiRef, () => onPressRef.current())}
+          {...nativeTouchProps(controlsRef, stateRef, uiRef, () => onPressRef.current(), viewRef)}
         />
       ) : null}
-      <View pointerEvents="box-none" style={[{ width: playfield.width, height: playfield.height }, webTouch as object]}>
+      <StageContext.Provider value={stage}>
+      <View pointerEvents="box-none" style={[{ width: stage.width * stage.scale, height: stage.height * stage.scale }, barred ? styles.clipped : null, webTouch as object]}>
         {storyQuiet ? null : (
           <View pointerEvents="none" style={[styles.playfield, webTouch as object]}>
-            <GameCanvas ref={canvasRef} width={playfield.width} height={playfield.height} />
+            <GameCanvas ref={canvasRef} width={stage.width} height={stage.height} scale={stage.scale} />
+          </View>
+        )}
+        {/* Everything above the canvas is laid out in game points and scaled as one piece. */}
+        <View nativeID="alien-shooter-field" collapsable={false} pointerEvents="box-none" style={[fieldBox(stage), webTouch as object]}>
+        {storyQuiet ? null : (
+          <View pointerEvents="none" style={[styles.playfield, webTouch as object]}>
             <ArenaPickups ref={pickupsRef} />
           </View>
         )}
@@ -1159,23 +1190,33 @@ export function GameScreen() {
           <Text accessibilityRole="alert" style={{color: '#FFE8B3', fontSize: 12, textAlign: 'center'}}>Device storage unavailable. New progress or settings may not save.</Text>
         </View> : null}
         {storyQuiet ? null : <ControlHints showPlayHints={cue !== null} context={(gameInputContext(ui, campaignScreen, { mode: hud.mode, run: { offer: hud.run.offer } }) === 'play' ? 'play' : 'menu')} canBack={ui !== 'none' || campaignScreen === 'select'} field={field} />}
+        </View>
       </View>
+      </StageContext.Provider>
     </View>
   );
 }
 
-function playfieldSize(windowWidth: number, windowHeight: number): { width: number; height: number } {
-  if (windowWidth <= 0 || windowHeight <= 0) return { width: 0, height: 0 };
-  const width =
-    windowWidth > windowHeight
-      ? Math.min(windowWidth, windowHeight * (9 / 16), 480)
-      : Math.min(windowWidth, 480);
-  return { width, height: windowHeight };
+/**
+ * The box that holds the HUD, the menus and the story screens. It is laid out at the field's own
+ * size in game points. On a scaled stage it is drawn larger about its center, and placed so the
+ * drawn box covers the stage exactly. At scale 1 it is an ordinary box, as it always was.
+ */
+function fieldBox(stage: Stage): ViewStyle {
+  if (stage.scale === 1) return { width: stage.width, height: stage.height };
+  return {
+    position: 'absolute',
+    left: (stage.width * stage.scale - stage.width) / 2,
+    top: (stage.height * stage.scale - stage.height) / 2,
+    width: stage.width,
+    height: stage.height,
+    transform: [{ scale: stage.scale }],
+  };
 }
 
-function shiftedRect(element: HudElement, field: Field, offsetX: number) {
+function controlRect(element: HudElement, field: Field) {
   const bounds = elementBounds(element, field, 1);
-  return { x: bounds.x + offsetX, y: bounds.y, w: bounds.w, h: bounds.h };
+  return { x: bounds.x, y: bounds.y, w: bounds.w, h: bounds.h };
 }
 
 const webTouch =
@@ -1196,6 +1237,9 @@ const styles = StyleSheet.create({
   },
   playfield: {
     ...StyleSheet.absoluteFill,
+  },
+  clipped: {
+    overflow: 'hidden',
   },
   saveWarning: {
     position: 'absolute', left: 10, right: 10, bottom: 8, zIndex: 45,

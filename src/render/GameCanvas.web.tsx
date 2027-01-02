@@ -2,19 +2,23 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { paintGame } from '../game/draw';
 import type { GameState } from '../game/types';
+import { canvasRatio } from '../ui/stage';
 import { createCanvasPainter } from './canvasPainter';
 import type { GameCanvasHandle } from './types';
 import { loadWebSprites } from './webSprites';
 
 interface Props {
+  /** The field in game points. The game is painted in these. */
   width: number;
   height: number;
+  /** Screen points for each game point. The canvas covers width * scale by height * scale. */
+  scale?: number;
 }
 
-export const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ width, height }, ref) {
+export const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ width, height, scale = 1 }, ref) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const sizeRef = useRef({ width, height });
-  sizeRef.current = { width, height };
+  const sizeRef = useRef({ width, height, scale });
+  sizeRef.current = { width, height, scale };
 
   useEffect(() => {
     loadWebSprites();
@@ -40,23 +44,25 @@ export const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanva
   useImperativeHandle(ref, () => ({
     draw(state: GameState) {
       const canvas = canvasRef.current;
-      const { width: cssWidth, height: cssHeight } = sizeRef.current;
-      if (!canvas || cssWidth <= 0 || cssHeight <= 0) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const pixelWidth = Math.max(1, Math.round(cssWidth * dpr));
-      const pixelHeight = Math.max(1, Math.round(cssHeight * dpr));
+      const { width: fieldWidth, height: fieldHeight, scale: stageScale } = sizeRef.current;
+      if (!canvas || fieldWidth <= 0 || fieldHeight <= 0) return;
+      // Pixels for each game point. On a scaled stage the canvas holds the enlarged picture at
+      // full sharpness; the painter still works in game points.
+      const ratio = canvasRatio(window.devicePixelRatio || 1, stageScale);
+      const pixelWidth = Math.max(1, Math.round(fieldWidth * ratio));
+      const pixelHeight = Math.max(1, Math.round(fieldHeight * ratio));
       if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
         canvas.width = pixelWidth;
         canvas.height = pixelHeight;
       }
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       paintGame(createCanvasPainter(ctx), state);
     },
   }));
 
-  return <View nativeID="alien-shooter-canvas" pointerEvents="none" style={[styles.host, { width, height }]} />;
+  return <View nativeID="alien-shooter-canvas" pointerEvents="none" style={[styles.host, { width: width * scale, height: height * scale }]} />;
 });
 
 const styles = StyleSheet.create({

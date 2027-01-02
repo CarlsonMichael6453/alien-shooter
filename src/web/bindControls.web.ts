@@ -1,6 +1,6 @@
 import { localQaEnabled } from '../game/testBuild';
 import type { Controls } from '../game/controls';
-import { classifyTouch, liveTrackIds, pointerKey, resolveTouchSurface } from './touchUi';
+import { classifyTouch, fieldPointFrom, liveTrackIds, pointerKey, resolveTouchSurface } from './touchUi';
 
 const GAME_KEYS = new Set([
   'ArrowLeft',
@@ -44,6 +44,17 @@ function domElement(node: unknown): HTMLElement | null {
   return node instanceof HTMLElement ? node : null;
 }
 
+/**
+ * Where a touch or the mouse is on the field, in game points. Controls, the fire button's hit
+ * rectangle and the ship all live in those. The field is the box that holds the HUD; before the
+ * first frame, or if it is ever missing, the root stands in, which is the same box on a phone.
+ */
+function fieldPoint(clientX: number, clientY: number): { x: number; y: number } {
+  const node = document.getElementById('alien-shooter-field') ?? document.getElementById('alien-shooter-root');
+  if (!(node instanceof HTMLElement)) return { x: clientX, y: clientY };
+  return fieldPointFrom(node.getBoundingClientRect(), node.offsetWidth, node.offsetHeight, clientX, clientY);
+}
+
 const TOUCH_BUILD = 'touch-hit-2';
 let paintPressed: (down: boolean) => void = () => {};
 let rememberTouch: (line: string) => void = () => {};
@@ -55,14 +66,7 @@ function bindFireElement(element: HTMLElement): void {
   element.style.zIndex = '40';
   if (element.dataset.fireBound === '1') return;
   element.dataset.fireBound = '1';
-  const localPoint = (touch: { clientX: number; clientY: number }) => {
-    const root = document.getElementById('alien-shooter-root');
-    const rect = root?.getBoundingClientRect();
-    return {
-      x: rect ? touch.clientX - rect.left : touch.clientX,
-      y: rect ? touch.clientY - rect.top : touch.clientY,
-    };
-  };
+  const localPoint = (touch: { clientX: number; clientY: number }) => fieldPoint(touch.clientX, touch.clientY);
   const start = (event: TouchEvent) => {
     // passive:false so the browser delivers the touch to this node. Do not
     // preventDefault here: iOS cancels the rest of the gesture when touchstart
@@ -139,14 +143,7 @@ export function markLaserZone(node: unknown): void {
   element.style.touchAction = 'none';
   if (element.dataset.laserBound === '1') return;
   element.dataset.laserBound = '1';
-  const localPoint = (touch: Touch) => {
-    const root = document.getElementById('alien-shooter-root');
-    const rect = root?.getBoundingClientRect();
-    return {
-      x: rect ? touch.clientX - rect.left : touch.clientX,
-      y: rect ? touch.clientY - rect.top : touch.clientY,
-    };
-  };
+  const localPoint = (touch: Touch) => fieldPoint(touch.clientX, touch.clientY);
   const start = (event: TouchEvent) => {
     const handler = laserTouchHandler;
     if (!handler) return;
@@ -168,16 +165,13 @@ export function markLaserZone(node: unknown): void {
 }
 
 export function bindControls(
-  element: HTMLElement,
+  _element: HTMLElement,
   controls: Controls,
   getShip: () => { x: number; y: number },
   onPress: () => void,
   isUiOpen: () => boolean = () => false,
 ): () => void {
-  const local = (clientX: number, clientY: number) => {
-    const rect = element.getBoundingClientRect();
-    return { x: clientX - rect.left, y: clientY - rect.top };
-  };
+  const local = (clientX: number, clientY: number) => fieldPoint(clientX, clientY);
 
   const syncPressed = () => {
     const node = document.querySelector('[data-alien-fire]');

@@ -2,16 +2,19 @@ import type { GestureResponderEvent } from 'react-native';
 import type { Controls } from '../game/controls';
 import type { GameState } from '../game/types';
 import type { UiMode } from './Hud';
+import { toStagePoint, type StageView } from './stage';
 
 /**
- * The native play surface is a sibling behind the HUD. Its action rectangles use
- * page coordinates, including any horizontal margin around the centered field.
+ * The native play surface is a sibling behind the HUD, as large as the window. A touch arrives
+ * in window points and is handed to Controls as a point on the field, in game points: the margin
+ * beside a centered field is taken off, and on a scaled stage (a tablet) the scale is divided out.
  */
 export function nativeTouchProps(
   controlsRef: { current: Controls },
   stateRef: { current: GameState | null },
   uiRef: { current: UiMode },
   onPress: () => void,
+  viewRef: { current: StageView } = { current: { left: 0, top: 0, scale: 1 } },
 ) {
   const playing = () => {
     const state = stateRef.current;
@@ -24,11 +27,15 @@ export function nativeTouchProps(
   ) => {
     const native = event.nativeEvent;
     const list = which === 'changed' ? native.changedTouches : native.touches;
+    const onField = (id: number, pageX: number, pageY: number) => {
+      const point = toStagePoint(viewRef.current, pageX, pageY);
+      fn(id, point.x, point.y);
+    };
     if (list && list.length > 0) {
-      for (const touch of list) fn(touch.identifier, touch.pageX, touch.pageY);
+      for (const touch of list) onField(touch.identifier, touch.pageX, touch.pageY);
       return;
     }
-    fn(native.identifier, native.pageX, native.pageY);
+    onField(native.identifier, native.pageX, native.pageY);
   };
   return {
     onTouchStart: (event: GestureResponderEvent) => {

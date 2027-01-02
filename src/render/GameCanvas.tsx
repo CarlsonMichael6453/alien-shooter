@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Canvas, Picture, Skia, type SkPicture } from '@shopify/react-native-skia';
+import { Canvas, Group, Picture, Skia, type SkPicture } from '@shopify/react-native-skia';
 import { paintGame } from '../game/draw';
 import type { GameState } from '../game/types';
 import { createSkiaPainter } from './skiaPainter';
@@ -7,11 +7,14 @@ import type { GameCanvasHandle } from './types';
 import { loadNativeSprites } from './nativeSprites';
 
 interface Props {
+  /** The field in game points. The game is recorded in these. */
   width: number;
   height: number;
+  /** Screen points for each game point. The canvas covers width * scale by height * scale. */
+  scale?: number;
 }
 
-export const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ width, height }, ref) {
+export const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ width, height, scale = 1 }, ref) {
   const [picture, setPicture] = useState<SkPicture | null>(null);
   const held = useRef<SkPicture[]>([]);
 
@@ -46,9 +49,21 @@ export const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanva
     };
   }, []);
 
+  if (scale === 1) {
+    return (
+      <Canvas style={{ width, height }} opaque>
+        {picture ? <Picture picture={picture} /> : null}
+      </Canvas>
+    );
+  }
+  // A scaled stage: the picture is recorded in game points and drawn enlarged, so its shapes stay sharp.
   return (
-    <Canvas style={{ width, height }} opaque>
-      {picture ? <Picture picture={picture} /> : null}
+    <Canvas style={{ width: width * scale, height: height * scale }} opaque>
+      {picture ? (
+        <Group transform={[{ scale }]}>
+          <Picture picture={picture} />
+        </Group>
+      ) : null}
     </Canvas>
   );
 });
