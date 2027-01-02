@@ -388,7 +388,10 @@ describe('Umbral Deep walkers', () => {
       state.invuln = 1;
       for (const enemy of state.enemies) {
         if (enemy.shape !== 'robot') continue;
-        if (!walkers.has(enemy.id)) walkers.set(enemy.id, i);
+        if (!walkers.has(enemy.id)) {
+          walkers.set(enemy.id, i);
+          assert.equal(enemy.phase, 0, 'a walker comes in with its muzzle beam dark');
+        }
         // Two seconds after it is sent, the whole walker is below the top edge.
         if (i - walkers.get(enemy.id)! > 120) assert.ok(enemy.y - enemy.r > 0, `walker ${enemy.id} is still above the screen at y ${enemy.y.toFixed(1)}`);
       }
