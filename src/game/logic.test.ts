@@ -4,7 +4,7 @@ import { AMMO_INTERVAL_SLOW, BULLET_SPEED, CARRIER_HP, KEYBOARD_SPEED, LASER_DPS
 import { LASER_AIM_RADIUS, laserAngleFromStick } from './laserAim';
 import { syncWorld } from './endless';
 import { bossName } from './bossNames';
-import { beamNose, chooseMissileTarget, createGame, difficulty, ensureTutorialDrop, halfScreenRadius, idleIntent, makeEnemy, quitToMenu, rollAmmoAmount, step } from './logic';
+import { RIME_DRAG, beamNose, chooseMissileTarget, createGame, difficulty, dragShare, ensureTutorialDrop, halfScreenRadius, idleIntent, makeEnemy, quitToMenu, rollAmmoAmount, step } from './logic';
 import { createRng } from './rng';
 
 function playing(width = 400, height = 800) {
@@ -16,6 +16,45 @@ function playing(width = 400, height = 800) {
   state.fireCooldown = 0;
   return state;
 }
+
+describe('Rime Expanse steering', () => {
+  /** A quiet campaign field in the fifth world, with the ship at the left and a finger held at the right. */
+  function rime() {
+    const state = playing();
+    state.runKind = 'campaign';
+    state.campaignSector = 4;
+    state.campaignStage = 'waves';
+    state.shipX = 100;
+    state.shipY = 600;
+    return state;
+  }
+  const finger = idleIntent({ moveActive: true, targetX: 300, targetY: 600 });
+
+  it('closes the same share of the gap in the same time at 60, 120 and 30 frames a second', () => {
+    const at60 = rime();
+    const at120 = rime();
+    const at30 = rime();
+    for (let tick = 0; tick < 12; tick += 1) {
+      step(at60, finger, 1 / 60);
+      step(at60, finger, 1 / 60);
+      for (let i = 0; i < 4; i += 1) step(at120, finger, 1 / 120);
+      step(at30, finger, 1 / 30);
+      assert.ok(Math.abs(at60.shipX - at120.shipX) < 0.01, `120 Hz at ${(tick + 1) / 30} s: ${at120.shipX} against ${at60.shipX}`);
+      assert.ok(Math.abs(at60.shipX - at30.shipX) < 0.01, `30 Hz at ${(tick + 1) / 30} s: ${at30.shipX} against ${at60.shipX}`);
+    }
+  });
+
+  it('keeps the tuned feel on a 60 Hz screen and snaps to the finger everywhere else', () => {
+    const state = rime();
+    step(state, finger, 1 / 60);
+    assert.ok(Math.abs(state.shipX - (100 + 200 * RIME_DRAG)) < 1e-9, 'one 60 Hz frame closes 62% of the gap, as before');
+    assert.equal(dragShare(1, 1 / 120), 1);
+    const cinder = rime();
+    cinder.campaignSector = 0;
+    step(cinder, finger, 1 / 120);
+    assert.equal(cinder.shipX, 300);
+  });
+});
 
 describe('simulation', () => {
   it('ramps spawn rate and speed gently', () => {
