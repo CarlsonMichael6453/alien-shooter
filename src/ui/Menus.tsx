@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { practiceBossName } from '../game/endless';
 import { ShipIcon } from './ShipIcon';
@@ -16,6 +16,7 @@ import { Flame, TierBadge } from './StreakArt';
 import { TIERS } from '../leaderboard/dailyStreak';
 import type { Profile } from './profile';
 import { FEEDBACK_EMAIL, PRIVACY_URL, PUBLISHER } from '../config';
+import { useStage } from './useStage';
 
 function markShip(node: unknown, selected: boolean): void {
   const element = node as { setAttribute?: (name: string, value: string) => void; removeAttribute?: (name: string) => void } | null;
@@ -67,7 +68,8 @@ export function MainMenu({
   onPrivacy: () => void;
 }) {
   const progress = campaignProgress(bestScore);
-  const { height } = useWindowDimensions();
+  // The field's height, not the window's: on a scaled stage the menu is laid out in game points.
+  const { height } = useStage();
   const insets = useSafeAreaInsets();
   // The title stays on one line: on a narrow card (a phone held sideways in the browser) it shrinks to fit.
   const [cardWidth, setCardWidth] = useState(0);

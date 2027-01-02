@@ -554,3 +554,37 @@ describe('keyboard laser aim', () => {
     assert.equal(controls.frame().laserAimActive, false);
   });
 });
+
+describe('a field that moves under a held finger', () => {
+  it('carries the drag across, so the ship does not jump', () => {
+    const controls = new Controls();
+    controls.pointerDown(1, 200, 500, 240, 700);
+    controls.pointerMove(1, 230, 500);
+    const before = controls.frame();
+    // The field is now drawn half again as large, 40 screen points further right: the same spot on
+    // the glass is a different game point.
+    const old = { left: 100, top: 0, scale: 1 };
+    const next = { left: 140, top: 0, scale: 1.5 };
+    controls.remapPointers((x, y) => ({ x: (old.left + x * old.scale - next.left) / next.scale, y: (old.top + y * old.scale - next.top) / next.scale }));
+    // The finger has not moved on the glass. The drag so far is the same distance on screen.
+    const after = controls.frame();
+    assert.equal(after.moveActive, true);
+    assert.ok(Math.abs((after.targetX - 240) * next.scale - (before.targetX - 240) * old.scale) < 1e-9);
+    // And the next move, read in the new game points, continues from there.
+    const glassX = old.left + 230 * old.scale + 30;
+    controls.pointerMove(1, (glassX - next.left) / next.scale, 500 / next.scale);
+    const moved = controls.frame();
+    assert.ok(Math.abs((moved.targetX - 240) * next.scale - (30 + 30) * 1.5) < 1e-9, `target ${moved.targetX}`);
+  });
+
+  it('moves the mouse aim with it and leaves an empty hand alone', () => {
+    const controls = new Controls();
+    controls.remapPointers((x, y) => ({ x: x + 5, y }));
+    assert.equal(controls.frame().moveActive, false);
+    controls.hover(100, 200);
+    controls.remapPointers((x, y) => ({ x: x / 2, y: y / 2 }));
+    const frame = controls.frame();
+    assert.deepEqual([frame.hoverX, frame.hoverY], [50, 100]);
+  });
+});
+

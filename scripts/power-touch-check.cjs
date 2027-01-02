@@ -7,6 +7,9 @@
  * One finger steers, a second holds the fire button, a third taps a power-up slot.
  * The steering finger must keep moving the ship, and the trigger must stay held,
  * before, during and after the tap. Fails otherwise.
+ *
+ * Run twice: on a phone, where the field is the screen, and on an upright tablet, where the
+ * fixed field is drawn larger beside dark bars and every touch has to be mapped back onto it.
  */
 const { chromium, devices } = require('playwright-core');
 
@@ -24,13 +27,22 @@ async function touch(client, type, points) {
   });
 }
 
+const SCREENS = [
+  { name: 'phone', options: { ...devices['iPhone 13'] }, scaled: false },
+  { name: 'tablet', options: { viewport: { width: 820, height: 1180 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, scaled: true },
+];
+
 async function main() {
+  for (const screen of SCREENS) await run(screen);
+}
+
+async function run(screen) {
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH || '/opt/google/chrome/chrome',
     headless: true,
     args: ['--use-gl=angle', '--ignore-gpu-blocklist'],
   });
-  const page = await browser.newPage({ ...devices['iPhone 13'] });
+  const page = await browser.newPage(screen.options);
   await require('./local-qa.cjs')(page);
   const client = await page.context().newCDPSession(page);
   const errors = [];
@@ -42,6 +54,18 @@ async function main() {
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__ALIEN__ && window.__ALIEN__.snapshot().width > 0);
     await page.waitForTimeout(250);
+    const stage = await page.evaluate(() => {
+      const field = document.getElementById('alien-shooter-field');
+      const rect = field.getBoundingClientRect();
+      const state = window.__ALIEN__.snapshot();
+      return { left: rect.left, width: rect.width, scale: rect.width / field.offsetWidth, field: [state.width, state.height] };
+    });
+    if (screen.scaled) {
+      assert(stage.field[0] === 480 && stage.field[1] === 854, `${screen.name}: the field is ${stage.field.join(' x ')}, not the fixed 480 x 854`);
+      assert(stage.scale > 1.2 && stage.left > 10, `${screen.name}: the field is not drawn scaled and centered (${JSON.stringify(stage)})`);
+    } else {
+      assert(Math.abs(stage.scale - 1) < 0.01 && stage.left === 0, `${screen.name}: a phone's field must be its screen (${JSON.stringify(stage)})`);
+    }
     // Start an endless run, stock the bag and keep the field quiet.
     await page.evaluate(() => window.__ALIEN__.apply((state) => { state.mode = 'playing'; state.time = 0; }));
     await page.waitForTimeout(200);
@@ -64,7 +88,8 @@ async function main() {
     assert(fireBox, 'fire button missing');
     const fire = { x: fireBox.x + fireBox.width / 2, y: fireBox.y + fireBox.height / 2 };
 
-    let move = { id: 3, x: 120, y: 520 };
+    // The steering finger starts inside the field, a little in from its left edge.
+    let move = { id: 3, x: Math.round(stage.left + stage.width * 0.3), y: 520 };
     const drag = async (dx, dy, extra) => {
       move = { ...move, x: move.x + dx, y: move.y + dy };
       await touch(client, 'touchMove', [move, ...extra]);
@@ -80,6 +105,13 @@ async function main() {
     await drag(20, 0, [fingers]);
     const steady = await snap();
     assert(steady.shipX > before.shipX + 3, 'the ship did not follow the steering finger before the power-up tap');
+    // The ship travels one and a half times as far as the finger, measured on the glass. On a scaled
+    // stage that is fewer game points: a touch read in window points instead would overshoot here.
+    const follows = (screenPoints) => (screenPoints / stage.scale) * 1.5;
+    assert(
+      Math.abs(steady.shipX - before.shipX - follows(20)) < 1.5,
+      `${screen.name}: a 20 point drag moved the ship ${(steady.shipX - before.shipX).toFixed(1)} game points, expected ${follows(20).toFixed(1)}`,
+    );
 
     const results = [];
     for (const [index, slot] of slots.entries()) {
@@ -99,6 +131,10 @@ async function main() {
       assert(afterTap.moveId != null, `slot ${index}: steering finger dropped when the power-up finger lifted`);
       assert(afterTap.fireId != null && moved.firing, `slot ${index}: the trigger was released by the power-up tap`);
       assert(moved.shipX - x0 > 10, `slot ${index}: the ship froze after the power-up tap (moved ${(moved.shipX - x0).toFixed(1)})`);
+      assert(
+        Math.abs(moved.shipX - x0 - follows(48)) < 1.5,
+        `${screen.name} slot ${index}: a 48 point drag moved the ship ${(moved.shipX - x0).toFixed(1)} game points, expected ${follows(48).toFixed(1)}`,
+      );
       await drag(-48, 0, [fingers]);
     }
     const end = await snap();
@@ -137,8 +173,8 @@ async function main() {
     assert(skips[0].comms.startsWith('Quick check'), 'first tap should only finish the typing');
     assert(skips[1].comms === 'Take it, thief.', `second tap should advance to the boss line (got "${skips[1].comms}")`);
     // The boss line types fast; the third tap finished or dismissed it.
-    console.log('comms skip check passed', JSON.stringify(skips));
-    console.log('power-up touch check passed', JSON.stringify(results));
+    console.log(`${screen.name}: comms skip check passed`, JSON.stringify(skips));
+    console.log(`${screen.name}: power-up touch check passed`, JSON.stringify(results));
     assert(errors.length === 0, `page errors: ${errors.join('\n')}`);
   } finally {
     await browser.close();

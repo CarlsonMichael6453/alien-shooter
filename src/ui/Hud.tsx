@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, Image, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
+import { Animated, Easing, Image, PanResponder, Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import type { VeraMood } from '../game/story';
 import { CardScroll } from './CardScroll';
 import { FitTitle } from './FitTitle';
@@ -42,6 +42,7 @@ import { DailyScreen, EndlessSummary, RunBanner, StreakBody, UpgradePick } from 
 import type { BoardEntry } from '../leaderboard/leaderboard';
 import type { StreakView, TrailChoice } from '../leaderboard/dailyStreak';
 import { currentPrompts, inputFamily, touchControlsVisible, useInputState } from '../input/inputMode';
+import { useStage } from './useStage';
 
 export interface HudModel {
   mode: Mode;
@@ -508,7 +509,8 @@ function CommsLine({
 }) {
   const vera = name === 'Vera';
   const typing = vera || boss;
-  const screen = useWindowDimensions();
+  // The field, not the window: on a scaled stage this box is placed in game points.
+  const screen = useStage();
   // On narrow phones the box sits under the portrait at full width, so long lines stay readable.
   const under = portrait && screen.width < 370 ? { left: 16, right: 16, top: Math.round(screen.height * 0.22 + 186), zIndex: 33 } : null;
   const line = useTypedLine(text, typing, speed, suppressed);
@@ -670,6 +672,10 @@ function HudPiece({
   const cb = useRef({ onSelect, onPlace, onPlaceEnd });
   cb.current = { onSelect, onPlace, onPlaceEnd };
   const drag = useRef<{ left: number; top: number; x: number; y: number } | null>(null);
+  // A drag is measured in screen points. On a scaled stage the piece moves that far on screen,
+  // which is fewer game points.
+  const stageScale = useRef(1);
+  stageScale.current = useStage().scale || 1;
   const pan = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
@@ -682,7 +688,7 @@ function HudPiece({
       onPanResponderMove: (_event, gesture) => {
         const origin = drag.current;
         if (!origin) return;
-        cb.current.onPlace(origin.left + gesture.dx, origin.top + gesture.dy);
+        cb.current.onPlace(origin.left + gesture.dx / stageScale.current, origin.top + gesture.dy / stageScale.current);
       },
       onPanResponderRelease: () => {
         drag.current = null;
@@ -716,7 +722,7 @@ function HudPiece({
             const native = event.nativeEvent as unknown as { pageX?: number; pageY?: number; clientX?: number; clientY?: number };
             const x = native.pageX ?? native.clientX ?? origin.x;
             const y = native.pageY ?? native.clientY ?? origin.y;
-            cb.current.onPlace(origin.left + x - origin.x, origin.top + y - origin.y);
+            cb.current.onPlace(origin.left + (x - origin.x) / stageScale.current, origin.top + (y - origin.y) / stageScale.current);
           },
           onPointerUp: () => {
             if (!drag.current) return;

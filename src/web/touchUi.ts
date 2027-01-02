@@ -22,6 +22,35 @@ export function classifyTouch(
   return { play: true, cancel: true, dropPlayPointer: false };
 }
 
+/**
+ * A point in the browser window as a point on the field, in game points.
+ *
+ * `rect` is where the field is drawn (its bounding box, after any scaling) and `layoutWidth` and
+ * `layoutHeight` are its size before scaling (offsetWidth and offsetHeight). On a phone the two
+ * sizes are equal and the field starts at the window's corner, so the point comes back unchanged.
+ * On a tablet or a monitor the field is drawn larger, beside dark bars, and both are undone here.
+ */
+export function fieldPointFrom(
+  rect: { left: number; top: number; width: number; height: number },
+  layoutWidth: number,
+  layoutHeight: number,
+  clientX: number,
+  clientY: number,
+): { x: number; y: number } {
+  return { x: (clientX - rect.left) * unscale(layoutWidth, rect.width), y: (clientY - rect.top) * unscale(layoutHeight, rect.height) };
+}
+
+/**
+ * Game points for each screen point along one side. The browser reports the size before scaling
+ * as a whole number, so a field 351.56 points wide that is not scaled at all reads as 352. A
+ * difference that small is rounding, not a scale.
+ */
+function unscale(layout: number, drawn: number): number {
+  if (!(layout > 0) || !(drawn > 0)) return 1;
+  if (Math.abs(layout - drawn) <= 0.5) return 1;
+  return layout / drawn;
+}
+
 export type TouchSurface = 'fire' | 'laser' | 'other';
 
 /**
