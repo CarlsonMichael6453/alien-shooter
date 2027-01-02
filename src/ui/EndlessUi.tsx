@@ -4,6 +4,8 @@ import Svg, { Circle, ClipPath, Defs, Ellipse, G, Line, Path, Polygon, RadialGra
 import { upgradeDef, type UpgradeId } from '../game/runUpgrades';
 import { clampFocus, padDirHeld, padNavOwns, padSouthHeld, upgradeIndexFromKey, upgradeIndexFromPad } from '../game/upgradeInput';
 import { formatMultiplier } from '../game/streak';
+import { upgradePrompts } from '../input/hints';
+import { inputFamily, useInputState } from '../input/inputMode';
 import { dateLabel, resetsInLabel } from '../game/daily';
 import { dailyRun, dailySummary } from '../game/dailyCalendar';
 import type { BoardEntry } from '../leaderboard/leaderboard';
@@ -142,6 +144,7 @@ export function RunBanner({ run }: { run: RunHud }) {
 /** Pick one of three upgrades. The fight waits until a card is tapped, 1–3 / X Y B, or d-pad + A. */
 export function UpgradePick({ run, onChoose }: { run: RunHud; onChoose: (index: number) => void }) {
   const offer = run.offer ?? [];
+  const input = useInputState();
   const rootRef = useRef<View | null>(null);
   const [focus, setFocus] = useState(0);
   const focusRef = useRef(0);
@@ -238,7 +241,8 @@ export function UpgradePick({ run, onChoose }: { run: RunHud; onChoose: (index: 
     const element = node as { setAttribute?: (name: string, value: string) => void } | null;
     element?.setAttribute?.('data-alien-menu', 'upgrade');
   };
-  const prompts = ['1 / X', '2 / Y', '3 / B'];
+  // Key and button prompts only while a keyboard or controller is in use. On touch the cards are tapped.
+  const prompts = upgradePrompts(input.mode, inputFamily(input));
   return (
     <View ref={markRoot} collapsable={false} pointerEvents="auto" style={[styles.fill, styles.scrim]}>
       <ScrollView style={styles.pickScroll} contentContainerStyle={styles.pickScrollContent} showsVerticalScrollIndicator={false}>
@@ -262,14 +266,14 @@ export function UpgradePick({ run, onChoose }: { run: RunHud; onChoose: (index: 
                 <View style={styles.pickNameRow}>
                   <Text style={styles.pickName}>{def.name}</Text>
                   {run.offerLevels[index] ? <Text style={styles.pickLevel}>{run.offerLevels[index]}</Text> : null}
-                  <Text style={styles.pickKey}>{prompts[index]}</Text>
+                  {prompts.keys[index] ? <Text style={styles.pickKey}>{prompts.keys[index]}</Text> : null}
                 </View>
                 <Text style={styles.pickText}>{def.text}</Text>
               </View>
             </Pressable>
           );
         })}
-        <Text style={styles.pickHint}>Upgrades last until the run ends. 1 / X, 2 / Y, 3 / B, or move and confirm.</Text>
+        <Text style={styles.pickHint}>{prompts.hint}</Text>
       </View>
       </ScrollView>
     </View>
@@ -330,7 +334,7 @@ export function DailyScreen({
           </View>
           <View style={styles.stat}>
             <Text style={styles.statLabel}>ALL-TIME</Text>
-            <Text style={styles.statValue}>{fmt(allTime)}</Text>
+            <Text style={styles.statValue}>{allTime > 0 ? fmt(allTime) : '—'}</Text>
           </View>
         </View>
         <StreakPanel streak={streak} />

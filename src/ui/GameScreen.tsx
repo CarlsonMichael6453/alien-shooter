@@ -31,16 +31,17 @@ import { TEST_BUILD_UNLOCK_CAMPAIGN, localQaEnabled } from '../game/testBuild';
 import { IntroScreen, PrologueScreen, SectorSelect, TransmissionScreen } from './StoryScreen';
 import { purchases } from '../purchases';
 import { EMPTY_ENTITLEMENTS, rememberTestMode, startScoreFromLocation, testModeActive, type Entitlements } from '../game/premium';
-import { FRESH_PROFILE, loadProfile, playableShipId, recordCampaign, recordRun, saveProfile, selectShip, type Profile } from './profile';
+import { FRESH_PROFILE, loadProfile, playableShipId, saveProfile, selectShip, type Profile } from './profile';
 import { EMPTY_RUN_HUD, Overlay, type DailyInfo, type HudModel, type UiMode } from './Hud';
-import { LocalLeaderboard, dailyHistory } from '../leaderboard/leaderboard';
+import { LocalLeaderboard, dailyAllTime, dailyHistory, type LocalBoards } from '../leaderboard/leaderboard';
 import { chooseUpgrade, prepareEndless, regularEndless } from '../game/endless';
 import { localDateKey } from '../game/daily';
 import type { Kv } from './kv';
 import { DailyStreakStore, EMPTY_STREAK_VIEW, selectedTrail, streakView, type TrailChoice } from '../leaderboard/dailyStreak';
 import { publishDebug } from './gameDebug';
 import { freshAudioPrev, syncAudio } from './syncAudio';
-import { bestBefore, isNewBest, medalRaised, NEW_BEST_DELAY } from './celebrate';
+import { medalRaised, NEW_BEST_DELAY } from './celebrate';
+import { beatsBoard, boardBest, fileRun, finishedRun, profileAfter, quitRun, shownBest, type FinishedRun } from './runRecord';
 import { nativeTouchProps } from './nativeTouches';
 import { useBrowserInsets, useFinePointer } from './screenInput';
 import { publishHud } from './publishHud';
@@ -238,6 +239,8 @@ export function GameScreen() {
   if (!streakStoreRef.current) streakStoreRef.current = new DailyStreakStore(storeRef.current);
   const trailRef = useRef<ReturnType<typeof selectedTrail>>(null);
   const dailyRequestRef = useRef(0);
+  /** The saved boards as last read, so a daily run's card can show that day's best. */
+  const boardsRef = useRef<LocalBoards | null>(null);
   const refreshDailyRef = useRef(async () => {});
   refreshDailyRef.current = async () => {
     const board = leaderboardRef.current;
@@ -245,6 +248,7 @@ export function GameScreen() {
     const dateKey = localDateKey(new Date());
     const request = ++dailyRequestRef.current;
     const boards = await board.load();
+    boardsRef.current = boards;
     const today = boards.days[dateKey];
     const streakState = await streakStoreRef.current!.load();
     if (request !== dailyRequestRef.current) return;
@@ -254,7 +258,8 @@ export function GameScreen() {
       todayBest: today ? today.best : null,
       attempts: today?.attempts ?? 0,
       history: dailyHistory(boards, 7),
-      allTime: Math.max(boards.endless?.best ?? 0, profileRef.current.bestScore),
+      // The best daily score, not the Endless best: a daily run is no longer filed on the Endless board.
+      allTime: dailyAllTime(boards),
       streak: streakView(streakState, dateKey),
     });
   };
@@ -266,6 +271,32 @@ export function GameScreen() {
     const timer = setTimeout(() => void refreshDailyRef.current(), next.getTime() - now.getTime() + 50);
     return () => clearTimeout(timer);
   }, [daily.dateKey]);
+  /**
+   * Files a finished run on its own board: Endless on the top ten, the unlock marks and the
+   * all-time best; a daily on its day and the streak; the campaign on its own list. `cheer`
+   * is off when the run was left from the pause menu, which saves it quietly.
+   */
+  const fileRunRef = useRef<(run: FinishedRun, cheer: boolean) => void>(() => {});
+  fileRunRef.current = (run, cheer) => {
+    const cheered = cheer && beatsBoard(run, boardBest(run, profileRef.current, boardsRef.current));
+    if (cheered) audio.effect('newBest', { delay: NEW_BEST_DELAY });
+    const nextProfile = profileAfter(profileRef.current, run);
+    if (nextProfile !== profileRef.current) {
+      profileRef.current = nextProfile;
+      setProfile(nextProfile);
+      void saveProfile(storeRef.current, nextProfile);
+    }
+    const leaderboard = leaderboardRef.current;
+    if (!leaderboard || run.board === 'campaign') return;
+    // The run carries its own day, so a restart that crosses midnight during the write cannot move it.
+    void (async () => {
+      const streak = await fileRun(run, leaderboard, streakStoreRef.current);
+      if (cheer && !cheered && streak && medalRaised(streak.before, streak.after, run.dateKey)) {
+        audio.effect('newBest', { delay: Math.max(0, NEW_BEST_DELAY - (Date.now() - run.at) / 1000) });
+      }
+      await refreshDailyRef.current();
+    })().catch(() => {});
+  };
   const topRef = useRef(14);
   const fieldRef = useRef<Field>({ width: 0, height: 0, top: 14, bottom: 14 });
   playfieldRef.current = playfield;
@@ -626,41 +657,10 @@ export function GameScreen() {
           setProfile(next);
           void saveProfile(storeRef.current, next);
         }
-        if (ratingLoadedRef.current && !state.run.practice && !frozen && modeBefore !== 'over' && state.mode === 'over') {
-          const now = Date.now();
-          const previousBest = bestBefore(profileRef.current, state.runKind === 'campaign');
-          let cheered = false;
-          if (!state.campaignCleared && isNewBest(previousBest, state.score)) {
-            cheered = true;
-            audio.effect('newBest', { delay: NEW_BEST_DELAY });
-          }
-          const board = state.runKind === 'campaign'
-            ? recordCampaign(profileRef.current, state.score, state.campaignSector + 1, now)
-            : recordRun(profileRef.current, state.score, state.wave, now);
-          if (state.runKind === 'endless') {
-            const result = { score: state.score, wave: state.wave, at: now };
-            const leaderboard = leaderboardRef.current;
-            if (leaderboard) {
-              // Keep the day that ended even if a restart crosses midnight during the write.
-              const { daily: wasDaily, dateKey } = state.run;
-              void (async () => {
-                if (wasDaily) {
-                  await leaderboard.submit({ kind: 'daily', dateKey }, result);
-                  const before = await streakStoreRef.current?.load();
-                  const after = await streakStoreRef.current?.recordRun(dateKey, result.score);
-                  if (!cheered && before && after && medalRaised(before, after, dateKey)) {
-                    audio.effect('newBest', { delay: Math.max(0, NEW_BEST_DELAY - (Date.now() - now) / 1000) });
-                  }
-                }
-                await leaderboard.submit({ kind: 'endless' }, result);
-                await refreshDailyRef.current();
-              })().catch(() => {});
-            }
-          }
-          profileRef.current = board;
-          setProfile(board);
-          void saveProfile(storeRef.current, board);
-          if (stateRef.current) stateRef.current.best = Math.max(state.best, board.bestScore);
+        const ended = ratingLoadedRef.current && !frozen && modeBefore !== 'over' && state.mode === 'over' ? finishedRun(state, Date.now()) : null;
+        if (ended) {
+          const now = ended.at;
+          fileRunRef.current(ended, !state.campaignCleared);
           const next = recordDeath(ratingRef.current);
           if (shouldAskForRating(next, now)) {
             next.lastAskedAt = now;
@@ -731,6 +731,8 @@ export function GameScreen() {
         } catch {
           // A sound failure must not stop the frame, or the fire button dies with it.
         }
+        // BEST on the card is the best on this run's own board, not one number shared by every mode.
+        if (loadedRef.current) state.best = shownBest(state, profileRef.current, boardsRef.current);
         canvasRef.current?.draw(state);
         pickupsRef.current?.sync(state);
         const guide = tutorialGuide(state, visibleCue);
@@ -1044,7 +1046,12 @@ export function GameScreen() {
             onResume={() => openUi('none')}
             onQuit={() => {
               const current = stateRef.current;
-              if (current) quitToMenu(current);
+              if (current) {
+                // Leaving from the pause menu keeps what the run earned: it is filed as if it had ended here.
+                const left = loadedRef.current ? quitRun(current, Date.now()) : null;
+                if (left) fileRunRef.current(left, false);
+                quitToMenu(current);
+              }
               sessionRef.current = freshSession();
               controlsRef.current.clearTransient();
               audio.rest();

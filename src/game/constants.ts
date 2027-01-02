@@ -18,6 +18,8 @@ export const STICK_SPEED = 530;
 /** Drag mode moves the ship this many times the finger travel. Was 1. */
 export const DRAG_FOLLOW = 1.5;
 export const INVULN_TIME = 1.5;
+/** Hull a cruiser, carrier or battleship loses when it rams the ship. Smaller ships are destroyed by the ram. */
+export const RAM_DAMAGE = 8;
 export const MAX_PARTICLES = 240;
 export const MAX_BULLETS = 80;
 export const MAX_INVENTORY = 3;

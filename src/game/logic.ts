@@ -544,12 +544,26 @@ function decayJuice(state: GameState, dt: number): void {
   state.muzzle = Math.max(0, state.muzzle - dt);
 }
 
+/** Rime Expanse's heavy steering: the share of the gap to the finger the ship closes in one 60th of a second. */
+export const RIME_DRAG = 0.62;
+
+/**
+ * The share of the gap to the finger closed in `dt` seconds. The drag used to be applied once
+ * per frame, so a 120 Hz phone caught the finger about twice as fast as a 60 Hz one. Counted
+ * in time, every screen steers like the 60 Hz one the world was tuned on.
+ */
+export function dragShare(pace: number, dt: number): number {
+  if (pace >= 1) return 1;
+  return 1 - Math.pow(1 - pace, Math.max(0, dt) * 60);
+}
+
 function moveShip(state: GameState, intent: Intent, dt: number): void {
-  const pace = state.runKind === 'campaign' && state.campaignSector === 4 && state.campaignStage !== 'breakout' && state.campaignStage !== 'finale' && state.campaignStage !== 'shatter' ? 0.62 : 1;
+  const pace = state.runKind === 'campaign' && state.campaignSector === 4 && state.campaignStage !== 'breakout' && state.campaignStage !== 'finale' && state.campaignStage !== 'shatter' ? RIME_DRAG : 1;
   const pull = whirlpoolPull(state, dt);
   if (intent.moveActive) {
-    state.shipX += (intent.targetX + state.pullX - state.shipX) * pace;
-    state.shipY += (intent.targetY + state.pullY - state.shipY) * pace;
+    const share = dragShare(pace, dt);
+    state.shipX += (intent.targetX + state.pullX - state.shipX) * share;
+    state.shipY += (intent.targetY + state.pullY - state.shipY) * share;
   } else {
     state.shipX += (intent.keyX * KEYBOARD_SPEED + intent.stickX * STICK_SPEED) * dt * pace + pull.x;
     state.shipY += (intent.keyY * KEYBOARD_SPEED + intent.stickY * STICK_SPEED) * dt * pace + pull.y;
@@ -933,7 +947,11 @@ function moveEnemies(state: GameState, dt: number): void {
   const pace = warpPace(state);
   for (const enemy of state.enemies) {
     if (enemy.shape === 'robot') {
+      // A robot goes where its speed sends it. Breakout's corridor robots cross the screen (vx only)
+      // and the hangar door's drones hold their row (no speed). Umbral Deep's walkers are sent in
+      // above the top edge like any grunt, so they march down (vy). They used to sit up there unseen.
       enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt * pace;
       continue;
     }
     if (enemy.shape === 'turret') {

@@ -512,7 +512,8 @@ function dropDrones(state: GameState, boss: Boss): void {
       y: boss.y + DOOR_BAND + 10,
       baseX: x,
       vx: 0,
-      vy: 46,
+      // Dropped drones hold their row while the door comes down on them.
+      vy: 0,
       r: 15,
       rot: 0,
       rotSpeed: 0,

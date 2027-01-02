@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { AMMO_INTERVAL_SLOW, BULLET_SPEED, KEYBOARD_SPEED, LASER_DPS, RAPID_CONE, SHIP_MARGIN, SIDE_OFFSET, START_AMMO, STICK_SPEED } from './constants';
+import { AMMO_INTERVAL_SLOW, BULLET_SPEED, CARRIER_HP, KEYBOARD_SPEED, LASER_DPS, RAM_DAMAGE, RAPID_CONE, SHIP_MARGIN, SIDE_OFFSET, START_AMMO, STICK_SPEED } from './constants';
 import { LASER_AIM_RADIUS, laserAngleFromStick } from './laserAim';
 import { syncWorld } from './endless';
 import { bossName } from './bossNames';
-import { beamNose, chooseMissileTarget, createGame, difficulty, ensureTutorialDrop, halfScreenRadius, idleIntent, makeEnemy, quitToMenu, rollAmmoAmount, step } from './logic';
+import { RIME_DRAG, beamNose, chooseMissileTarget, createGame, difficulty, dragShare, ensureTutorialDrop, halfScreenRadius, idleIntent, makeEnemy, quitToMenu, rollAmmoAmount, step } from './logic';
 import { createRng } from './rng';
 
 function playing(width = 400, height = 800) {
@@ -16,6 +16,45 @@ function playing(width = 400, height = 800) {
   state.fireCooldown = 0;
   return state;
 }
+
+describe('Rime Expanse steering', () => {
+  /** A quiet campaign field in the fifth world, with the ship at the left and a finger held at the right. */
+  function rime() {
+    const state = playing();
+    state.runKind = 'campaign';
+    state.campaignSector = 4;
+    state.campaignStage = 'waves';
+    state.shipX = 100;
+    state.shipY = 600;
+    return state;
+  }
+  const finger = idleIntent({ moveActive: true, targetX: 300, targetY: 600 });
+
+  it('closes the same share of the gap in the same time at 60, 120 and 30 frames a second', () => {
+    const at60 = rime();
+    const at120 = rime();
+    const at30 = rime();
+    for (let tick = 0; tick < 12; tick += 1) {
+      step(at60, finger, 1 / 60);
+      step(at60, finger, 1 / 60);
+      for (let i = 0; i < 4; i += 1) step(at120, finger, 1 / 120);
+      step(at30, finger, 1 / 30);
+      assert.ok(Math.abs(at60.shipX - at120.shipX) < 0.01, `120 Hz at ${(tick + 1) / 30} s: ${at120.shipX} against ${at60.shipX}`);
+      assert.ok(Math.abs(at60.shipX - at30.shipX) < 0.01, `30 Hz at ${(tick + 1) / 30} s: ${at30.shipX} against ${at60.shipX}`);
+    }
+  });
+
+  it('keeps the tuned feel on a 60 Hz screen and snaps to the finger everywhere else', () => {
+    const state = rime();
+    step(state, finger, 1 / 60);
+    assert.ok(Math.abs(state.shipX - (100 + 200 * RIME_DRAG)) < 1e-9, 'one 60 Hz frame closes 62% of the gap, as before');
+    assert.equal(dragShare(1, 1 / 120), 1);
+    const cinder = rime();
+    cinder.campaignSector = 0;
+    step(cinder, finger, 1 / 120);
+    assert.equal(cinder.shipX, 300);
+  });
+});
 
 describe('simulation', () => {
   it('ramps spawn rate and speed gently', () => {
@@ -117,10 +156,11 @@ describe('simulation', () => {
     assert.ok(state.invuln > 1);
     assert.equal(state.enemies.length, 0);
 
+    // During the grace period a second ship passes through: no life lost, and it is not deleted for free.
     state.enemies.push(makeEnemy({ id: 2, x: 200, y: 400, r: 18 }));
     step(state, idleIntent(), 0.016);
     assert.equal(state.lives, 2);
-    assert.equal(state.enemies.length, 0);
+    assert.equal(state.enemies.length, 1);
   });
 
   it('lets a bullet save the ship when both would overlap on the same frame', () => {
@@ -140,19 +180,83 @@ describe('simulation', () => {
     state.score = 250;
     state.shipX = 200;
     state.shipY = 500;
+    // The ship that rams is destroyed like any other kill, so its 100 points count toward the final score.
     state.enemies.push(makeEnemy({ id: 1, x: 200, y: 500, r: 20 }));
     step(state, idleIntent(), 0.016);
     assert.equal(state.mode, 'over');
-    assert.equal(state.best, 250);
+    assert.equal(state.best, 350);
     step(state, idleIntent({ restart: true }), 0.05);
     assert.equal(state.mode, 'over');
-    assert.equal(state.score, 250);
+    assert.equal(state.score, 350);
     for (let i = 0; i < 10; i += 1) step(state, idleIntent({ restart: true }), 0.05);
     assert.equal(state.mode, 'playing');
     assert.equal(state.score, 0);
     assert.equal(state.lives, 3);
-    assert.equal(state.best, 250);
+    assert.equal(state.best, 350);
     assert.equal(state.enemies.length, 0);
+  });
+
+  it('treats a ram as a hit on both ships: points and a sound for a small ship, a dent for a big one', () => {
+    const state = playing();
+    state.shipX = 200;
+    state.shipY = 400;
+    state.enemies.push(makeEnemy({ id: 1, x: 200, y: 400, r: 16, hp: 3, score: 100, vy: 0 }));
+    step(state, idleIntent(), 0.016);
+    assert.equal(state.lives, 2);
+    assert.equal(state.enemies.length, 0);
+    assert.equal(state.score, 100, 'the rammed ship pays its points');
+    assert.equal(state.cues.pop, 1, 'and is heard');
+
+    // A carrier at full health flies on with a fixed piece of hull gone.
+    state.invuln = 0;
+    state.enemies.push(makeEnemy({ id: 2, x: 200, y: 400, r: 30, shape: 'carrier', hp: CARRIER_HP, score: 200, vy: 0 }));
+    step(state, idleIntent(), 0.016);
+    assert.equal(state.lives, 1);
+    assert.equal(state.enemies.length, 1);
+    assert.equal(state.enemies[0].hp, CARRIER_HP - RAM_DAMAGE);
+    assert.equal(state.score, 100);
+
+    // While they still overlap, through the flash and well past its end, the carrier neither
+    // hits again nor is hurt or removed: one pass is one hit.
+    for (let i = 0; i < 150; i += 1) step(state, idleIntent(), 0.016);
+    assert.equal(state.invuln, 0, 'the flash is over');
+    assert.equal(state.lives, 1);
+    assert.equal(state.enemies.length, 1);
+    assert.equal(state.enemies[0].hp, CARRIER_HP - RAM_DAMAGE);
+
+    // Once it has flown clear, touching it again is a new ram.
+    state.enemies[0].y = 100;
+    step(state, idleIntent(), 0.016);
+    state.enemies[0].y = 400;
+    state.lives = 3;
+    step(state, idleIntent(), 0.016);
+    assert.equal(state.lives, 2);
+    assert.equal(state.enemies[0].hp, CARRIER_HP - RAM_DAMAGE * 2);
+    state.enemies[0].y = 100;
+    step(state, idleIntent(), 0.016);
+    state.enemies[0].y = 400;
+
+    // A big ship already worn down to the ram's worth goes up like any other kill.
+    state.invuln = 0;
+    state.lives = 3;
+    state.enemies[0].hp = RAM_DAMAGE;
+    step(state, idleIntent(), 0.016);
+    assert.equal(state.enemies.length, 0);
+    assert.equal(state.score, 300);
+    assert.equal(state.cues.boom, 1);
+  });
+
+  it('lets a shield take the whole of a cruiser sliding across the ship', () => {
+    const state = playing();
+    state.shipX = 200;
+    state.shipY = 400;
+    state.shieldHits = 1;
+    // A cruiser takes about a second to cross the ship. A shield's grace is 0.6 seconds.
+    state.enemies.push(makeEnemy({ id: 1, x: 200, y: 360, r: 30, shape: 'cruiser', hp: 26, vy: 80 }));
+    for (let i = 0; i < 120 && state.enemies.length > 0 && state.enemies[0].y < 460; i += 1) step(state, idleIntent(), 1 / 60);
+    assert.equal(state.shieldHits, 0, 'the shield went');
+    assert.equal(state.lives, 3, 'and no life with it');
+    assert.equal(state.enemies[0].hp, 26 - RAM_DAMAGE, 'the cruiser was hit once');
   });
 
   it('removes enemies that leave the bottom without scoring them', () => {

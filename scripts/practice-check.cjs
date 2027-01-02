@@ -97,6 +97,12 @@ async function dailyCheck(browser, engine) {
     const first = await board();
     assert.equal(first['2028-02-29'].attempts, 1);
     assert.equal(first['2028-03-01'], undefined);
+    // A daily run stays on its own day. It is not an Endless score, and it unlocks nothing.
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('alien-shooter:daily')).endless), null);
+    const pilot = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) || '{}'), profileKey);
+    assert.equal(pilot.bestScore ?? 0, 0);
+    assert.deepEqual(pilot.scores ?? [], []);
+    assert.match(await page.locator('body').innerText(), /BEST 1,250/);
     await page.clock.fastForward(800);
     await button('Restart').tap();
     await button('Pause').waitFor();
@@ -120,6 +126,64 @@ async function dailyCheck(browser, engine) {
   }
 }
 
+// Quit to menu from the pause screen keeps what the run earned, on the run's own board.
+async function quitCheck(browser, engine) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.setDefaultTimeout(10000);
+  const read = (key) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) || '{}'), key);
+  const quit = async () => {
+    await button('Pause').tap();
+    await button('Quit to menu').tap();
+    await button('Endless').waitFor();
+  };
+  try {
+    await require('./local-qa.cjs')(page);
+    await page.goto(root + '?debug=1', { waitUntil: 'networkidle' });
+    await button('Endless').tap();
+    await button('Pause').waitFor();
+    await page.evaluate(() => window.__ALIEN__.apply((s) => { s.score = 900; s.wave = 2; }));
+    await quit();
+    await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key) || '{}').bestScore === 900, profileKey);
+    await page.waitForFunction(() => (JSON.parse(localStorage.getItem('alien-shooter:daily') || '{}').endless || {}).best === 900);
+    assert.deepEqual((await read(profileKey)).scores.map((entry) => [entry.score, entry.wave]), [[900, 2]]);
+    // A run that scored nothing leaves no row behind.
+    await button('Endless').tap();
+    await button('Pause').waitFor();
+    await quit();
+    assert.equal((await read(profileKey)).scores.length, 1);
+    // A daily left from the pause screen counts as a run that day, and only there.
+    await button('Daily challenge').tap();
+    await button('Play daily challenge').tap();
+    await button('Pause').waitFor();
+    await page.evaluate(() => window.__ALIEN__.apply((s) => {
+      if (!s.run.daily) throw Error('Expected a daily run');
+      s.score = 7000;
+      s.wave = 5;
+    }));
+    await quit();
+    await page.waitForFunction(() => {
+      const days = Object.values(JSON.parse(localStorage.getItem('alien-shooter:daily') || '{}').days || {});
+      return days.length === 1 && days[0].best === 7000 && days[0].attempts === 1;
+    });
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('alien-shooter:daily-streak') || '{}').current === 1);
+    assert.equal((await read('alien-shooter:daily')).endless.best, 900);
+    const pilot = await read(profileKey);
+    assert.equal(pilot.bestScore, 900);
+    assert.equal(pilot.bestWave, 2);
+    assert.equal(pilot.scores.length, 1);
+    assert.deepEqual(errors, []);
+    console.log(engine, 'quit from pause kept an Endless run and a daily run, each on its own board');
+  } catch (error) {
+    console.error(engine, (await page.locator('body').innerText()).slice(0, 380), errors);
+    throw error;
+  } finally {
+    await page.close();
+  }
+}
+
 async function main() {
   for (const engine of (process.env.ENGINES || 'chromium webkit').split(' ')) {
     const options = engine === 'chromium' ? { executablePath: process.env.CHROME_PATH || '/opt/google/chrome/chrome' } : {};
@@ -127,6 +191,7 @@ async function main() {
     try {
       await check(browser, engine);
       await dailyCheck(browser, engine);
+      await quitCheck(browser, engine);
     } finally {
       await browser.close();
     }

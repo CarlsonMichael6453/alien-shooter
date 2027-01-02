@@ -765,6 +765,9 @@ export function spawnGrunt(state: GameState, shape: EnemyShape): void {
     spawned.vy = 42;
     spawned.phase = 1.2;
     spawned.wobbleAmp = 0;
+  } else if (spawned.shape === 'robot') {
+    // A walker's phase is its muzzle beam, lit for a moment after each shot. It walks in dark.
+    spawned.phase = 0;
   }
   spawned.vy = scaledSpeed(spawned.vy, state);
   state.waveSpawned += 1;

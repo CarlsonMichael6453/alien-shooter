@@ -337,3 +337,109 @@ it('an ammo pickup tops up ammo and never lands in a power-up slot', () => {
   step(state, idleIntent(), 1 / 60);
   assert.ok(!(state.inventory as string[]).includes('ammo'));
 });
+
+/**
+ * A pilot who plays by sight: slides under the lowest ship on screen and fires only while
+ * one is on screen. It cannot be hurt, so a wave that does not end is a stall, not a loss.
+ */
+function flyBySight(state: GameState, seconds: number, until: () => boolean): number {
+  const dt = 1 / 60;
+  let t = 0;
+  while (t < seconds && !until()) {
+    const seen = state.enemies.filter((enemy) => enemy.y + enemy.r > 0 && enemy.y - enemy.r < state.height);
+    const target = seen.reduce<GameState['enemies'][number] | null>((low, enemy) => (!low || enemy.y > low.y ? enemy : low), null);
+    step(
+      state,
+      idleIntent({
+        moveActive: target != null,
+        targetX: target ? target.x : state.shipX,
+        targetY: state.shipY,
+        firing: target != null || state.boss != null,
+      }),
+      dt,
+    );
+    state.lives = 3;
+    state.invuln = 1;
+    state.ammo = 200;
+    if (state.run.offer) chooseUpgrade(state, 0);
+    t += dt;
+  }
+  return t;
+}
+
+describe('Umbral Deep walkers', () => {
+  /** Wave 31 is the first wave of the sixth world on a plain Endless run. */
+  function umbral(seed: number): GameState {
+    const state = endless(seed);
+    state.wave = 31;
+    state.waveSpawned = 0;
+    syncWorld(state);
+    assert.equal(state.campaignSector, 5);
+    assert.equal(endlessStage(state.wave), 'waves');
+    return state;
+  }
+
+  it('walks every walker down onto the screen', () => {
+    const state = umbral(7);
+    const walkers = new Map<number, number>();
+    for (let i = 0; i < 60 * 8; i += 1) {
+      step(state, idleIntent(), 1 / 60);
+      state.lives = 3;
+      state.invuln = 1;
+      for (const enemy of state.enemies) {
+        if (enemy.shape !== 'robot') continue;
+        if (!walkers.has(enemy.id)) {
+          walkers.set(enemy.id, i);
+          assert.equal(enemy.phase, 0, 'a walker comes in with its muzzle beam dark');
+        }
+        // Two seconds after it is sent, the whole walker is below the top edge.
+        if (i - walkers.get(enemy.id)! > 120) assert.ok(enemy.y - enemy.r > 0, `walker ${enemy.id} is still above the screen at y ${enemy.y.toFixed(1)}`);
+      }
+    }
+    assert.ok(walkers.size >= 2, 'the wave sent walkers');
+  });
+
+  it('fires its straight-down shot only once it is on screen', () => {
+    const state = umbral(7);
+    let fired = false;
+    for (let i = 0; i < 60 * 6 && !fired; i += 1) {
+      const before = state.enemyBullets.length;
+      const walkersBefore = state.enemies.filter((enemy) => enemy.shape === 'robot');
+      step(state, idleIntent(), 1 / 60);
+      state.lives = 3;
+      state.invuln = 1;
+      const shot = state.enemyBullets.slice(before).find((bullet) => bullet.vx === 0 && bullet.vy > 400);
+      if (!shot) continue;
+      fired = true;
+      const from = walkersBefore.find((enemy) => Math.abs(enemy.x - shot.x) < 1);
+      assert.ok(from, 'the fast straight shot came from a walker');
+      assert.ok(from.y >= -from.r, 'and that walker was on screen');
+    }
+    assert.ok(fired, 'a walker fired');
+  });
+
+  it('lets a pilot who only shoots what is on screen clear the waves, for six different runs', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const state = umbral(seed);
+      // Waves 31 and 32 are ordinary waves; 33 is the mini-boss.
+      const took = flyBySight(state, 240, () => state.wave >= 33);
+      assert.ok(state.wave >= 33, `seed ${seed}: stuck on wave ${state.wave} after ${took.toFixed(0)} s with ${state.enemies.length} ships left`);
+    }
+  });
+
+  it('opens a daily that starts in Umbral Deep without a stall', () => {
+    // Find a calendar day whose run starts in the sixth world with the world's own waves.
+    let dateKey = '';
+    for (let day = 1; day <= 366 && !dateKey; day += 1) {
+      const date = new Date(Date.UTC(2028, 0, day));
+      const key = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
+      const setup = dailySetup(key);
+      if (setup.startWorld === 5 && !setup.run.rules.rush && !setup.run.rules.mix && !setup.run.rules.reverse) dateKey = key;
+    }
+    assert.ok(dateKey, 'the calendar has a day that opens in Umbral Deep');
+    const state = daily(dateKey);
+    assert.equal(state.campaignSector, 5);
+    const took = flyBySight(state, 240, () => state.wave >= 3);
+    assert.ok(state.wave >= 3, `${dateKey}: stuck on wave ${state.wave} after ${took.toFixed(0)} s`);
+  });
+});
